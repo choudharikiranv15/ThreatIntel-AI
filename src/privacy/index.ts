@@ -1,6 +1,7 @@
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
 
 import { createPrivacyGatewayService, upstreamsFrom, type GatewaySettings } from "./gateway.js";
+import { DEFAULT_LIMITS, Governor, type ModelLimit } from "./governor.js";
 import { PLACEHOLDER, Redactor } from "./redact.js";
 
 /*
@@ -16,6 +17,10 @@ export type PrivacyPluginConfig = {
     /** Names and other terms to always replace, such as team members' names. */
     piiTerms?: string[];
     piiRestoreInReplies?: boolean;
+    /** Per "provider/model" (or "provider/*") pacing; merged over the built-in free-tier defaults. */
+    privacyGatewayLimits?: Record<string, ModelLimit>;
+    /** How long a request may wait for its model before the next model in the chain is tried. */
+    privacyGatewayMaxWaitSeconds?: number;
 };
 
 export type PrivacySettings = GatewaySettings & { enabled: boolean; terms: string[]; restoreInReplies: boolean };
@@ -90,7 +95,10 @@ export function registerPrivacy(
 
     const redactor = shared ?? processRedactor(settings.terms);
 
-    api.registerService(createPrivacyGatewayService(settings, redactor));
+    const limits = { ...DEFAULT_LIMITS, ...(config.privacyGatewayLimits ?? {}) };
+    const governor = new Governor(limits, (config.privacyGatewayMaxWaitSeconds ?? 20) * 1000);
+
+    api.registerService(createPrivacyGatewayService(settings, redactor, governor));
 
     api.on("before_tool_call", (event) => {
         if (!LOCAL_TOOLS.test(event.toolName)) {

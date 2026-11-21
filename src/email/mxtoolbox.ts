@@ -1,3 +1,4 @@
+import { Semaphore } from "../limits.js";
 import { fetchWithRetry, INTERACTIVE_RETRY, type RetryPolicy } from "../sources/request-signal.js";
 
 /*
@@ -72,7 +73,24 @@ export function parseMxToolbox(command: MailCheckCommand, body: unknown): NonNul
     return facts;
 }
 
+/* MXToolbox calls in flight at once; the rest queue, and a long wait is reported, not dropped. */
+export const MXTOOLBOX_SLOTS = new Semaphore(2);
+
 export async function lookupMailRecord(command: MailCheckCommand, argument: string, options: MailCheckOptions): Promise<MailCheck> {
+    const result = await MXTOOLBOX_SLOTS.run(30_000, () => fetchMailRecord(command, argument, options));
+
+    return result ?? {
+        command,
+        argument,
+        checkedAt: new Date().toISOString(),
+        reference: null,
+        status: "rate_limited",
+        facts: null,
+        error: "Too many MXToolbox checks are running right now; try again shortly.",
+    };
+}
+
+async function fetchMailRecord(command: MailCheckCommand, argument: string, options: MailCheckOptions): Promise<MailCheck> {
     const base = {
         command,
         argument,

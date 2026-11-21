@@ -2,7 +2,7 @@
   "id": "threatintel-ai-engine",
   "name": "ThreatIntel AI Engine",
   "description": "Evidence-first threat intelligence investigation engine. Supports CVE investigations using NVD, CISA KEV, Red Hat Security Data API, and OSV, with source correlation and comparison over time. Provides vendor-specific product impact assessments and retrieval of previously persisted investigation context.",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "configSchema": {
     "type": "object",
     "properties": {
@@ -94,6 +94,42 @@
           }
         },
         "description": "Extra provider base URLs (https only) the gateway may forward to, by name; openrouter, gemini, groq, cerebras, mistral and sarvam are built in."
+      },
+      "privacyGatewayLimits": {
+        "type": "object",
+        "patternProperties": {
+          "^.*$": {
+            "type": "object",
+            "required": [
+              "rpm",
+              "concurrency"
+            ],
+            "properties": {
+              "rpm": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100000
+              },
+              "concurrency": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "rpd": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        "description": "Model pacing per \"provider/model\" or \"provider/*\": requests per minute, in flight, and per day. Merged over built-in free-tier defaults."
+      },
+      "privacyGatewayMaxWaitSeconds": {
+        "type": "integer",
+        "description": "How long a request may wait for its model before the next model in the chain is tried.",
+        "default": 20,
+        "minimum": 1,
+        "maximum": 120
       },
       "piiTerms": {
         "type": "array",

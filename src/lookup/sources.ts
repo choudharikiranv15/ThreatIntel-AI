@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import { Semaphore } from "../limits.js";
 import { fetchWithRetry, INTERACTIVE_RETRY, type RetryPolicy } from "../sources/request-signal.js";
 import type { Indicator, IndicatorType } from "./indicator.js";
 
@@ -316,7 +317,40 @@ async function request(url: string, headers: Record<string, string>, options: Lo
     );
 }
 
+/*
+ * Calls in flight per service. Under a burst (many analysts, or one large
+ * triage) calls queue in arrival order instead of all hitting a service at
+ * once; a call that cannot start within the wait is reported as rate limited,
+ * never silently dropped.
+ */
+export const SERVICE_SLOTS: Record<LookupSourceId, Semaphore> = {
+    internetdb: new Semaphore(4),
+    greynoise: new Semaphore(2),
+    abuseipdb: new Semaphore(3),
+    otx: new Semaphore(3),
+    virustotal: new Semaphore(2),
+};
+
+const SLOT_WAIT_MS = 30_000;
+
 export async function lookupSource(
+    source: LookupSourceId,
+    indicator: Indicator,
+    options: LookupOptions & { slotWaitMs?: number },
+): Promise<SourceResult> {
+    const result = await SERVICE_SLOTS[source].run(options.slotWaitMs ?? SLOT_WAIT_MS, () => fetchFromSource(source, indicator, options));
+
+    return result ?? {
+        source,
+        status: "rate_limited",
+        checkedAt: new Date().toISOString(),
+        reference: null,
+        facts: null,
+        error: "Too many lookups are running right now; try again shortly.",
+    };
+}
+
+async function fetchFromSource(
     source: LookupSourceId,
     indicator: Indicator,
     options: LookupOptions,

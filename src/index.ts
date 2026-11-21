@@ -252,6 +252,22 @@ const entry = defineToolPlugin({
       Type.Record(Type.String(), Type.String(), { description: "Extra provider base URLs (https only) the gateway may forward to, by name; openrouter, gemini, groq, cerebras, mistral and sarvam are built in." }),
     ),
 
+    privacyGatewayLimits: Type.Optional(
+      Type.Record(
+        Type.String(),
+        Type.Object({
+          rpm: Type.Integer({ minimum: 1, maximum: 100000 }),
+          concurrency: Type.Integer({ minimum: 1, maximum: 100 }),
+          rpd: Type.Optional(Type.Integer({ minimum: 1 })),
+        }),
+        { description: "Model pacing per \"provider/model\" or \"provider/*\": requests per minute, in flight, and per day. Merged over built-in free-tier defaults." },
+      ),
+    ),
+
+    privacyGatewayMaxWaitSeconds: Type.Optional(
+      Type.Integer({ description: "How long a request may wait for its model before the next model in the chain is tried.", default: 20, minimum: 1, maximum: 120 }),
+    ),
+
     piiTerms: Type.Optional(
       Type.Array(Type.String(), { description: "Names and other terms always replaced before anything reaches the AI provider, such as team members' names." }),
     ),

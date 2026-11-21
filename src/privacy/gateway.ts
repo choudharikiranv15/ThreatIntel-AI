@@ -1,5 +1,6 @@
 import http from "node:http";
 
+import { Governor, retryAfterSeconds } from "./governor.js";
 import { redactRequestBody, type RedactionStats, type Redactor } from "./redact.js";
 
 /*
@@ -64,11 +65,20 @@ async function readBody(req: http.IncomingMessage, limit: number): Promise<Buffe
     return Buffer.concat(chunks);
 }
 
+/** A provider's own 429 is retried once when it asks for no more than this. */
+const SHORT_RETRY_SECONDS = 8;
+
+function busy(res: http.ServerResponse, retryAfter: number, message: string): void {
+    res.writeHead(429, { "content-type": "application/json", "retry-after": String(retryAfter) });
+    res.end(JSON.stringify({ error: { message: `privacy gateway: ${message}`, type: "rate_limit_exceeded", code: 429 } }));
+}
+
 export function createGatewayHandler(
     settings: GatewaySettings,
     redactor: Redactor,
     logger: Logger,
     fetchImpl: typeof fetch = fetch,
+    governor: Governor = new Governor(),
 ): (req: http.IncomingMessage, res: http.ServerResponse) => Promise<void> {
     const totals: RedactionStats = {};
     let requests = 0;
@@ -98,6 +108,7 @@ export function createGatewayHandler(
             }
 
             let body: string | undefined;
+            let model = "";
 
             if (req.method === "POST") {
                 const raw = await readBody(req, settings.maxBodyBytes);
@@ -126,32 +137,62 @@ export function createGatewayHandler(
                 }
 
                 body = JSON.stringify(redacted);
+                model = typeof (parsed as { model?: unknown }).model === "string" ? ((parsed as { model: string }).model) : "";
                 headers["content-type"] = "application/json";
             }
 
             requests += 1;
 
             if (requests % 50 === 1) {
-                // Counts only: what was redacted, never the content.
-                logger.info(`threatintel privacy gateway: ${requests} requests; redacted so far ${JSON.stringify(totals)}`);
+                // Counts only: what was redacted and how traffic was paced, never the content.
+                logger.info(`threatintel privacy gateway: ${requests} requests; redacted so far ${JSON.stringify(totals)}; pacing ${JSON.stringify(governor.counts)}`);
             }
 
-            const response = await fetchImpl(`${upstream}/${rest.join("/")}${url.search}`, { method: req.method, headers, body });
-            const outHeaders: Record<string, string> = {};
+            const target = `${upstream}/${rest.join("/")}${url.search}`;
 
-            response.headers.forEach((value, key) => {
-                if (!DROP_RESPONSE_HEADERS.has(key)) outHeaders[key] = value;
-            });
+            // Model listings and other reads are not paced; completions are, per provider and model.
+            if (req.method !== "POST") {
+                const response = await fetchImpl(target, { method: req.method, headers });
 
-            res.writeHead(response.status, outHeaders);
+                return await relay(response, res);
+            }
 
-            if (response.body) {
-                for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
-                    res.write(chunk);
+            const key = `${name}/${model || "unknown"}`;
+
+            for (let attempt = 0; ; attempt += 1) {
+                const slot = await governor.acquire(key);
+
+                if ("refused" in slot) {
+                    // OpenClaw treats a 429 as "try the next model in the chain".
+                    return busy(
+                        res,
+                        slot.retryAfterSeconds,
+                        slot.refused === "daily" ? `today's limit for ${key} is used` : `${key} is at its rate limit; try another model`,
+                    );
+                }
+
+                try {
+                    const response = await fetchImpl(target, { method: "POST", headers, body });
+
+                    if (response.status !== 429) {
+                        return await relay(response, res);
+                    }
+
+                    const text = await response.text().catch(() => "");
+                    const wait = retryAfterSeconds(response.headers.get("retry-after"), text) ?? 30;
+
+                    // Nothing more goes to this model until the provider is ready again.
+                    governor.coolDown(key, wait);
+
+                    if (attempt === 0 && wait <= SHORT_RETRY_SECONDS) {
+                        continue;
+                    }
+
+                    return busy(res, Math.max(1, Math.ceil(wait)), `the provider rate-limited ${key}`);
+                } finally {
+                    slot.release();
                 }
             }
-
-            res.end();
         } catch {
             if (!res.headersSent) {
                 fail(res, 502, "the provider could not be reached");
@@ -162,7 +203,28 @@ export function createGatewayHandler(
     };
 }
 
-export function createPrivacyGatewayService(settings: GatewaySettings, redactor: Redactor) {
+/** Streams a provider's answer back as it is, holding the caller's slot until it ends. */
+async function relay(response: Response, res: http.ServerResponse): Promise<void> {
+    const outHeaders: Record<string, string> = {};
+
+    response.headers.forEach((value, key) => {
+        if (!DROP_RESPONSE_HEADERS.has(key)) outHeaders[key] = value;
+    });
+
+    res.writeHead(response.status, outHeaders);
+
+    if (response.body) {
+        for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
+            // A caller that went away stops the stream, and with it the slot.
+            if (res.destroyed) break;
+            res.write(chunk);
+        }
+    }
+
+    res.end();
+}
+
+export function createPrivacyGatewayService(settings: GatewaySettings, redactor: Redactor, governor?: Governor) {
     let server: http.Server | null = null;
 
     return {
@@ -170,7 +232,7 @@ export function createPrivacyGatewayService(settings: GatewaySettings, redactor:
         async start(ctx: { logger?: Logger }) {
             const logger = ctx.logger ?? { info: () => undefined, warn: () => undefined };
 
-            const handler = createGatewayHandler(settings, redactor, logger);
+            const handler = createGatewayHandler(settings, redactor, logger, fetch, governor);
 
             server = http.createServer((req, res) => void handler(req, res));
 
