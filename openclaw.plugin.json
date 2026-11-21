@@ -2,7 +2,7 @@
   "id": "threatintel-ai-engine",
   "name": "ThreatIntel AI Engine",
   "description": "Evidence-first threat intelligence investigation engine. Supports CVE investigations using NVD, CISA KEV, Red Hat Security Data API, and OSV, with source correlation and comparison over time. Provides vendor-specific product impact assessments and retrieval of previously persisted investigation context.",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "configSchema": {
     "type": "object",
     "properties": {
@@ -105,6 +105,11 @@
       "piiRestoreInReplies": {
         "type": "boolean",
         "description": "Put the real values back in replies posted to the chat the data came from.",
+        "default": true
+      },
+      "lookupFastPath": {
+        "type": "boolean",
+        "description": "Answer messages that only ask to check indicators straight from the evidence, without an AI model.",
         "default": true
       },
       "triageMaxIndicators": {

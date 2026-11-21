@@ -44,6 +44,8 @@ Mention the assistant in your team's channel and ask in plain language:
 - `@ThreatIntel AI look up hxxps://login-paypa1[.]com/verify`
 - `@ThreatIntel AI analyse these email headers` (paste them or attach them as a text file)
 
+A message that only asks to check indicators (one or several IPs, domains, URLs or hashes) is answered within seconds straight from the sources, without the AI model, so it works even when the model is busy. Ask a question to get discussion and interpretation.
+
 Threat feed posts and watchlist alerts arrive in their own channels automatically.
 
 ## Principles

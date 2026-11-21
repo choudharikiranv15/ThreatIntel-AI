@@ -39,6 +39,7 @@ import {
 } from "./verification/disclosure-guard.js";
 
 import { registerPrivacy, type PrivacyPluginConfig } from "./privacy/index.js";
+import { registerFastPath, type FastPathConfig } from "./fastpath/index.js";
 
 import {
   rememberVendorRows,
@@ -257,6 +258,10 @@ const entry = defineToolPlugin({
 
     piiRestoreInReplies: Type.Optional(
       Type.Boolean({ description: "Put the real values back in replies posted to the chat the data came from.", default: true }),
+    ),
+
+    lookupFastPath: Type.Optional(
+      Type.Boolean({ description: "Answer messages that only ask to check indicators straight from the evidence, without an AI model.", default: true }),
     ),
 
     triageMaxIndicators: Type.Optional(
@@ -819,6 +824,8 @@ entry.register = (api) => {
   // Redacts what the AI provider sees; real values come back only in replies.
   const restore = registerPrivacy(api, (api.pluginConfig ?? {}) as PrivacyPluginConfig);
   registerAnswerGate(api, { transformOutbound: restore });
+  // Indicator-only messages are answered from the evidence, without a model.
+  registerFastPath(api, (api.pluginConfig ?? {}) as FastPathConfig);
   // Registered last and runs last, so nothing internal reaches chat.
   registerDisclosureGuard(api);
 
