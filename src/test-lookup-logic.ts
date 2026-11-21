@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { parseIndicator, refang, type Indicator } from "./lookup/indicator.js";
-import { runLookup, summarise, type LookupPayload, type LookupSettings } from "./lookup/lookup.js";
+import { corroboratedNames, runLookup, summarise, type LookupPayload, type LookupSettings } from "./lookup/lookup.js";
 import {
     lookupSource,
     parseAbuseIpDb,
@@ -172,6 +172,21 @@ function testSummary(): void {
     const scored = summarise([result("abuseipdb", parseAbuseIpDb({ data: { abuseConfidenceScore: 1, totalReports: 3, numDistinctUsers: 1 } }))]);
 
     assert(scored.threatReports.length === 1 && /abuse confidence 1%/.test(scored.statement), "any confidence above zero is a threat report, with its figure");
+
+    /* Malware and adversary names from OTX: only when corroborated, and labelled as claims. */
+    const pulses = (name: string) => (parseOtx(fixture(name)).facts as { pulses: unknown }).pulses;
+
+    assert(JSON.stringify(corroboratedNames(pulses("otx-domain.json"))) === JSON.stringify(["Bumblebee - S1039", "AdaptixC2", "Akira"]), `names from OTX's own research are kept: ${corroboratedNames(pulses("otx-domain.json"))}`);
+    assert(corroboratedNames(pulses("otx-hash.json")).length === 0, "one community author's labels are left out (the EICAR test file is 'attributed' to a person)");
+    assert(corroboratedNames(pulses("otx-ip.json")).length === 0, "a comma-separated adversary list from one author is left out");
+    assert(
+        JSON.stringify(corroboratedNames([{ author: "a", malwareFamilies: ["LockBit"] }, { author: "b", malwareFamilies: ["lockbit"] }, { author: "c", malwareFamilies: ["Noise"] }, { author: "c", malwareFamilies: ["Noise"] }])) === JSON.stringify(["LockBit"]),
+        "two different authors corroborate a name; one author twice does not",
+    );
+
+    const named = summarise([result("otx", parseOtx(fixture("otx-domain.json")))]);
+
+    assert(/AlienVault OTX reports associate it with Bumblebee - S1039, AdaptixC2, Akira \(community-written, unverified\)\./.test(named.statement), `the statement labels them as unverified claims: ${named.statement}`);
 
     console.log("✓ The summary separates threat reports, exposure, benign markers, and what was not checked");
 }

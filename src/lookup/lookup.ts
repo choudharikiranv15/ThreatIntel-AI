@@ -44,6 +44,8 @@ export type LookupSummary = {
     exposure: string[];
     /** Services that scanned it and found nothing: not proof of safety. */
     noDetections: string[];
+    /** Malware and adversary names community reports attach to it: claims, kept only when corroborated. */
+    communityContext: string[];
     /** Services that answered with no record. */
     noRecord: string[];
     /** Services that could not be checked, with the reason. */
@@ -73,8 +75,45 @@ const NOT_CHECKED_REASON: Partial<Record<SourceResult["status"], string>> = {
 /** Fewer VirusTotal detections than this are a low-confidence signal, not a threat report. */
 export const VT_MIN_DETECTIONS = 3;
 
+type Pulse = { author?: unknown; malwareFamilies?: unknown; adversary?: unknown };
+
+/** OTX's own research account; its reports are curated, unlike community submissions. */
+const OTX_CURATED_AUTHOR = "alienvault";
+const MAX_CONTEXT_NAMES = 5;
+
+/*
+ * Malware families and adversaries named in OTX reports, kept only when they
+ * are corroborated: named by OTX's own research account, or by at least two
+ * different authors. A single community author's labels are often noise
+ * (the EICAR test file is "attributed" to a person's name), so they are left out.
+ */
+export function corroboratedNames(pulses: unknown): string[] {
+    const authorsByName = new Map<string, { display: string; authors: Set<string> }>();
+
+    for (const pulse of Array.isArray(pulses) ? (pulses as Pulse[]) : []) {
+        const author = typeof pulse.author === "string" ? pulse.author.trim().toLowerCase() : "";
+        const names = [
+            ...(Array.isArray(pulse.malwareFamilies) ? pulse.malwareFamilies : []),
+            ...(typeof pulse.adversary === "string" && !pulse.adversary.includes(",") ? [pulse.adversary] : []),
+        ].filter((name): name is string => typeof name === "string" && name.trim().length > 1);
+
+        for (const name of names) {
+            const key = name.trim().toLowerCase();
+            const entry = authorsByName.get(key) ?? { display: name.trim().slice(0, 60), authors: new Set<string>() };
+
+            if (author) entry.authors.add(author);
+            authorsByName.set(key, entry);
+        }
+    }
+
+    return [...authorsByName.values()]
+        .filter((entry) => entry.authors.has(OTX_CURATED_AUTHOR) || entry.authors.size >= 2)
+        .map((entry) => entry.display)
+        .slice(0, MAX_CONTEXT_NAMES);
+}
+
 export function summarise(results: SourceResult[]): LookupSummary {
-    const summary: LookupSummary = { threatReports: [], lowConfidence: [], knownBenign: [], exposure: [], noDetections: [], noRecord: [], notChecked: [], statement: "" };
+    const summary: LookupSummary = { threatReports: [], lowConfidence: [], knownBenign: [], exposure: [], communityContext: [], noDetections: [], noRecord: [], notChecked: [], statement: "" };
 
     for (const result of results) {
         const name = SOURCE_NAMES[result.source];
@@ -101,6 +140,7 @@ export function summarise(results: SourceResult[]): LookupSummary {
             }
         } else if (result.source === "otx") {
             if (f.acceptedFalsePositive === true) summary.knownBenign.push(`${name} (accepted false positive)`);
+            summary.communityContext.push(...corroboratedNames(f.pulses));
             if (Number(f.pulseCount) > 0) summary.threatReports.push(`${name} (${f.pulseCount} community reports)`);
             else summary.noRecord.push(name);
         } else if (result.source === "greynoise") {
@@ -144,6 +184,7 @@ export function summarise(results: SourceResult[]): LookupSummary {
     if (summary.noDetections.length) parts.push(`No detections: ${summary.noDetections.join("; ")}.`);
     if (summary.knownBenign.length) parts.push(`Known benign according to ${summary.knownBenign.join("; ")}.`);
     if (summary.exposure.length) parts.push(`Exposure data: ${summary.exposure.join("; ")}.`);
+    if (summary.communityContext.length) parts.push(`AlienVault OTX reports associate it with ${summary.communityContext.join(", ")} (community-written, unverified).`);
     if (summary.notChecked.length) parts.push(`Not checked: ${summary.notChecked.join("; ")}.`);
 
     summary.statement = parts.join(" ");
