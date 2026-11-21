@@ -68,7 +68,7 @@ import {
 import { feedSettings, type FeedPluginConfig } from "./feed/runtime.js";
 import { buildFeedTools, FEED_TOOL_DEFINITIONS } from "./feed/tools.js";
 import { buildLookupTool, LOOKUP_TOOL_DEFINITION, lookupSettings, type LookupPluginConfig } from "./lookup/tool.js";
-import { buildHeaderTool, HEADER_TOOL_DEFINITION, headerAnalysisSettings, type HeaderAnalysisPluginConfig } from "./email/tool.js";
+import { buildHeaderTool, emailToolSettings, HEADER_TOOL_DEFINITION, registerAttachedEmailCapture, type HeaderAnalysisPluginConfig } from "./email/tool.js";
 import { buildTriageTool, TRIAGE_TOOL_DEFINITION, triageSettings, type TriagePluginConfig } from "./triage/tool.js";
 
 /* The indicator lookup is built per session, so the hourly limit counts the real requester. */
@@ -134,9 +134,9 @@ function headerTool() {
       toolContext,
     }: {
       config: HeaderAnalysisPluginConfig;
-      toolContext: { senderIsOwner?: boolean; requesterSenderId?: string };
+      toolContext: { senderIsOwner?: boolean; requesterSenderId?: string; sessionKey?: string };
     }) =>
-      buildHeaderTool(toolContext, headerAnalysisSettings(config)) as unknown as AnyAgentTool,
+      buildHeaderTool(toolContext, emailToolSettings(config)) as unknown as AnyAgentTool,
   };
 }
 
@@ -321,6 +321,10 @@ const entry = defineToolPlugin({
 
     mxtoolboxApiKey: Type.Optional(
       Type.String({ description: "MXToolbox API key for the sender-domain SPF, DMARC, and DKIM checks in email header analysis. Without it, the headers are still analysed." }),
+    ),
+
+    emailBodyChecks: Type.Optional(
+      Type.Boolean({ description: "Check the links and attachment hashes in a whole email message with the reputation services.", default: true }),
     ),
 
     headerDnsChecks: Type.Optional(
@@ -880,6 +884,7 @@ entry.register = (api) => {
   registerAnswerGate(api, { transformOutbound: restore });
   // Indicator-only messages are answered from the evidence, without a model.
   registerFastPath(api, (api.pluginConfig ?? {}) as FastPathConfig);
+  registerAttachedEmailCapture(api as never);
   // Registered last and runs last, so nothing internal reaches chat.
   registerDisclosureGuard(api);
 

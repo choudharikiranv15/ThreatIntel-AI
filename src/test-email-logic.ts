@@ -11,6 +11,7 @@ import { analyseHeaders, decodeWords, MAX_HEADER_INPUT, organisationalDomain, sp
 import { lookupMailRecord, parseMxToolbox, type MailCheck, type MailCheckCommand } from "./email/mxtoolbox.js";
 import { buildHeaderTool, headerAnalysisSettings } from "./email/tool.js";
 import { MAX_TOOL_RESULT_CHARS } from "./tool-result.js";
+import { triageSettings } from "./triage/tool.js";
 import { checkEmailAnswer } from "./verification/check-email.js";
 import { findDisclosures } from "./verification/disclosure-guard.js";
 
@@ -183,7 +184,7 @@ async function testMxToolbox(): Promise<void> {
     /* The tool: the requester is the runtime's, and the result fits. */
     const seen: string[] = [];
     const store = fakeStore().store;
-    const tool = buildHeaderTool({ requesterSenderId: "discord:111" }, settings(), { fetchRecord, store: { ...store, analysesLastHour: async (by: string) => (seen.push(by), 0) } });
+    const tool = buildHeaderTool({ requesterSenderId: "discord:111" }, { ...settings(), triage: triageSettings({}), bodyChecks: false }, { fetchRecord, store: { ...store, analysesLastHour: async (by: string) => (seen.push(by), 0) } });
     const output = await tool.execute("x", { headers: text("phish.txt"), requesterSenderId: "discord:999" } as never);
 
     assert(seen[0] === "discord:111" && output.content[0].text.length <= MAX_TOOL_RESULT_CHARS, "the limit counts the real requester, and the result fits the size limit");

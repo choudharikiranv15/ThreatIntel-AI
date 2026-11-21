@@ -1,4 +1,5 @@
 import type { HeaderAnalysisPayload } from "../email/analyze.js";
+import type { BodyReport } from "../email/body.js";
 import type { LookupPayload } from "../lookup/lookup.js";
 import { SOURCE_NAMES } from "../lookup/sources.js";
 import type { InvestigationView } from "../tool-result.js";
@@ -137,10 +138,19 @@ function emailLine(analysis: HeaderAnalysisPayload, recordedAt: string): string 
         ? `SPF ${auth.spf?.result ?? "not evaluated"}, DKIM ${auth.dkim.length ? auth.dkim.map((d) => d.result).join("/") : "not evaluated"}, DMARC ${auth.dmarc?.result ?? "not evaluated"}`
         : "no receiving-server authentication results";
     const high = analysis.findings.filter((f) => f.severity === "high").map((f) => f.code.replace(/_/g, " "));
+    const body = (analysis as HeaderAnalysisPayload & { body?: BodyReport }).body;
+    const bodyLines = body
+        ? [
+            `  Body: ${body.urls.length + body.urlsOmitted} link(s), ${body.attachments.length + body.attachmentsOmitted} attachment(s).${body.linkMismatches.length ? ` Link text names a different site: ${body.linkMismatches.map((m) => `${plain(m.shown, 80)} -> ${plain(m.target, 80)}`).join("; ")}.` : ""}`,
+            // File names are the sender's text; hashes are given only when exact.
+            ...body.attachments.slice(0, 10).map((a) => `  Attachment ${code(plain(a.name ?? "unnamed", 100))}: ${a.sha256 ? `SHA-256 ${code(a.sha256)}` : `no hash (${plain(a.notHashed ?? "not computed", 120)})`}${a.risky ? `; ${plain(a.risky, 120)}` : ""}.`),
+        ]
+        : [];
 
     return [
         `- From domain ${code(analysis.from?.domain ?? "unknown")}: ${results}.${analysis.originatingIp ? ` Likely sending server ${code(analysis.originatingIp)}.` : ""}`,
         `  ${high.length ? `High-risk signs: ${high.join(", ")}.` : "No high-risk signs in the headers."} Analysed ${at(recordedAt)}.`,
+        ...bodyLines,
     ].join("\n");
 }
 

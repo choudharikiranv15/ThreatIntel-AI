@@ -136,7 +136,8 @@ export function registerAnswerGate(
         const view = extractView(payload);
         const lookup = view ? null : extractLookup(payload);
         const email = view || lookup ? null : extractHeaderAnalysis(payload);
-        const triaged = view || lookup || email ? [] : extractTriageLookups(payload);
+        // A whole email carries the lookups of its links and attachments.
+        const triaged = view || lookup ? [] : extractTriageLookups(email ? { kind: "triage", lookups: (payload as { lookups?: unknown }).lookups } : payload);
 
         if (!view && !lookup && !email && triaged.length === 0) {
             return;

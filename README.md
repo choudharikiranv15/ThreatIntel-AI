@@ -33,7 +33,7 @@ It is tuned for a SOC protecting a **Bio/Pharma** organisation: lab systems, man
 
 **Team memory.** Every check also says what the team already knows: whether the indicator was looked up before (how often and when, never by whom) and whether a threat report in the feed listed it. When a new report names an indicator the team checked in the last 90 days, the feed posts a retro-hunt alert, so earlier investigations get a second look.
 
-**Email header analysis.** Paste the headers of a suspicious email to see whether it passed sender authentication, whether the sender, reply address, and display name are consistent, which server it came from, and what the sender's domain publishes. This is useful for phishing and business email compromise triage.
+**Email header analysis.** Paste the headers of a suspicious email to see whether it passed sender authentication, whether the sender, reply address, and display name are consistent, which server it came from, and what the sender's domain publishes. Attach the whole message as an .eml file and every link and attachment in it is checked too: links are unwrapped from Safe Links, attachments are fingerprinted (SHA-256) and looked up, and the reply points out risky file types, such as a .pdf.exe, and links whose text names one site but leads to another. This is useful for phishing and business email compromise triage.
 
 ## How to use it
 
@@ -46,6 +46,7 @@ Mention the assistant in your team's channel and ask in plain language:
 - `@ThreatIntel AI look up hxxps://login-paypa1[.]com/verify`
 - `@ThreatIntel AI case note` (in the same thread, when you are done)
 - `@ThreatIntel AI analyse these email headers` (paste them or attach them as a text file)
+- `@ThreatIntel AI analyse this email` (attach the .eml file saved from your mail client)
 
 A message that only asks to check indicators (one or several IPs, domains, URLs or hashes) is answered within seconds straight from the sources, without the AI model, so it works even when the model is busy. Ask a question to get discussion and interpretation.
 
@@ -56,7 +57,7 @@ Threat feed posts and watchlist alerts arrive in their own channels automaticall
 - **Evidence first.** Facts come from checked sources, never from the AI's memory. Each answer shows where a fact came from and when.
 - **No false reassurance.** An indicator with no reports is "not reported", not "clean". An email that passes authentication is shown to come from its domain, not declared legitimate.
 - **Checked before sending.** Answers that contradict the evidence, such as a misquoted score or a result from a source that was not checked, are corrected or flagged before they reach you.
-- **Privacy by default.** Private and internal addresses are never sent outside the organisation. Email recipients are never shown, and pasted email headers are not stored. Names, accounts, email addresses, internal hosts and phone numbers in what you paste are replaced with placeholders before anything reaches the AI model, and passwords or keys are removed entirely; the real values appear only in the reply in your own channel.
+- **Privacy by default.** Private and internal addresses are never sent outside the organisation. Email recipients are never shown, and pasted email headers are not stored. Links from an email are checked without their query strings, which often carry the recipient's address or a personal token. Names, accounts, email addresses, internal hosts and phone numbers in what you paste are replaced with placeholders before anything reaches the AI model, and passwords or keys are removed entirely; the real values appear only in the reply in your own channel.
 - **Confidential by design.** The assistant does not discuss how it is built or configured, and it never asks for passwords or API keys. Do not paste credentials into chat.
 
 ## Access

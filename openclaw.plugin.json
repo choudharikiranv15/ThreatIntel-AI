@@ -2,7 +2,7 @@
   "id": "threatintel-ai-engine",
   "name": "ThreatIntel AI Engine",
   "description": "Evidence-first threat intelligence investigation engine. Supports CVE investigations using NVD, CISA KEV, Red Hat Security Data API, and OSV, with source correlation and comparison over time. Provides vendor-specific product impact assessments and retrieval of previously persisted investigation context.",
-  "version": "0.18.0",
+  "version": "0.19.0",
   "configSchema": {
     "type": "object",
     "properties": {
@@ -172,6 +172,11 @@
       "mxtoolboxApiKey": {
         "type": "string",
         "description": "MXToolbox API key for the sender-domain SPF, DMARC, and DKIM checks in email header analysis. Without it, the headers are still analysed."
+      },
+      "emailBodyChecks": {
+        "type": "boolean",
+        "description": "Check the links and attachment hashes in a whole email message with the reputation services.",
+        "default": true
       },
       "headerDnsChecks": {
         "type": "boolean",
