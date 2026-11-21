@@ -28,6 +28,11 @@ export function stripMentions(raw: string): string {
         .trim();
 }
 
+/** "case note", "casenote", "case summary", "ticket note", alone. */
+export function isCaseNoteRequest(raw: unknown): boolean {
+    return typeof raw === "string" && /^(?:write\s+(?:a|the|me\s+a)\s+)?(?:case[\s-]?notes?|case\s+summary|ticket\s+note)(?:\s+please)?[\s.!?]*$/i.test(stripMentions(raw));
+}
+
 export function detectFastPath(raw: unknown): FastPathIntent | null {
     if (typeof raw !== "string") return null;
 

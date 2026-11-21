@@ -29,6 +29,8 @@ It is tuned for a SOC protecting a **Bio/Pharma** organisation: lab systems, man
 
 **Indicator checks.** Paste an IP address, domain, URL, or file hash, defanged or not, and get its reputation from established threat intelligence services: whether it has been reported as malicious, whether it is a known benign service, and what is exposed on it. "No reports" is always reported as no reports, never as "safe".
 
+**Case notes.** Ask for a "case note" in a conversation or thread and get a ready-to-paste summary for the ticket: every indicator, vulnerability and email checked there, each with its source, time and links, written from the evidence without AI, so the same investigation always gives the same note.
+
 **Team memory.** Every check also says what the team already knows: whether the indicator was looked up before (how often and when, never by whom) and whether a threat report in the feed listed it. When a new report names an indicator the team checked in the last 90 days, the feed posts a retro-hunt alert, so earlier investigations get a second look.
 
 **Email header analysis.** Paste the headers of a suspicious email to see whether it passed sender authentication, whether the sender, reply address, and display name are consistent, which server it came from, and what the sender's domain publishes. This is useful for phishing and business email compromise triage.
@@ -42,6 +44,7 @@ Mention the assistant in your team's channel and ask in plain language:
 - `@ThreatIntel AI triage this alert` (paste it, or attach it as a text file)
 - `@ThreatIntel AI check 185.220.101[.]47`
 - `@ThreatIntel AI look up hxxps://login-paypa1[.]com/verify`
+- `@ThreatIntel AI case note` (in the same thread, when you are done)
 - `@ThreatIntel AI analyse these email headers` (paste them or attach them as a text file)
 
 A message that only asks to check indicators (one or several IPs, domains, URLs or hashes) is answered within seconds straight from the sources, without the AI model, so it works even when the model is busy. Ask a question to get discussion and interpretation.

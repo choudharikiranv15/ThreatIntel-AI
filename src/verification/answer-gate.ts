@@ -8,6 +8,7 @@ import {
     claimsFreshRetrieval,
     mentionsInvestigated,
 } from "./check-answer.js";
+import { recordHeaderAnalysis, recordInvestigation, recordLookup } from "../memory/case-note.js";
 import { checkEmailAnswer, extractHeaderAnalysis } from "./check-email.js";
 import { checkIndicatorAnswer, extractLookup, extractTriageLookups } from "./check-indicators.js";
 
@@ -140,6 +141,11 @@ export function registerAnswerGate(
         if (!view && !lookup && !email && triaged.length === 0) {
             return;
         }
+
+        // Kept for the conversation's case note.
+        if (view) recordInvestigation(sessionKey, view);
+        for (const each of lookup ? [lookup, ...triaged] : triaged) recordLookup(sessionKey, each);
+        if (email) recordHeaderAnalysis(sessionKey, email);
 
         // Re-inserting keeps the most recently active session last.
         const state: SessionState =

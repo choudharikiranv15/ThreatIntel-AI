@@ -40,6 +40,7 @@ import {
 
 import { registerPrivacy, type PrivacyPluginConfig } from "./privacy/index.js";
 import { registerFastPath, type FastPathConfig } from "./fastpath/index.js";
+import { caseNote, NOTHING_TO_NOTE } from "./memory/case-note.js";
 
 import {
   rememberVendorRows,
@@ -96,6 +97,32 @@ function triageTool() {
       toolContext: { senderIsOwner?: boolean; requesterSenderId?: string };
     }) =>
       buildTriageTool(toolContext, triageSettings(config)) as unknown as AnyAgentTool,
+  };
+}
+
+const CASE_NOTE_TOOL_DEFINITION = {
+  name: "threatintel_case_note",
+  label: "ThreatIntel Case Note",
+  description: [
+    "Write the case note for this conversation: a fixed-format, ticket-ready summary of every indicator, CVE and email analysis checked in it, with each source's statement, time and record links.",
+    "Use it when the analyst asks for a case note, write-up, ticket summary or evidence summary.",
+    "Post the returned note exactly as it is: do not reword, shorten or add to it, because it is written from the evidence and the same evidence must always give the same note.",
+  ].join(" "),
+  parameters: Type.Object({}),
+} as const;
+
+function caseNoteTool() {
+  return {
+    ...CASE_NOTE_TOOL_DEFINITION,
+    factory: ({ toolContext }: { toolContext: { sessionKey?: string } }) =>
+      ({
+        ...CASE_NOTE_TOOL_DEFINITION,
+        execute: async () => {
+          const text = caseNote(toolContext.sessionKey) ?? NOTHING_TO_NOTE;
+
+          return { content: [{ type: "text" as const, text }], details: text };
+        },
+      }) as unknown as AnyAgentTool,
   };
 }
 
@@ -830,6 +857,13 @@ const entry = defineToolPlugin({
      * ------------------------------------------------------------
      */
     tool(headerTool()),
+
+    /*
+     * ------------------------------------------------------------
+     * Case note, everyone (this conversation's evidence only)
+     * ------------------------------------------------------------
+     */
+    tool(caseNoteTool()),
   ],
 });
 
