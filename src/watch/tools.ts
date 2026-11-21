@@ -6,9 +6,12 @@ import type { CheckOutcome } from "./monitor.js";
 import * as store from "./store.js";
 
 /*
- * Watchlist tools. Every one, reads included, requires the runtime's trusted
- * owner flag. That flag comes from OpenClaw (commands.ownerAllowFrom), never
- * from the model's arguments, so a prompt cannot grant itself access.
+ * Watchlist tools. Analysts may add CVEs (at the default interval, up to a
+ * per-person limit), read the list and status, and remove what they added;
+ * changing intervals, enabling or disabling, removing others' CVEs and
+ * retrying deliveries stay with the owner. Both the owner flag and the
+ * requester id come from OpenClaw's runtime context, never from the model's
+ * arguments, so a prompt cannot grant itself access.
  */
 
 export type WatchToolContext = {
@@ -21,6 +24,8 @@ export type WatchToolDeps = {
     defaultIntervalHours: number;
     monitoringEnabled: boolean;
     notifyConfigured: boolean;
+    /** CVEs one analyst may have on the list at once. */
+    perAnalystLimit?: number;
     /** Establishes a baseline now, under the same lease as scheduled checks. */
     checkNow: (target: string) => Promise<CheckOutcome | null>;
 };
@@ -38,12 +43,21 @@ function result(payload: unknown): ToolResult {
 
 const OWNER_ONLY = {
     error: "owner_only",
-    message:
-        "Watchlist access is limited to the bot owner. Ask the owner, or have them add you to commands.ownerAllowFrom.",
+    message: "Only the bot's administrator can do this. Analysts can add CVEs, list and check them, and remove the ones they added.",
 };
 
-function denied(context: WatchToolContext): ToolResult | null {
-    return context.senderIsOwner === true ? null : result(OWNER_ONLY);
+const UNIDENTIFIED = {
+    error: "unidentified",
+    message: "The requester could not be identified, so the watchlist cannot be changed from here.",
+};
+
+type Access = "owner" | "member";
+
+/* The owner can do anything; an identified member can do what the action allows. */
+function denied(context: WatchToolContext, access: Access): ToolResult | null {
+    if (context.senderIsOwner === true) return null;
+    if (access === "owner") return result(OWNER_ONLY);
+    return context.requesterSenderId ? null : result(UNIDENTIFIED);
 }
 
 function entryView(entry: store.WatchEntry) {
@@ -69,8 +83,9 @@ export async function guarded(
     context: WatchToolContext,
     action: string,
     run: () => Promise<unknown>,
+    access: Access = "owner",
 ): Promise<ToolResult> {
-    const refusal = denied(context);
+    const refusal = denied(context, access);
 
     if (refusal) {
         return refusal;
@@ -107,9 +122,9 @@ export const WATCH_TOOL_DEFINITIONS = {
         name: "threatintel_watch_add",
         label: "ThreatIntel Watch Add",
         description: [
-            "Add a CVE to the persistent watchlist, owner only.",
+            "Add a CVE to the persistent watchlist. Anyone may add, at the default interval and up to a per-person limit; only the administrator sets intervals.",
             "An immediate investigation becomes the baseline; later checks report only verified intelligence changes.",
-            "If the result says owner_only, tell the user only the bot owner can manage the watchlist.",
+            "If the result says owner_only or per_person_limit, tell the user plainly what is and is not allowed.",
             "Report the baseline outcome exactly; a failed baseline is retried on schedule.",
         ].join(" "),
         parameters: Type.Object({
@@ -121,21 +136,21 @@ export const WATCH_TOOL_DEFINITIONS = {
         name: "threatintel_watch_remove",
         label: "ThreatIntel Watch Remove",
         description:
-            "Remove a CVE from the watchlist, owner only. Past alerts are kept as history.",
+            "Remove a CVE from the watchlist. Analysts can remove the CVEs they added; the administrator can remove any. Past alerts are kept as history.",
         parameters: Type.Object({ target: targetParam }),
     },
     list: {
         name: "threatintel_watch_list",
         label: "ThreatIntel Watch List",
         description:
-            "List watched CVEs with their schedule and last result, owner only. Report total when the list is capped.",
+            "List watched CVEs with their schedule and last result; addedByYou marks the requester's own. Report total when the list is capped.",
         parameters: Type.Object({}),
     },
     set: {
         name: "threatintel_watch_set",
         label: "ThreatIntel Watch Set",
         description:
-            "Enable or disable monitoring of a watched CVE, or change its interval, owner only.",
+            "Enable or disable monitoring of a watched CVE, or change its interval; administrator only.",
         parameters: Type.Object({
             target: targetParam,
             enabled: Type.Optional(Type.Boolean()),
@@ -146,8 +161,8 @@ export const WATCH_TOOL_DEFINITIONS = {
         name: "threatintel_watch_status",
         label: "ThreatIntel Watch Status",
         description: [
-            "Show monitoring status, owner only: whether monitoring is running, a CVE's last and next check, recent events, and delivery state.",
-            "Set retryFailedDeliveries=true to requeue alerts whose delivery failed.",
+            "Show monitoring status: whether monitoring is running, a CVE's last and next check, recent events, and delivery state.",
+            "Set retryFailedDeliveries=true to requeue alerts whose delivery failed; administrator only.",
             "Describe not_deliverable events as recorded without alerting, and failed deliveries as kept for retry.",
         ].join(" "),
         parameters: Type.Object({
@@ -171,7 +186,17 @@ export function buildWatchTools(context: WatchToolContext, deps: WatchToolDeps) 
                         return invalidTarget(params.target);
                     }
 
-                    const intervalHours = params.intervalHours ?? deps.defaultIntervalHours;
+                    const owner = context.senderIsOwner === true;
+                    // Only the administrator chooses an interval; analysts get the default.
+                    const intervalHours = owner ? params.intervalHours ?? deps.defaultIntervalHours : deps.defaultIntervalHours;
+                    const intervalNote = !owner && params.intervalHours !== undefined && params.intervalHours !== deps.defaultIntervalHours
+                        ? `The default interval of ${deps.defaultIntervalHours} hours was used; only the administrator can change it.`
+                        : undefined;
+                    const limit = deps.perAnalystLimit ?? 10;
+
+                    if (!owner && (await store.countWatchesBy(context.requesterSenderId as string)) >= limit) {
+                        return { error: "per_person_limit", message: `You already watch ${limit} CVEs, the most one analyst may add. Remove one first, or ask the administrator.` };
+                    }
 
                     if (!store.validInterval(intervalHours)) {
                         return { error: "invalid_interval", message: `Interval must be ${store.MIN_INTERVAL_HOURS} to ${store.MAX_INTERVAL_HOURS} hours.` };
@@ -191,11 +216,13 @@ export function buildWatchTools(context: WatchToolContext, deps: WatchToolDeps) 
                         return { status: "already_watched", entry: entryView(added.entry as store.WatchEntry) };
                     }
 
+
                     const outcome = await deps.checkNow(target);
                     const entry = await store.getWatch(target);
 
                     return {
                         status: "added",
+                        ...(intervalNote ? { note: intervalNote } : {}),
                         baseline: outcome
                             ? outcome.success
                                 ? outcome.outcome
@@ -205,7 +232,7 @@ export function buildWatchTools(context: WatchToolContext, deps: WatchToolDeps) 
                         notifications: deps.notifyConfigured ? "configured" : "no channel configured",
                         entry: entry ? entryView(entry) : null,
                     };
-                }),
+                }, "member"),
         },
 
         remove: {
@@ -214,10 +241,20 @@ export function buildWatchTools(context: WatchToolContext, deps: WatchToolDeps) 
                 guarded(context, "Removing from the watchlist", async () => {
                     const target = store.normalizeTarget(params.target);
 
-                    return target
-                        ? { target, removed: await store.removeWatch(target) }
-                        : invalidTarget(params.target);
-                }),
+                    if (!target) {
+                        return invalidTarget(params.target);
+                    }
+
+                    if (context.senderIsOwner === true) {
+                        return { target, removed: await store.removeWatch(target) };
+                    }
+
+                    const outcome = await store.removeOwnWatch(target, context.requesterSenderId as string);
+
+                    return outcome === "not_yours"
+                        ? { error: "owner_only", message: `${target} was added by someone else; only they or the administrator can remove it.` }
+                        : { target, removed: outcome === "removed" };
+                }, "member"),
         },
 
         list: {
@@ -241,9 +278,11 @@ export function buildWatchTools(context: WatchToolContext, deps: WatchToolDeps) 
                             lastOutcome: entry.lastOutcome,
                             consecutiveFailures: entry.consecutiveFailures,
                             lastError: entry.lastError,
+                            // Whose it is stays private; the requester only learns which are theirs.
+                            addedByYou: Boolean(context.requesterSenderId) && entry.createdBy === context.requesterSenderId,
                         })),
                     };
-                }),
+                }, "member"),
         },
 
         set: {
@@ -287,7 +326,8 @@ export function buildWatchTools(context: WatchToolContext, deps: WatchToolDeps) 
                         return invalidTarget(params.target);
                     }
 
-                    const requeued = params.retryFailedDeliveries
+                    // Retrying deliveries acts on everyone's alerts: administrator only.
+                    const requeued = params.retryFailedDeliveries && context.senderIsOwner === true
                         ? await store.requeueFailed(target)
                         : 0;
 
@@ -322,7 +362,7 @@ export function buildWatchTools(context: WatchToolContext, deps: WatchToolDeps) 
                             }
                             : {}),
                     };
-                }),
+                }, "member"),
         },
     };
 }

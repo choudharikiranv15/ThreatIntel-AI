@@ -241,6 +241,10 @@ const entry = defineToolPlugin({
       }),
     ),
 
+    watchPerAnalystLimit: Type.Optional(
+      Type.Integer({ description: "Most CVEs one analyst (not the owner) may add to the watchlist.", default: 10, minimum: 0, maximum: 100 }),
+    ),
+
     watchDeliveryMode: Type.Optional(
       Type.Union(
         [Type.Literal("direct"), Type.Literal("openclaw_queue")],
@@ -820,7 +824,7 @@ const entry = defineToolPlugin({
 
     /*
      * ------------------------------------------------------------
-     * Watchlist, owner only
+     * Watchlist: analysts add, read, and remove their own; the owner changes settings
      * ------------------------------------------------------------
      */
     tool(watchTool("add")),

@@ -2,7 +2,7 @@
   "id": "threatintel-ai-engine",
   "name": "ThreatIntel AI Engine",
   "description": "Evidence-first threat intelligence investigation engine. Supports CVE investigations using NVD, CISA KEV, Red Hat Security Data API, and OSV, with source correlation and comparison over time. Provides vendor-specific product impact assessments and retrieval of previously persisted investigation context.",
-  "version": "0.17.0",
+  "version": "0.18.0",
   "configSchema": {
     "type": "object",
     "properties": {
@@ -46,6 +46,13 @@
         "default": 100,
         "minimum": 1,
         "maximum": 500
+      },
+      "watchPerAnalystLimit": {
+        "type": "integer",
+        "description": "Most CVEs one analyst (not the owner) may add to the watchlist.",
+        "default": 10,
+        "minimum": 0,
+        "maximum": 100
       },
       "watchDeliveryMode": {
         "anyOf": [

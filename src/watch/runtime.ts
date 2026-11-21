@@ -34,6 +34,7 @@ export type WatchPluginConfig = {
     watchTickMinutes?: number;
     watchDefaultIntervalHours?: number;
     watchMaxEntries?: number;
+    watchPerAnalystLimit?: number;
     watchDeliveryMode?: DeliveryMode;
 };
 
@@ -102,6 +103,7 @@ export function watchToolDeps(config: WatchPluginConfig): WatchToolDeps {
 
     return {
         maxEntries: settings.maxEntries,
+        perAnalystLimit: config.watchPerAnalystLimit ?? 10,
         defaultIntervalHours: settings.defaultIntervalHours,
         monitoringEnabled: settings.enabled,
         notifyConfigured: settings.notifyTarget !== null,

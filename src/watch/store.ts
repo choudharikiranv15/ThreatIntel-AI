@@ -127,6 +127,24 @@ export async function removeWatch(target: string): Promise<boolean> {
     return (rowCount ?? 0) > 0;
 }
 
+/** CVEs one person has added. */
+export async function countWatchesBy(createdBy: string): Promise<number> {
+    const { rows } = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM public.watchlist WHERE created_by = $1", [createdBy]);
+
+    return rows[0]?.n ?? 0;
+}
+
+/** Removes a CVE only if this person added it. */
+export async function removeOwnWatch(target: string, createdBy: string): Promise<"removed" | "not_watched" | "not_yours"> {
+    const { rowCount } = await db.query("DELETE FROM public.watchlist WHERE target = $1 AND created_by = $2", [target, createdBy]);
+
+    if ((rowCount ?? 0) > 0) return "removed";
+
+    const exists = await db.query("SELECT 1 FROM public.watchlist WHERE target = $1", [target]);
+
+    return exists.rows.length > 0 ? "not_yours" : "not_watched";
+}
+
 export async function getWatch(target: string): Promise<WatchEntry | null> {
     const { rows } = await db.query<WatchRow>(
         `SELECT ${WATCH_COLUMNS} FROM public.watchlist WHERE target = $1`,

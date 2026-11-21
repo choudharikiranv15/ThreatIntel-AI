@@ -164,18 +164,36 @@ async function main(): Promise<void> {
 
     console.log("✓ The plugin registers the watch tools and the background service");
 
-    /* Owner only, reads included, enforced by the runtime flag, not by arguments */
+    /* Administrator-only actions, enforced by the runtime flag, not by arguments. */
     const stranger = sessionTools(false);
 
-    for (const name of WATCH_TOOLS) {
+    for (const name of ["threatintel_watch_set", "threatintel_feed_status", "threatintel_feed_run_now"]) {
         const denied = await call(stranger, name, { target: CVE, senderIsOwner: true });
 
         assert(denied.json.error === "owner_only", `${name} must refuse a non-owner, even one claiming ownership in arguments`);
+        assert(!/ownerAllowFrom|commands\./.test(denied.text), "a refusal never names configuration");
     }
+
+    /* Analysts: add at the default interval, read, and remove only their own. */
+    const analystAdd = await call(stranger, "threatintel_watch_add", { target: OTHER, intervalHours: 6, senderIsOwner: true });
+    const analystRow = (await db.query("SELECT interval_hours, created_by FROM public.watchlist WHERE target = $1", [OTHER])).rows[0];
+
+    assert(analystAdd.json.status === "added" && analystRow?.created_by === "stranger-id", `an analyst can add a CVE, recorded as theirs: ${analystAdd.text.slice(0, 200)}`);
+    assert(analystRow.interval_hours !== 6 && /only the administrator can change it/.test(analystAdd.json.note ?? ""), "but not choose its interval");
+
+    const analystList = await call(stranger, "threatintel_watch_list");
+
+    assert(!analystList.json.error && analystList.json.entries.some((e: { target: string; addedByYou: boolean }) => e.target === OTHER && e.addedByYou), "an analyst can read the list, and sees which are theirs");
+    assert(!analystList.text.includes("stranger-id") && !analystList.text.includes("owner-id"), "who added each CVE is not shown");
+    assert(!(await call(stranger, "threatintel_watch_status", { target: OTHER })).json.error, "an analyst can read the status");
+
+    const analystRemove = await call(stranger, "threatintel_watch_remove", { target: OTHER });
+
+    assert(analystRemove.json.removed === true, "an analyst can remove a CVE they added");
 
     assert(
         (await db.query("SELECT 1 FROM public.watchlist WHERE target = $1", [CVE])).rows.length === 0,
-        "a refused add must not write anything",
+        "nothing else was written",
     );
 
     console.log("✓ All five watch tools and both feed tools, reads included, refuse non-owners");
@@ -223,6 +241,10 @@ async function main(): Promise<void> {
         added.json.notifications === "configured",
         `adding a CVE must establish its baseline: ${added.text}`,
     );
+
+    const notTheirs = await call(sessionTools(false), "threatintel_watch_remove", { target: CVE });
+
+    assert(notTheirs.json.error === "owner_only" && (await db.query("SELECT 1 FROM public.watchlist WHERE target = $1", [CVE])).rows.length === 1, "an analyst cannot remove a CVE someone else added");
 
     const duplicate = await call(owner, "threatintel_watch_add", { target: CVE });
 
