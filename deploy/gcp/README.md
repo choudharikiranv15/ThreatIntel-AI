@@ -153,6 +153,16 @@ Connect to the database as the least-privilege role from `db/migrations/004_app_
 
 To replace a secret without it appearing on screen or in shell history: `bash ~/ThreatIntel-AI/deploy/gcp/rotate-secret.sh discord|nvd|abuseipdb|greynoise|otx|db|openrouter`. Never configure a key through the bot.
 
+## Many users at once
+
+A Discord channel is one session, served one turn at a time, and by default a message that arrives mid-turn is folded into the running one and a long queue is trimmed. For a team, give each request its own thread and session:
+
+```bash
+bash ~/ThreatIntel-AI/deploy/gcp/concurrency.sh <guild id> <channel id> [<channel id> ...]
+```
+
+It turns on Discord auto-threads in the listed channels (which become the only ones the bot answers in), sets the queue to `followup` with room for 50 messages per session, and allows 6 turns at once. The privacy gateway then paces the model calls per provider and model (`privacyGatewayLimits`), so a burst waits its turn or moves to the next model instead of failing.
+
 ## Everyday operations
 
 | Task | Command (on the VM) |
