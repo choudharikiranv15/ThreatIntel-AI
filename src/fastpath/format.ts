@@ -33,7 +33,7 @@ const link = (name: string, url: string) => (/^https:\/\/[^\s<>()]+$/.test(url) 
 
 const at = (iso: string) => `${iso.slice(0, 16).replace("T", " ")} UTC`;
 
-const TYPE_LABEL: Record<string, string> = { ipv4: "IPv4", domain: "domain", url: "URL", md5: "MD5", sha1: "SHA-1", sha256: "SHA-256" };
+const TYPE_LABEL: Record<string, string> = { ipv4: "IPv4", ipv6: "IPv6", domain: "domain", url: "URL", md5: "MD5", sha1: "SHA-1", sha256: "SHA-256" };
 
 export function formatLookupReply(payload: LookupPayload): string {
     const records = payload.sources

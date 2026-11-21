@@ -1,8 +1,8 @@
 import { organisationalDomain } from "../email/headers.js";
-import { parseIndicator, type Indicator } from "../lookup/indicator.js";
+import { ipv6Scope, mappedIpv4, parseIndicator, type Indicator } from "../lookup/indicator.js";
 
 /*
- * Pulls the indicators out of pasted alert text: URLs, IPv4 addresses, file
+ * Pulls the indicators out of pasted alert text: URLs, IP addresses, file
  * hashes, domains, and the domains of email addresses, defanged or not.
  * Conservative by design: a file name such as svchost.exe or report.py is
  * not a domain, a version number is not an address, and anything internal is
@@ -53,6 +53,8 @@ export function refangText(text: string): string {
 const URL_RE = /\b(?:https?|ftp):\/\/[^\s"'<>()[\]{}|\\^`]+/gi;
 const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,24})\b/g;
 const HASH_RE = /(?<![A-Fa-f0-9])(?:[A-Fa-f0-9]{64}|[A-Fa-f0-9]{40}|[A-Fa-f0-9]{32})(?![A-Fa-f0-9])/g;
+/* Candidates only: each is confirmed by the address parser, so times and MAC addresses never pass. */
+const IPV6_RE = /(?<![0-9A-Fa-f:.])(?:[0-9A-Fa-f]{0,4}:){2,7}(?:[0-9A-Fa-f]{1,4}|(?:\d{1,3}\.){3}\d{1,3})?(?![0-9A-Fa-f:]|\.\d)/g;
 const IPV4_RE = /(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?![\d.])/g;
 const DOMAIN_RE = /(?<![A-Za-z0-9_@./\\-])(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,24}(?![A-Za-z0-9_\\-]|\.[A-Za-z0-9])/g;
 
@@ -65,7 +67,7 @@ function bareDomainTld(domain: string): boolean {
     return tld.length === 2 ? !EXTENSION_LIKE.has(tld) : GENERIC_TLDS.has(tld);
 }
 
-const ORDER: Record<Indicator["type"], number> = { sha256: 0, sha1: 1, md5: 2, url: 3, ipv4: 4, domain: 5 };
+const ORDER: Record<Indicator["type"], number> = { sha256: 0, sha1: 1, md5: 2, url: 3, ipv4: 4, ipv6: 4, domain: 5 };
 
 export function extractIndicators(raw: string, options: { maxIndicators?: number; infrastructure?: string[] } = {}): Extraction {
     const text = refangText(raw.slice(0, MAX_TRIAGE_INPUT));
@@ -125,6 +127,16 @@ export function extractIndicators(raw: string, options: { maxIndicators?: number
     }
 
     rest = rest.replace(HASH_RE, " ");
+
+    for (const match of rest.match(IPV6_RE) ?? []) {
+        const scope = ipv6Scope(match);
+
+        if (scope === "public") add(match);
+        else if (scope === "private") internalValues.add(match.toLowerCase());
+        else if (scope === "reserved" && mappedIpv4(match)) add(match);
+    }
+
+    rest = rest.replace(IPV6_RE, (match) => (ipv6Scope(match) === null ? match : " "));
 
     for (const match of rest.matchAll(IPV4_RE)) {
         // "Agent version 23.4.2.14" is a version, even though it is a valid address.

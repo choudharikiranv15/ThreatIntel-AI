@@ -1,3 +1,5 @@
+import { isIPv6 } from "node:net";
+
 /*
  * Turns what an analyst pastes into one well-formed indicator, or refuses it.
  * Indicators often arrive defanged ("hxxp://evil[.]com") or inside a URL. Only
@@ -6,7 +8,7 @@
  * disclose it.
  */
 
-export type IndicatorType = "ipv4" | "domain" | "url" | "md5" | "sha1" | "sha256";
+export type IndicatorType = "ipv4" | "ipv6" | "domain" | "url" | "md5" | "sha1" | "sha256";
 
 export type Indicator = { value: string; type: IndicatorType; note?: string };
 
@@ -50,6 +52,82 @@ export function isPublicIpv4(ip: string): boolean {
     });
 }
 
+/* ---------------------------------- IPv6 ---------------------------------- */
+
+/** The address as 128 bits, or null when it is not one IPv6 address. Zone ids are refused. */
+function ipv6Bits(value: string): bigint | null {
+    const text = value.trim().replace(/^\[|\]$/g, "");
+
+    if (!isIPv6(text) || text.includes("%")) return null;
+
+    let groups: string[];
+    // A dotted IPv4 tail becomes its two hex groups.
+    const dotted = text.match(/^(.*:)(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+    const expanded = dotted
+        ? `${dotted[1]}${((Number(dotted[2]) << 8) | Number(dotted[3])).toString(16)}:${((Number(dotted[4]) << 8) | Number(dotted[5])).toString(16)}`
+        : text;
+
+    if (expanded.includes("::")) {
+        const [head, tail] = expanded.split("::");
+        const left = head ? head.split(":") : [];
+        const right = tail ? tail.split(":") : [];
+
+        groups = [...left, ...Array(8 - left.length - right.length).fill("0"), ...right];
+    } else {
+        groups = expanded.split(":");
+    }
+
+    return groups.length === 8 ? groups.reduce((acc, g) => (acc << 16n) | BigInt(parseInt(g || "0", 16)), 0n) : null;
+}
+
+const inPrefix = (bits: bigint, prefix: string, length: number) => {
+    const base = ipv6Bits(prefix)!;
+    const shift = BigInt(128 - length);
+
+    return bits >> shift === base >> shift;
+};
+
+/* Inside global unicast but not for use on the internet (RFC 6890, 9637). */
+const NON_PUBLIC_V6: Array<[string, number]> = [
+    ["2001:db8::", 32], ["3fff::", 20], ["2001:2::", 48], ["2001:10::", 28], ["2001:20::", 28],
+];
+/* The organisation's own networks: unique local, link-local, and the old site-local. */
+const PRIVATE_V6: Array<[string, number]> = [["fc00::", 7], ["fe80::", 10], ["fec0::", 10]];
+
+export type Ipv6Scope = "public" | "private" | "reserved";
+
+/** Where an IPv6 address belongs, or null when the text is not one. */
+export function ipv6Scope(value: string): Ipv6Scope | null {
+    const bits = ipv6Bits(value);
+
+    if (bits === null) return null;
+    if (PRIVATE_V6.some(([p, l]) => inPrefix(bits, p, l))) return "private";
+    if (inPrefix(bits, "2000::", 3) && !NON_PUBLIC_V6.some(([p, l]) => inPrefix(bits, p, l))) return "public";
+    return "reserved";
+}
+
+/** The IPv4 address inside an IPv4-mapped IPv6 address (::ffff:a.b.c.d), if it is one. */
+export function mappedIpv4(value: string): string | null {
+    const bits = ipv6Bits(value);
+
+    if (bits === null || bits >> 32n !== 0xffffn) return null;
+
+    const v4 = Number(bits & 0xffffffffn);
+
+    return [24, 16, 8, 0].map((s) => (v4 >>> s) & 255).join(".");
+}
+
+/** The canonical compressed lowercase form (RFC 5952). */
+export function canonicalIpv6(value: string): string | null {
+    if (ipv6Bits(value) === null) return null;
+
+    try {
+        return new URL(`http://[${value.trim().replace(/^\[|\]$/g, "")}]/`).hostname.slice(1, -1);
+    } catch {
+        return null;
+    }
+}
+
 /* Suffixes that only exist inside networks, or are reserved for tests. */
 const INTERNAL_SUFFIX = /\.(local|localhost|internal|intranet|lan|home|corp|private|arpa|test|example|invalid|onion)$/i;
 const LABEL = /^(?!-)[a-z0-9-]{1,63}(?<!-)$/;
@@ -70,7 +148,7 @@ function domainOf(value: string): string | null {
     return domain;
 }
 
-const USAGE = "Give one IPv4 address, domain, URL, or file hash (MD5, SHA-1, or SHA-256).";
+const USAGE = "Give one IP address (IPv4 or IPv6), domain, URL, or file hash (MD5, SHA-1, or SHA-256).";
 
 /*
  * A URL is looked up as a whole, so its host must pass the same public check
@@ -96,7 +174,7 @@ function parseUrl(value: string): Indicator | IndicatorRejection {
         return host;
     }
 
-    if (host.type !== "ipv4" && host.type !== "domain") {
+    if (host.type !== "ipv4" && host.type !== "ipv6" && host.type !== "domain") {
         return { error: "invalid_indicator", message: "That URL could not be read." };
     }
 
@@ -109,8 +187,8 @@ function parseUrl(value: string): Indicator | IndicatorRejection {
     }
 
     url.hash = "";
-    url.hostname = host.value;
-    notes.push(`Looked up the full URL; look up ${host.value} for the ${host.type === "ipv4" ? "address" : "domain"} itself.`);
+    url.hostname = host.type === "ipv6" ? `[${host.value}]` : host.value;
+    notes.push(`Looked up the full URL; look up ${host.value} for the ${host.type === "domain" ? "domain" : "address"} itself.`);
 
     return { value: url.toString(), type: "url", note: notes.join(" ") };
 }
@@ -141,7 +219,23 @@ export function parseIndicator(raw: unknown): Indicator | IndicatorRejection {
     }
 
     if (value.includes(":")) {
-        return { error: "unsupported", message: "IPv6 addresses are not supported yet." };
+        const scope = ipv6Scope(value);
+
+        if (scope === null) {
+            return { error: "invalid_indicator", message: USAGE };
+        }
+
+        const v4 = mappedIpv4(value);
+
+        if (v4) {
+            return parseIndicator(v4);
+        }
+
+        const canonical = canonicalIpv6(value) as string;
+
+        return scope === "public"
+            ? { value: canonical, type: "ipv6" }
+            : { error: "not_public", message: `${canonical} is a private, link-local, or reserved IPv6 address. It is not sent to any external service.` };
     }
 
     const domain = domainOf(value);

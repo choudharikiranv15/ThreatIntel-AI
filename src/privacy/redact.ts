@@ -1,6 +1,6 @@
 import { createHmac, randomBytes } from "node:crypto";
 
-import { isPublicIpv4, parseIndicator } from "../lookup/indicator.js";
+import { ipv6Scope, isPublicIpv4, mappedIpv4, parseIndicator } from "../lookup/indicator.js";
 
 /*
  * PII redaction for everything sent to the AI provider.
@@ -42,6 +42,8 @@ const DOMAIN_ACCOUNT = /\b([A-Za-z][A-Za-z0-9_-]{0,14})\\([A-Za-z0-9._$-]{1,64})
 const EMAIL = /\b([A-Za-z0-9._%+'-]{1,64})@((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,24})\b/g;
 const IPV4 = /(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?![\d.])/g;
 const ONE_IPV4 = new RegExp(`^${IPV4.source}$`);
+/* IPv6 candidates; only those the parser confirms as private are replaced. */
+const IPV6 = /(?<![0-9A-Fa-f:.])(?:[0-9A-Fa-f]{0,4}:){2,7}(?:[0-9A-Fa-f]{1,4}|(?:\d{1,3}\.){3}\d{1,3})?(?:%[0-9A-Za-z_.-]{1,32})?(?![0-9A-Fa-f:]|\.\d)/g;
 const PHONE_INTL = /(?<![\w+])\+\d{1,3}[\s.-]?\(?\d{1,4}\)?(?:[\s.-]?\d{2,4}){2,4}(?![\w])/g;
 const PHONE_FIELD = /\b(phone|mobile|tel|telephone|cell|contact_?number)(\s*[:=]?\s*)(\+?[\d][\d\s().-]{7,18}\d)/gi;
 
@@ -165,9 +167,9 @@ export class Redactor {
             // A public IP or public domain in a host field is an indicator, not a person's machine.
             const parsed = parseIndicator(inner);
 
-            if (!("error" in parsed) && (parsed.type === "ipv4" || parsed.type === "domain")) return match;
-            // A private address is handled by the address rule below.
-            if (ONE_IPV4.test(inner)) return match;
+            if (!("error" in parsed) && (parsed.type === "ipv4" || parsed.type === "ipv6" || parsed.type === "domain")) return match;
+            // A private address is handled by the address rules below.
+            if (ONE_IPV4.test(inner) || ipv6Scope(inner.replace(/%.*$/, "")) !== null) return match;
             count("HOST");
             return `${label}${sep}${wrap(this.placeholder("HOST", inner))}`;
         });
@@ -178,6 +180,17 @@ export class Redactor {
         /* 7. Private addresses: the network layout. Public ones are indicators and stay. */
         out = out.replace(IPV4, (match) => {
             if (isPublicIpv4(match) || /^(127\.0\.0\.1|0\.0\.0\.0|169\.254\.169\.254|255\.255\.255\.255)$/.test(match)) return match;
+            count("IP");
+            return this.placeholder("IP", match);
+        });
+
+        /* 7b. Private IPv6 (unique local, link-local), with any zone id; also IPv4-mapped private addresses. */
+        out = out.replace(IPV6, (match) => {
+            const address = match.replace(/%.*$/, "");
+            const scope = ipv6Scope(address);
+            const mapped = scope === "reserved" ? mappedIpv4(address) : null;
+
+            if (scope !== "private" && !(mapped && !isPublicIpv4(mapped))) return match;
             count("IP");
             return this.placeholder("IP", match);
         });

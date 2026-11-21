@@ -85,7 +85,7 @@ function testIndicators(): void {
     }
 
     assert((parseIndicator(42 as unknown as string) as { error: string }).error === "invalid_indicator", "a non-string is refused");
-    assert((parseIndicator("2001:4860:4860::8888") as { error: string }).error === "unsupported", "IPv6 is reported as unsupported");
+    assert((parseIndicator("2001:4860:4860::8888") as { type?: string }).type === "ipv6", "a public IPv6 address is accepted (covered in detail by the IPv6 tests)");
     assert(refang("hxxp://a[.]b[:]8080") === "http://a.b:8080", "defanging is reversed");
 
     console.log("✓ Indicators are normalised from defanged forms; private, internal, and junk input is refused");

@@ -85,6 +85,15 @@ async function main(): Promise<void> {
 
         assert(!("error" in spent) && spent.sources.every((source) => source.status === "budget_exhausted"), "an exhausted budget is enforced from the database");
 
+        /* IPv6 lookups are recorded and reused like any other. */
+        const v6 = `2a0d:5600:24:${(Date.now() % 0xffff).toString(16)}::2`;
+        const v6First = await runLookup(v6, `${who}-d`, settings, { fetchSource });
+        const v6Calls = calls;
+        const v6Again = await runLookup(v6, `${who}-e`, settings, { fetchSource });
+
+        assert(!("error" in v6First) && v6First.type === "ipv6" && v6First.sources.filter((s) => s.status !== "not_applicable").length === 3, "an IPv6 lookup asks the three services that support it, and is recorded");
+        assert(!("error" in v6Again) && calls === v6Calls && v6Again.sources.filter((s) => s.status !== "not_applicable").every((s) => s.cached), "an identical IPv6 lookup is served from the cache");
+
         /* Pruning keeps recent history. */
         await store.pruneLookups();
         assert((await store.lookupsLastHour(who)) >= 4, "pruning keeps recent lookups");

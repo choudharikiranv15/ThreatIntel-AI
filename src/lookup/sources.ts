@@ -52,9 +52,10 @@ export type SourceResult = {
 export const COVERS: Record<LookupSourceId, IndicatorType[]> = {
     internetdb: ["ipv4"],
     greynoise: ["ipv4"],
-    abuseipdb: ["ipv4"],
-    otx: ["ipv4", "domain", "url", "md5", "sha1", "sha256"],
-    virustotal: ["ipv4", "domain", "url", "md5", "sha1", "sha256"],
+    // Shodan InternetDB and GreyNoise Community answer for IPv4 only.
+    abuseipdb: ["ipv4", "ipv6"],
+    otx: ["ipv4", "ipv6", "domain", "url", "md5", "sha1", "sha256"],
+    virustotal: ["ipv4", "ipv6", "domain", "url", "md5", "sha1", "sha256"],
 };
 
 export type LookupKeys = { abuseipdb?: string; greynoise?: string; otx?: string; virustotal?: string };
@@ -210,7 +211,7 @@ export function parseVirusTotal(status: number, body: unknown, type: IndicatorTy
         tags: list(a.tags, 8),
     };
 
-    if (type === "ipv4") {
+    if (type === "ipv4" || type === "ipv6") {
         Object.assign(facts, { asOwner: str(a.as_owner, 80), asn: typeof a.asn === "number" ? a.asn : null, country: str(a.country, 4), network: str(a.network, 40) });
     } else if (type === "domain") {
         Object.assign(facts, { registrar: str(a.registrar, 80), createdAt: time(a.creation_date) });
@@ -241,6 +242,7 @@ export function virusTotalUrlId(url: string): string {
 function virusTotalPath(indicator: Indicator): string {
     switch (indicator.type) {
         case "ipv4":
+        case "ipv6":
             return `ip_addresses/${indicator.value}`;
         case "domain":
             return `domains/${indicator.value}`;
@@ -254,6 +256,7 @@ function virusTotalPath(indicator: Indicator): string {
 function virusTotalReference(indicator: Indicator): string {
     switch (indicator.type) {
         case "ipv4":
+        case "ipv6":
             return `https://www.virustotal.com/gui/ip-address/${indicator.value}`;
         case "domain":
             return `https://www.virustotal.com/gui/domain/${indicator.value}`;
@@ -295,6 +298,7 @@ const REFERENCES: Record<LookupSourceId, (i: Indicator) => string> = {
 
 function otxType(indicator: Indicator): string {
     if (indicator.type === "ipv4") return "IPv4";
+    if (indicator.type === "ipv6") return "IPv6";
     if (indicator.type === "url") return "url";
     if (indicator.type === "domain") return indicator.value.split(".").length > 2 ? "hostname" : "domain";
     return "file";

@@ -59,7 +59,7 @@ export const LOOKUP_TOOL_DEFINITION = {
     name: "threatintel_lookup_indicator",
     label: "ThreatIntel Indicator Lookup",
     description: [
-        "Look up the reputation and exposure of one public IPv4 address, domain, URL, or file hash (MD5, SHA-1, SHA-256) in AbuseIPDB, GreyNoise, Shodan InternetDB, AlienVault OTX, and VirusTotal.",
+        "Look up the reputation and exposure of one public IP address (IPv4 or IPv6), domain, URL, or file hash (MD5, SHA-1, SHA-256) in AbuseIPDB, GreyNoise, Shodan InternetDB, AlienVault OTX, and VirusTotal.",
         "Defanged input such as 1.2.3[.]4 or hxxp://evil[.]com/x is accepted. A URL is looked up as a full URL (VirusTotal and OTX); look up its host separately for the domain or address.",
         "Existing reports are read only: nothing is ever submitted for scanning.",
         "Give VirusTotal results as counts, such as '12 of 93 engines flag it malicious'; a few detections among many engines are often false positives.",
@@ -71,7 +71,7 @@ export const LOOKUP_TOOL_DEFINITION = {
         "Private, internal, and reserved addresses are refused and never sent anywhere; say so if refused.",
     ].join(" "),
     parameters: Type.Object({
-        indicator: Type.String({ description: "One IPv4 address, domain, URL, or file hash. Defanged forms are fine." }),
+        indicator: Type.String({ description: "One IP address (IPv4 or IPv6), domain, URL, or file hash. Defanged forms are fine." }),
     }),
 } as const;
 
