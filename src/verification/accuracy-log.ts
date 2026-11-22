@@ -109,7 +109,7 @@ export async function accuracyReport(days: number, query: <T>(text: string, valu
     );
     const recent = await query<RecentRow>(
         `SELECT checked_at, outcome, categories, findings FROM public.answer_checks
-         WHERE ${since} AND outcome <> 'clean' ORDER BY checked_at DESC LIMIT 5`,
+         WHERE ${since} AND outcome <> 'clean' ORDER BY checked_at DESC, id DESC LIMIT 5`,
         [period],
     );
 

@@ -30,6 +30,9 @@ async function main(): Promise<void> {
         record({ stage: "finalize", outcome: "revision_requested", findings: [{ category: "vulnerability", text: `${MARK} CVSS base score 9.8 is not in the evidence.` }] });
         record({ stage: "finalize", outcome: "revision_requested", findings: [{ category: "indicator", text: `${MARK} 185.220.101.47 is called clean.` }, { category: "email", text: `${MARK} DMARC pass is wrong.` }] });
 
+        // Background writes can land in any order; the warning is written last on purpose.
+        await settle();
+
         const warned = { stage: "delivery" as const, outcome: "delivered_with_warning" as const, findings: [{ category: "indicator" as const, text: `${MARK} still wrong.` }] };
 
         // The same warning through both delivery hooks is one row.
