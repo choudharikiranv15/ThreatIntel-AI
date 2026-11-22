@@ -182,3 +182,42 @@ export async function fetchWithRetry(
     await sleep(delay, options.signal);
   }
 }
+
+/**
+ * A response body as text, read only up to maxBytes: a server that sends more
+ * is cut off instead of filling the gateway's memory. Throws when the limit
+ * is passed, so a truncated page is never parsed as if it were whole.
+ */
+export async function readTextLimited(response: Response, maxBytes: number): Promise<string> {
+  const declared = Number(response.headers.get("content-length"));
+
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new Error(`response larger than ${maxBytes} bytes`);
+  }
+
+  if (!response.body) {
+    return "";
+  }
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+
+  for (;;) {
+    const { done, value } = await reader.read();
+
+    if (done) break;
+
+    total += value.byteLength;
+
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => undefined);
+      throw new Error(`response larger than ${maxBytes} bytes`);
+    }
+
+    chunks.push(value);
+  }
+
+  return new TextDecoder().decode(Buffer.concat(chunks));
+}

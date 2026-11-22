@@ -1,5 +1,5 @@
 import type { CisaKevCatalog } from "../sources/cisa-kev.js";
-import { fetchWithRetry, MONITOR_RETRY, type RetryPolicy } from "../sources/request-signal.js";
+import { fetchWithRetry, MONITOR_RETRY, readTextLimited, type RetryPolicy } from "../sources/request-signal.js";
 import { extractIocs, extractIocsFromIndicatorFile, finalizeIocs, indicatorFileLinks } from "./iocs.js";
 import { htmlToText, parseFeed, type FeedEntry } from "./rss.js";
 import { RESEARCH_SOURCES, type FeedSourceId, type Ioc, type RawItem, type Severity } from "./types.js";
@@ -302,16 +302,38 @@ function parseNews(source: "cybersecuritynews", entries: FeedEntry[]): RawItem[]
 }
 
 const ARTICLE_LIMIT = 3_000_000;
+/* Larger bodies are refused while downloading, before they reach memory or a parser. */
+const MAX_BODY_BYTES = 8_000_000;
+const MAX_REDIRECTS = 3;
 
-export type TextFetcher = (url: string) => Promise<string>;
+/** An article link from a research feed: https, on the feed's own host or a subdomain of it. */
+export function articleAllowed(source: FeedSourceId, target: URL): boolean {
+    const feed = FEED_URLS[source as keyof typeof FEED_URLS];
+
+    if (!feed || target.protocol !== "https:" || target.username || target.password || (target.port && target.port !== "443")) {
+        return false;
+    }
+
+    const home = new URL(feed).hostname.toLowerCase();
+    const host = target.hostname.toLowerCase();
+
+    return host === home || host.endsWith(`.${home}`);
+}
+
+/* Indicator files are fetched from this one host, under the one repository the parser trusts. */
+function indicatorFileAllowed(target: URL): boolean {
+    return target.protocol === "https:" && target.hostname === "raw.githubusercontent.com" && target.pathname.startsWith("/The-DFIR-Report/DFIR-Report-Indicators/");
+}
+
+export type TextFetcher = (url: string, kind?: "article" | "indicator-file") => Promise<string>;
 
 /** Adds the indicators an article publishes: its indicator section, and any trusted indicator file it links. */
 export async function enrichResearchItem(raw: RawItem, fetchText: TextFetcher): Promise<RawItem> {
-    const html = (await fetchText(raw.url)).slice(0, ARTICLE_LIMIT);
+    const html = (await fetchText(raw.url, "article")).slice(0, ARTICLE_LIMIT);
     const iocs: Ioc[] = extractIocs(html, raw.url);
 
     for (const link of indicatorFileLinks(html)) {
-        iocs.push(...extractIocsFromIndicatorFile((await fetchText(link)).slice(0, ARTICLE_LIMIT), link));
+        iocs.push(...extractIocsFromIndicatorFile((await fetchText(link, "indicator-file")).slice(0, ARTICLE_LIMIT), link));
     }
 
     return { ...raw, iocs: finalizeIocs(iocs) };
@@ -369,18 +391,42 @@ export function createSourceFetcher(options: {
     since: () => Date;
     kevCatalog: () => Promise<{ catalog: CisaKevCatalog }>;
 }): SourceFetcher {
-    const get = async (url: string, accept: string): Promise<string> => {
-        const response = await fetchWithRetry(
-            url,
-            { method: "GET", headers: { Accept: accept, "User-Agent": "ThreatIntel-AI feed reader" } },
-            { timeoutMs: options.timeoutMs, retry: options.retry ?? MONITOR_RETRY },
-        );
+    /*
+     * Feed documents come from the fixed URLs above. Article pages come from
+     * links inside those feeds, so each hop, redirects included, must stay
+     * on the source's own site over https: a tampered feed cannot send the
+     * gateway to an internal address. Every body is read within a size cap.
+     */
+    const get = async (url: string, accept: string, allowed?: (target: URL) => boolean): Promise<string> => {
+        let target = url;
 
-        if (!response.ok) {
-            throw new Error(`HTTP ${response.status}`);
+        for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+            if (allowed && !allowed(new URL(target))) {
+                throw new Error("link leaves the source's site");
+            }
+
+            const response = await fetchWithRetry(
+                target,
+                { method: "GET", headers: { Accept: accept, "User-Agent": "ThreatIntel-AI feed reader" }, ...(allowed ? { redirect: "manual" as const } : {}) },
+                { timeoutMs: options.timeoutMs, retry: options.retry ?? MONITOR_RETRY },
+            );
+            const location = response.headers.get("location");
+
+            if (allowed && response.status >= 300 && response.status < 400 && location) {
+                await response.body?.cancel().catch(() => undefined);
+                target = new URL(location, target).toString();
+                continue;
+            }
+
+            if (!response.ok) {
+                await response.body?.cancel().catch(() => undefined);
+                throw new Error(`HTTP ${response.status}`);
+            }
+
+            return readTextLimited(response, MAX_BODY_BYTES);
         }
 
-        return response.text();
+        throw new Error("too many redirects");
     };
 
     // Each article page is read at most once a day, not on every cycle.
@@ -399,7 +445,8 @@ export function createSourceFetcher(options: {
             }
 
             try {
-                const result = await enrichResearchItem(raw, (url) => get(url, "text/html, text/plain, */*"));
+                const result = await enrichResearchItem(raw, (url, kind) =>
+                    get(url, "text/html, text/plain, */*", kind === "indicator-file" ? indicatorFileAllowed : (target) => articleAllowed(source, target)));
 
                 articles.set(raw.itemKey, { at: Date.now(), iocs: result.iocs });
                 enriched.push(result);
