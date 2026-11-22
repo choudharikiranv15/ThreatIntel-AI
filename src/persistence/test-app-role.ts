@@ -70,6 +70,9 @@ async function main(): Promise<void> {
         await app.query("UPDATE public.feed_state SET last_error = last_error WHERE id = 1");
         await app.query("INSERT INTO public.feed_runs DEFAULT VALUES");
         await app.query("SELECT count(*) FROM public.feed_items");
+        // The accuracy log's id comes from a sequence, which the role must be able to use.
+        const { rows: [probe] } = await app.query("INSERT INTO public.answer_checks (stage, outcome) VALUES ('finalize', 'clean') RETURNING id");
+        await app.query("DELETE FROM public.answer_checks WHERE id = $1", [probe.id]);
 
         const { rows: visible } = await app.query("SELECT target FROM public.watchlist WHERE target = 'CVE-2099-4040'");
 

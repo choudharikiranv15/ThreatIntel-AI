@@ -68,6 +68,7 @@ import {
 import { feedSettings, type FeedPluginConfig } from "./feed/runtime.js";
 import { buildFeedTools, FEED_TOOL_DEFINITIONS } from "./feed/tools.js";
 import { buildLookupTool, LOOKUP_TOOL_DEFINITION, lookupSettings, type LookupPluginConfig } from "./lookup/tool.js";
+import { ACCURACY_TOOL_DEFINITION, buildAccuracyTool, databaseRecorder } from "./verification/accuracy-log.js";
 import { buildHeaderTool, emailToolSettings, HEADER_TOOL_DEFINITION, registerAttachedEmailCapture, type HeaderAnalysisPluginConfig } from "./email/tool.js";
 import { buildTriageTool, TRIAGE_TOOL_DEFINITION, triageSettings, type TriagePluginConfig } from "./triage/tool.js";
 
@@ -110,6 +111,14 @@ const CASE_NOTE_TOOL_DEFINITION = {
   ].join(" "),
   parameters: Type.Object({}),
 } as const;
+
+function accuracyTool() {
+  return {
+    ...ACCURACY_TOOL_DEFINITION,
+    factory: ({ toolContext }: { toolContext: { senderIsOwner?: boolean } }) =>
+      buildAccuracyTool(toolContext) as unknown as AnyAgentTool,
+  };
+}
 
 function caseNoteTool() {
   return {
@@ -239,6 +248,10 @@ const entry = defineToolPlugin({
         minimum: 1,
         maximum: 500,
       }),
+    ),
+
+    accuracyLog: Type.Optional(
+      Type.Boolean({ description: "Record the outcome of every evidence check (no requester or message text) for the owner's accuracy report.", default: true }),
     ),
 
     watchPerAnalystLimit: Type.Optional(
@@ -872,6 +885,13 @@ const entry = defineToolPlugin({
      * ------------------------------------------------------------
      */
     tool(caseNoteTool()),
+
+    /*
+     * ------------------------------------------------------------
+     * Accuracy report, owner only (outcomes of the evidence check)
+     * ------------------------------------------------------------
+     */
+    tool(accuracyTool()),
   ],
 });
 
@@ -881,7 +901,8 @@ entry.register = (api) => {
   registerTools(api);
   // Redacts what the AI provider sees; real values come back only in replies.
   const restore = registerPrivacy(api, (api.pluginConfig ?? {}) as PrivacyPluginConfig);
-  registerAnswerGate(api, { transformOutbound: restore });
+  const accuracyLog = (api.pluginConfig as { accuracyLog?: boolean } | undefined)?.accuracyLog !== false;
+  registerAnswerGate(api, { transformOutbound: restore, ...(accuracyLog ? { recordCheck: databaseRecorder(api.logger) } : {}) });
   // Indicator-only messages are answered from the evidence, without a model.
   registerFastPath(api, (api.pluginConfig ?? {}) as FastPathConfig);
   registerAttachedEmailCapture(api as never);

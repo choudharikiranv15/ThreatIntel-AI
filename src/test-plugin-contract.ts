@@ -133,6 +133,7 @@ const tables: Record<string, Row[]> = {
     evidence: [],
     facts: [],
     inferences: [],
+    answerChecks: [],
 };
 
 function insert(sql: string, params: unknown[]): { rows: Row[] } {
@@ -224,7 +225,17 @@ function select(sql: string, params: unknown[]): { rows: Row[] } {
 
 const fakeDb = db as unknown as Record<string, unknown>;
 
-fakeDb.query = async (sql: string, params: unknown[]) => select(sql, params);
+fakeDb.query = async (sql: string, params: unknown[]) => {
+    // The accuracy log writes in the background; rows are kept to be checked.
+    if (sql.includes("INTO public.answer_checks")) {
+        tables.answerChecks.push({ stage: params[0], outcome: params[1], categories: params[2], findings: params[3] });
+        return { rows: [] };
+    }
+
+    if (sql.includes("DELETE FROM public.answer_checks")) return { rows: [] };
+
+    return select(sql, params);
+};
 
 fakeDb.connect = async () => ({
     query: async (sql: string, params: unknown[] = []) =>
@@ -840,6 +851,20 @@ async function main(): Promise<void> {
     }
 
     console.log("✓ Gate catches wrong score, severity, KEV state, version, CVE");
+
+    /* Each check is written to the accuracy log, without who asked or what was said. */
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    const revisions = tables.answerChecks.filter((row) => row.outcome === "revision_requested");
+
+    assert(revisions.length === contradicted.length, `every revision request is logged: ${revisions.length}`);
+    assert(revisions.every((row) => row.stage === "finalize" && JSON.stringify(row.categories) === '["vulnerability"]'), "logged with its stage and area");
+    assert(
+        !JSON.stringify(tables.answerChecks).includes("session-1") && Object.keys(tables.answerChecks[0]).sort().join() === "categories,findings,outcome,stage",
+        "no session, requester, or message text is logged",
+    );
+
+    console.log("✓ Evidence checks are logged for the accuracy report");
 
     /* Everything the tool itself returned must pass, or the gate is useless. */
     const faithful = [

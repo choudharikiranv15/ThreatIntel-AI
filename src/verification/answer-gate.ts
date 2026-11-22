@@ -1,4 +1,5 @@
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
+import type { AccuracyCategory, AccuracyEvent, AccuracyRecorder } from "./accuracy-log.js";
 
 import type { HeaderAnalysisPayload } from "../email/analyze.js";
 import type { LookupPayload } from "../lookup/lookup.js";
@@ -32,6 +33,15 @@ type SessionState = {
     /** The run that last retrieved data from a provider, not from history. */
     lastRetrievalRunId?: string;
 };
+
+/** Every conflict between an answer and the session's evidence, by area. */
+function conflicts(text: string, state: SessionState): Array<{ category: AccuracyCategory; text: string }> {
+    return [
+        ...checkAnswer(text, Array.from(state.views.values())).map((t) => ({ category: "vulnerability" as const, text: t })),
+        ...checkIndicatorAnswer(text, Array.from(state.lookups.values())).map((t) => ({ category: "indicator" as const, text: t })),
+        ...checkEmailAnswer(text, state.emails).map((t) => ({ category: "email" as const, text: t })),
+    ];
+}
 
 function readPayload(result: unknown): unknown {
     const toolResult = (result ?? {}) as {
@@ -87,8 +97,18 @@ export function registerAnswerGate(
     options: {
         /** Applied to every outgoing reply after the evidence check, such as putting redacted values back. */
         transformOutbound?: (text: string) => string;
+        /** Told the outcome of every check, for the accuracy log. Must not throw or block. */
+        recordCheck?: AccuracyRecorder;
     } = {},
 ): void {
+    const record = (event: AccuracyEvent) => {
+        try {
+            options.recordCheck?.(event);
+        } catch {
+            /* The log never affects a reply. */
+        }
+    };
+
     const finish = (original: string, warned: string | undefined): string | undefined => {
         const base = warned ?? original;
         const out = options.transformOutbound ? options.transformOutbound(base) : base;
@@ -108,15 +128,14 @@ export function registerAnswerGate(
             return undefined;
         }
 
-        const findings = [
-            ...checkAnswer(text, Array.from(state.views.values())),
-            ...checkIndicatorAnswer(text, Array.from(state.lookups.values())),
-            ...checkEmailAnswer(text, state.emails),
-        ];
+        const found = conflicts(text, state);
+        const findings = found.map((f) => f.text);
 
         if (findings.length === 0) {
             return undefined;
         }
+
+        record({ stage: "delivery", outcome: "delivered_with_warning", findings: found });
 
         api.logger.warn(
             `threatintel answer gate: delivered with a warning: ${findings.join(" ")}`,
@@ -189,11 +208,7 @@ export function registerAnswerGate(
             return;
         }
 
-        const findings = [
-            ...checkAnswer(answer, Array.from(state.views.values())),
-            ...checkIndicatorAnswer(answer, Array.from(state.lookups.values())),
-            ...checkEmailAnswer(answer, state.emails),
-        ];
+        const found = conflicts(answer, state);
 
         // Only judged when the run is known, so a missing id cannot cause a retry.
         const runId = event.runId ?? context.runId;
@@ -207,10 +222,15 @@ export function registerAnswerGate(
                 Array.from(state.views.values()),
             )
         ) {
-            findings.push(
-                "The answer implies the data was just retrieved, but no provider was queried in this turn. State when it was retrieved, using checkedAt.",
-            );
+            found.push({
+                category: "freshness",
+                text: "The answer implies the data was just retrieved, but no provider was queried in this turn. State when it was retrieved, using checkedAt.",
+            });
         }
+
+        const findings = found.map((f) => f.text);
+
+        record({ stage: "finalize", outcome: findings.length ? "revision_requested" : "clean", findings: found });
 
         if (findings.length === 0) {
             return;
