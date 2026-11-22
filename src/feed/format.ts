@@ -1,5 +1,6 @@
 import { sanitize } from "../watch/notify.js";
 import type { Concept } from "./concepts.js";
+import { inventoryMatches, type InventoryEntry } from "./inventory.js";
 import type { EvaluatedItem, Ioc } from "./types.js";
 
 /*
@@ -87,7 +88,22 @@ export function threatName(item: Pick<EvaluatedItem, "title" | "cves">): string 
  */
 export const POST_DIVIDER = "━━━━━━━━━━━━━━━━━━━━━━━━━━━━";
 
-export function formatFeedPost(item: EvaluatedItem, options: { updated?: boolean } = {}): string {
+/** The products the team runs that this item names: a prompt to compare versions, never a verdict. */
+function inventorySection(item: EvaluatedItem, inventory: InventoryEntry[] | undefined): string[] {
+    const matches = inventoryMatches(item, inventory ?? []);
+
+    if (matches.length === 0) return [];
+
+    const named = matches.map((entry) => `${sanitize(entry.names[0], 80)}${entry.version ? ` (we run ${sanitize(entry.version, 60)})` : ""}`);
+
+    return [
+        "**In Our Inventory:**",
+        `${named.join(", ")}. Matched by product name only: check the affected versions in the article before acting.`,
+        "",
+    ];
+}
+
+export function formatFeedPost(item: EvaluatedItem, options: { updated?: boolean; inventory?: InventoryEntry[] } = {}): string {
     const head = [
         POST_DIVIDER,
         "**Threat Name:**",
@@ -99,6 +115,7 @@ export function formatFeedPost(item: EvaluatedItem, options: { updated?: boolean
         "**Affected Platforms:**",
         list(item.platforms),
         "",
+        ...inventorySection(item, options.inventory),
         "**Article:**",
         // Angle brackets stop a link preview card; the link stays clickable.
         /^https?:\/\/[^\s<>]+$/i.test(item.url) ? `<${item.url}>` : NOT_SPECIFIED,

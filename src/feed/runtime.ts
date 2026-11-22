@@ -1,3 +1,4 @@
+import { parseInventory, type InventoryEntry } from "./inventory.js";
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
 
 import { createKevCatalogCache, fetchKevCatalog } from "../sources/cisa-kev.js";
@@ -31,6 +32,7 @@ export type FeedPluginConfig = {
     feedBioPharmaProducts?: string[];
     feedSecurityProducts?: string[];
     feedLogSources?: string[];
+    feedInventory?: string[];
     feedMinPriority?: "P1" | "P2" | "P3";
     feedMaxPostsPerCycle?: number;
     feedCooldownHours?: number;
@@ -48,6 +50,7 @@ export type FeedSettings = {
     sources: FeedSourceId[];
     unknownSources: string[];
     scope: ScopeConfig;
+    inventory: InventoryEntry[];
     selection: SelectionConfig;
     requestTimeoutMs: number;
     deliveryMode: DeliveryMode;
@@ -72,6 +75,7 @@ export function feedSettings(config: FeedPluginConfig): FeedSettings {
             securityProducts: clean(config.feedSecurityProducts),
             logSources: clean(config.feedLogSources),
         },
+        inventory: parseInventory(config.feedInventory),
         selection: {
             minPriority: config.feedMinPriority ?? DEFAULT_SELECTION.minPriority,
             maxPostsPerCycle: config.feedMaxPostsPerCycle ?? DEFAULT_SELECTION.maxPostsPerCycle,
@@ -143,6 +147,7 @@ export function createFeedHooks(
                     return new Set((catalog.vulnerabilities ?? []).map((entry) => entry.cveID?.toUpperCase() ?? "").filter(Boolean));
                 },
                 scope: settings.scope,
+                inventory: settings.inventory,
                 selection: settings.selection,
                 intervalHours: settings.intervalHours,
                 quietNotice: settings.quietNotice,

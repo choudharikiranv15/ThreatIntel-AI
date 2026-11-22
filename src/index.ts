@@ -435,6 +435,13 @@ const entry = defineToolPlugin({
       }),
     ),
 
+    feedInventory: Type.Optional(
+      Type.Array(Type.String({ maxLength: 200 }), {
+        maxItems: 200,
+        description: "Products the team runs, as 'Name: version' or 'Name|Other name: version' (version optional). Feed posts that name one say so, with the version, without claiming the team is affected.",
+      }),
+    ),
+
     feedLogSources: Type.Optional(
       Type.Array(Type.String(), {
         description: "Log sources and platforms in scope, for example Microsoft 365, Entra ID, AWS.",

@@ -147,6 +147,7 @@ export function buildFeedTools(context: WatchToolContext, settings: FeedSettings
                             bioPharmaProducts: settings.scope.bioPharmaProducts.length,
                             securityProducts: settings.scope.securityProducts.length,
                             logSources: settings.scope.logSources.length,
+                            inventoryProducts: settings.inventory.length,
                         },
                         selection: settings.selection,
                         state,

@@ -2,7 +2,7 @@
   "id": "threatintel-ai-engine",
   "name": "ThreatIntel AI Engine",
   "description": "Evidence-first threat intelligence investigation engine. Supports CVE investigations using NVD, CISA KEV, Red Hat Security Data API, and OSV, with source correlation and comparison over time. Provides vendor-specific product impact assessments and retrieval of previously persisted investigation context.",
-  "version": "0.21.0",
+  "version": "0.22.0",
   "configSchema": {
     "type": "object",
     "properties": {
@@ -309,6 +309,15 @@
           "type": "string"
         },
         "description": "Security products in scope: EDR, SIEM, firewall, VPN, IAM, PAM, email security."
+      },
+      "feedInventory": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "maxItems": 200,
+        "description": "Products the team runs, as 'Name: version' or 'Name|Other name: version' (version optional). Feed posts that name one say so, with the version, without claiming the team is affected."
       },
       "feedLogSources": {
         "type": "array",

@@ -23,7 +23,7 @@ It is tuned for a SOC protecting a **Bio/Pharma** organisation: lab systems, man
 
 **Watchlist.** Choose the vulnerabilities that matter to your environment. The assistant keeps checking them and alerts the team when something meaningful changes, such as a new exploitation report, a severity change, a newly released fix, or a jump in its predicted likelihood of exploitation. It stays quiet otherwise.
 
-**Threat feed.** Every three hours, the assistant reviews new advisories and research and posts only what is relevant and worth acting on, prioritised for the organisation. Each post names the threat, the affected products and platforms, a link to the original article, and any indicators of compromise to hunt for. When nothing new is worth posting, it says so and shares a short security concept instead.
+**Threat feed.** Every three hours, the assistant reviews new advisories and research and posts only what is relevant and worth acting on, prioritised for the organisation. Each post names the threat, the affected products and platforms, a link to the original article, and any indicators of compromise to hunt for. When a post names a product the team runs, it says so, with the version the team runs, so the analyst knows to compare it with the affected versions. When nothing new is worth posting, it says so and shares a short security concept instead.
 
 **Alert triage.** Paste a whole alert, log excerpt, or email and every IP address, domain, URL, and file hash in it is checked at once, defanged or not. Results come back ranked by what the sources reported, with the ones to look at first on top, links to each record, and a clear list of what was not checked and why. Internal hostnames and private addresses are never sent outside.
 

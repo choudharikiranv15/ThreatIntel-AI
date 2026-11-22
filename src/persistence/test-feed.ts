@@ -493,7 +493,7 @@ async function testDelivery(): Promise<void> {
 }
 
 async function testTools(): Promise<void> {
-    const settings = { enabled: true, notifyTarget: "channel:1", intervalHours: 3, sources: ["fortinet"], unknownSources: [], scope: SCOPE, selection: DEFAULT_SELECTION, requestTimeoutMs: 1000, deliveryMode: "direct", quietNotice: true } as FeedSettings;
+    const settings = { enabled: true, notifyTarget: "channel:1", intervalHours: 3, sources: ["fortinet"], unknownSources: [], scope: SCOPE, inventory: [], selection: DEFAULT_SELECTION, requestTimeoutMs: 1000, deliveryMode: "direct", quietNotice: true } as FeedSettings;
 
     const stranger = buildFeedTools({ senderIsOwner: false }, settings);
     const denied = JSON.parse((await stranger.status.execute("x", {})).content[0].text);

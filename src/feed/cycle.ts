@@ -1,3 +1,4 @@
+import type { InventoryEntry } from "./inventory.js";
 import { evaluate, type ScopeConfig } from "./classify.js";
 import { CONCEPTS } from "./concepts.js";
 import { retroHuntMatches, RETRO_DAYS, type RetroMatch } from "../memory/history.js";
@@ -21,6 +22,8 @@ export type FeedCycleDeps = {
     /** CVEs in the CISA KEV catalog, or null when the catalog could not be read. */
     kevCves: () => Promise<ReadonlySet<string> | null>;
     scope: ScopeConfig;
+    /** The team's products and versions, named on posts that mention them. */
+    inventory?: InventoryEntry[];
     selection: SelectionConfig;
     intervalHours: number;
     /** Post a short notice, with a security concept, when a cycle has nothing to post. */
@@ -201,7 +204,7 @@ export async function runFeedCycleIfDue(deps: FeedCycleDeps): Promise<FeedCycleR
             const item = evaluated.get(itemKey);
 
             if (item && decision.kind === "publish") {
-                messages.set(itemKey, formatFeedPost(item, { updated: decision.updated }));
+                messages.set(itemKey, formatFeedPost(item, { updated: decision.updated, inventory: deps.inventory }));
                 counts.selected += 1;
             } else if (decision.kind === "ignore" || decision.kind === "expire") {
                 counts.filtered += 1;

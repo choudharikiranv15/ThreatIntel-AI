@@ -10,6 +10,7 @@ import path from "node:path";
 import { BUNDLE_LIMIT, evaluate, type ScopeConfig } from "./feed/classify.js";
 import { CONCEPTS } from "./feed/concepts.js";
 import { formatFeedPost, formatQuietNotice, NO_IOCS, POST_DIVIDER } from "./feed/format.js";
+import { parseInventory } from "./feed/inventory.js";
 import { extractIocs, extractIocsFromIndicatorFile, indicatorFileLinks, MAX_IOCS } from "./feed/iocs.js";
 import { HOW_TO_READ, summarizeFeed } from "./feed/tools.js";
 import { parseFeed } from "./feed/rss.js";
@@ -495,6 +496,26 @@ function testFormat(): void {
     const gcp = formatFeedPost(evaluated({ title: "GCP-2026-079", cves: ["CVE-2026-1", "CVE-2026-2"] }));
 
     assert(gcp.split("\n")[2] === "GCP-2026-079: CVE-2026-1, CVE-2026-2", "a bare bulletin id is named by its CVEs");
+
+    /* The team's inventory: named with its version, never as a verdict. */
+    const inventory = parseInventory(["PAN-OS: 10.2.9", "Microsoft Defender|Defender for Endpoint: 4.18.2405", "Okta", "OS: 1", "  ", "Evil @everyone <@1>: 1.0 **x**"]);
+
+    assert(inventory.length === 4 && inventory[1].names[1] === "Defender for Endpoint" && inventory[2].version === null, `inventory entries are parsed; too-short names are dropped: ${JSON.stringify(inventory)}`);
+
+    const ours = formatFeedPost(evaluated({ title: "PAN-OS GlobalProtect flaw exploited", products: ["Defender for Endpoint"] }), { inventory });
+    const section = ours.split("\n").slice(ours.split("\n").indexOf("**In Our Inventory:**"));
+
+    assert(section[1]?.startsWith("PAN-OS (we run 10.2.9), Microsoft Defender (we run 4.18.2405)."), `matched products are named with the version the team runs: ${section[1]}`);
+    assert(/Matched by product name only: check the affected versions/.test(ours) && !/\b(not )?affected\b(?! versions)|vulnerable|safe/i.test(section[1].replace("affected versions", "")), "it never says the team is or is not affected");
+    assert(ours.indexOf("**In Our Inventory:**") > ours.indexOf("**Affected Platforms:**") && ours.indexOf("**In Our Inventory:**") < ours.indexOf("**Article:**"), "the section sits before the article link");
+
+    const notOurs = formatFeedPost(evaluated({ title: "FortiGate flaw" }), { inventory });
+
+    assert(!notOurs.includes("In Our Inventory"), "posts about other products are unchanged");
+    const evil = formatFeedPost(evaluated({ title: "Evil @everyone <@1> flaw" }), { inventory });
+
+    assert(evil.includes("In Our Inventory") && !/@everyone|<@1>/.test(evil), "inventory names cannot ping either");
+    assert(!formatFeedPost(evaluated({ title: "Windows OS update" }), { inventory }).includes("In Our Inventory"), "a two-letter name never matches");
 
     console.log("✓ Posts follow the required format exactly and are safe against hostile source text");
 }
