@@ -239,7 +239,7 @@ function parseVendor(
 
         // Google Cloud gives severity in a table cell of its own.
         const tableSeverity = source === "gcp"
-            ? fromWord(entry.html.match(/<td[^>]*>\s*(?:<p>)?\s*(Critical|High|Medium|Low)\s*(?:<\/p>)?\s*<\/td>/i)?.[1])
+            ? fromWord(entry.html.match(/<td\b[^<>]*>\s*(?:<p>)?\s*(Critical|High|Medium|Low)\s*(?:<\/p>)?\s*<\/td>/i)?.[1])
             : "unknown";
 
         return item(source, `${source}:${key}`, {

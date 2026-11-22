@@ -1,3 +1,4 @@
+import { removeBlocks } from "./html.js";
 /*
  * A small RSS 2.0 and Atom reader for the advisory feeds this plugin uses. It
  * reads only item-level title, link, id, dates, description, and attributes,
@@ -49,7 +50,8 @@ function contentOf(raw: string): string {
 }
 
 function element(block: string, name: string): { content: string; attributes: string } | null {
-    const pattern = new RegExp(`<${name}(\\s[^>]*)?(?:/>|>([\\s\\S]*?)</${name}>)`, "i");
+    // Stops at the next opener of the same element, so an unclosed one is not rescanned to the end.
+    const pattern = new RegExp(`<${name}(\\s[^<>]*)?(?:/>|>((?:(?!<${name}\\b)[\\s\\S])*?)</${name}>)`, "i");
     const match = block.match(pattern);
 
     return match ? { content: match[2] ?? "", attributes: match[1] ?? "" } : null;
@@ -86,8 +88,8 @@ function isoTime(text: string | undefined): string | null {
 
 export function parseFeed(xml: string): FeedEntry[] {
     const blocks = [
-        ...xml.matchAll(/<item(\s[^>]*)?>([\s\S]*?)<\/item>/gi),
-        ...xml.matchAll(/<entry(\s[^>]*)?>([\s\S]*?)<\/entry>/gi),
+        ...xml.matchAll(/<item(\s[^<>]*)?>((?:(?!<item\b)[\s\S])*?)<\/item>/gi),
+        ...xml.matchAll(/<entry(\s[^<>]*)?>((?:(?!<entry\b)[\s\S])*?)<\/entry>/gi),
     ];
 
     return blocks.map((match) => {
@@ -122,10 +124,9 @@ export function parseFeed(xml: string): FeedEntry[] {
 /** Plain text from HTML: tags removed, entities decoded, whitespace collapsed. */
 export function htmlToText(html: string): string {
     return decodeEntities(
-        html
-            .replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ")
+        removeBlocks(html, ["script", "style"])
             .replace(/<br\s*\/?>|<\/(p|div|li|tr|td|th|h[1-6])>/gi, "\n")
-            .replace(/<[^>]+>/g, " "),
+            .replace(/<[^<>]+>/g, " "),
     )
         .replace(/[ \t ]+/g, " ")
         .replace(/\s*\n\s*/g, "\n")

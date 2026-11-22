@@ -61,9 +61,42 @@ export function splitMessage(raw: string): { headerText: string; body: string } 
 
 type ContentType = { type: string; params: Record<string, string> };
 
+const MAX_PARAM_TEXT = 4000;
+const MAX_PARAMS = 40;
+
+/* Splits at semicolons outside quotes, in one pass: header values are the sender's text. */
+function splitParams(value: string): string[] {
+    const parts: string[] = [];
+    let current = "";
+    let quoted = false;
+
+    for (let i = 0; i < value.length && parts.length < MAX_PARAMS; i++) {
+        const c = value[i];
+
+        if (quoted && c === "\\" && i + 1 < value.length) {
+            current += c + value[++i];
+            continue;
+        }
+
+        if (c === '"') quoted = !quoted;
+
+        if (c === ";" && !quoted) {
+            parts.push(current);
+            current = "";
+            continue;
+        }
+
+        current += c;
+    }
+
+    if (parts.length < MAX_PARAMS) parts.push(current);
+
+    return parts;
+}
+
 /** Parses "type/subtype; a=b; c=\"d\"" including RFC 2231 encoded values. */
 export function parseParams(value: string | null | undefined): ContentType {
-    const [head, ...rest] = (value ?? "").split(/;(?=(?:[^"]*"[^"]*")*[^"]*$)/);
+    const [head, ...rest] = splitParams((value ?? "").slice(0, MAX_PARAM_TEXT));
     const params: Record<string, string> = {};
 
     for (const part of rest) {
@@ -195,7 +228,8 @@ export function riskOf(rawName: string | null): string | undefined {
 /* ---------------------------------- Links --------------------------------- */
 
 const TEXT_URL = /\bhttps?:\/\/[^\s"'<>()[\]{}|\\^`]+/gi;
-const HREF = /<a\b([^>]{0,2000})>([\s\S]{0,2000}?)<\/a\s*>/gi;
+/* Attributes stop at the next "<", and anchor text at the next anchor, so no scan runs past the next tag. */
+const HREF = /<a\b([^<>]{0,2000})>((?:(?!<\/?a\b)[\s\S]){0,2000}?)<\/a\s*>/gi;
 const HREF_ATTR = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i;
 
 function decodeEntities(text: string): string {
@@ -274,7 +308,7 @@ function collectLinks(text: string, html: boolean, into: Collected): void {
             add(href);
 
             // Visible text that names one site while the link goes to another.
-            const shown = hostOf(decodeEntities(anchor[2].replace(/<[^>]*>/g, " ")));
+            const shown = hostOf(decodeEntities(anchor[2].replace(/<[^<>]*>/g, " ")));
             const target = shareableUrl(decodeEntities(href.trim()));
             const targetHost = target ? new URL(target).hostname.toLowerCase() : null;
 
@@ -284,7 +318,7 @@ function collectLinks(text: string, html: boolean, into: Collected): void {
         }
 
         // Links written as text inside the HTML, outside any tag.
-        for (const match of decodeEntities(text.replace(/<[^>]*>/g, " ")).matchAll(TEXT_URL)) add(match[0]);
+        for (const match of decodeEntities(text.replace(/<[^<>]*>/g, " ")).matchAll(TEXT_URL)) add(match[0]);
         return;
     }
 

@@ -22,7 +22,8 @@ export type AttachedMessage = { name: string; text: string; at: number };
 const KEY = Symbol.for("threatintel-ai.email.attached");
 const registry = ((globalThis as Record<symbol, unknown>)[KEY] ??= new Map<string, AttachedMessage>()) as Map<string, AttachedMessage>;
 
-const FILE_BLOCK = /<file name="([^"]{0,300})"(?: mime="[^"]{0,120}")?>\n([\s\S]*?)\n<\/file>/g;
+/* OpenClaw escapes "<file" inside file text, so a block's content never holds another opener: stopping there keeps this linear. */
+const FILE_BLOCK = /<file name="([^"]{0,300})"(?: mime="[^"]{0,120}")?>\n((?:(?!<file\b)[\s\S])*?)\n<\/file>/g;
 const WRAPPED = /<<<EXTERNAL_UNTRUSTED_CONTENT id="([0-9a-f]{1,64})">>>\n[\s\S]{0,500}?\n---\n([\s\S]*)\n<<<END_EXTERNAL_UNTRUSTED_CONTENT id="\1">>>/;
 
 function unescapeAttr(value: string): string {

@@ -1,3 +1,4 @@
+import { removeBlocks } from "./html.js";
 import { decodeEntities } from "./rss.js";
 import type { Ioc, IocType } from "./types.js";
 
@@ -12,28 +13,51 @@ import type { Ioc, IocType } from "./types.js";
 
 /** Most indicators kept per item; sources occasionally publish thousands. */
 export const MAX_IOCS = 500;
+const MAX_SECTIONS = 20;
 
-const HEADING = /<(h[1-6])[^>]*>([\s\S]*?)<\/\1>|<(p|strong|b)[^>]*>\s*(?:<(?:strong|b)[^>]*>)?([^<]{0,80})(?:<\/(?:strong|b)>)?\s*<\/\3>/gi;
+/*
+ * Every pattern here stops at the next tag or the next opener of the same
+ * element, so broken or hostile HTML is read in linear time: an unbounded
+ * lazy scan per unclosed tag made a few hundred kilobytes take minutes, and
+ * this runs inside the gateway, where a stall blocks every conversation.
+ */
+const HEADING = /<(h[1-6])\b[^<>]*>((?:(?!<\/?\1\b)[\s\S])*?)<\/\1>|<(p|strong|b)\b[^<>]*>\s*(?:<(?:strong|b)\b[^<>]*>)?([^<]{0,80})(?:<\/(?:strong|b)>)?\s*<\/\3>/gi;
 
 // "Indicators" alone is how The DFIR Report titles its section; it must be the whole heading.
 const IOC_TITLE = /\b(indicators? of compromise|iocs?)\b|^\s*indicators\s*:?\s*$/i;
 
 /* Page furniture that follows an article: a section never extends into it. */
 const CHROME_HEADING = /^(share this|related (posts?|articles?|content)|leave a (reply|comment)|comments?|subscribe|newsletter|tags?|about the author|recent posts)\b/i;
-const CHROME_TAG = /<(?:footer|main)\b|<[a-z]+[^>]+(?:id|class)\s*=\s*["'][^"']*\b(?:comments?|related-posts?|share-buttons?|sidebar)\b/i;
+const CHROME_TAG = /<(?:footer|main)\b|<[a-z]+[^<>]+?(?:id|class)\s*=\s*["'][^"'<>]*\b(?:comments?|related-posts?|share-buttons?|sidebar)\b/i;
 
 /* Sites that host references and analysis, never the threat itself. */
 const REFERENCE_HOSTS = /(^|\.)(github\.com|githubusercontent\.com|virustotal\.com|any\.run|hybrid-analysis\.com|urlscan\.io|attack\.mitre\.org|twitter\.com|x\.com|linkedin\.com|youtube\.com|cisa\.gov|nist\.gov|mitre\.org|w3\.org|wikipedia\.org)$/i;
 
 /* What a source says when its indicators need care before blocking. */
-const CAUTION = /[^.\n]*\b(?:shared (?:saas |hosting )?infrastructure|legitimate (?:services?|infrastructure)|may not want to (?:apply|block)|do not block|false positives?|sinkhole[ds]?|benign)\b[^.\n]*\.?/i;
+const CAUTION_WORDS = /\b(?:shared (?:saas |hosting )?infrastructure|legitimate (?:services?|infrastructure)|may not want to (?:apply|block)|do not block|false positives?|sinkhole[ds]?|benign)\b/i;
+
+/** The sentence around the first caution, found by keyword and widened to its full stops: linear on any input. */
+export function cautionIn(text: string): string | undefined {
+    const match = CAUTION_WORDS.exec(text);
+
+    if (!match) return undefined;
+
+    const from = Math.max(0, match.index - 400);
+    const before = text.slice(from, match.index);
+    const start = from + Math.max(before.lastIndexOf("."), before.lastIndexOf("\n")) + 1;
+    const after = text.slice(match.index, match.index + 400);
+    const stop = after.search(/[.\n]/);
+    const end = stop === -1 ? match.index + after.length : match.index + stop + (after[stop] === "." ? 1 : 0);
+
+    return text.slice(start, end);
+}
 
 function headingLevel(tag: string): number {
     return /^h[1-6]$/i.test(tag) ? Number(tag[1]) : 7;
 }
 
 function withoutScripts(html: string): string {
-    return html.replace(/<(script|style|noscript)\b[\s\S]*?<\/\1>/gi, " ");
+    return removeBlocks(html, ["script", "style", "noscript"]);
 }
 
 /** The HTML of each indicator section, from its heading to the next heading of the same or higher level. */
@@ -44,7 +68,7 @@ export function iocSections(rawHtml: string): string[] {
         index: match.index ?? 0,
         end: (match.index ?? 0) + match[0].length,
         level: headingLevel(match[1] ?? match[3] ?? "p"),
-        text: decodeEntities((match[2] ?? match[4] ?? "").replace(/<[^>]+>/g, " ")).trim(),
+        text: decodeEntities((match[2] ?? match[4] ?? "").replace(/<[^<>]+>/g, " ")).trim(),
     }));
 
     const sections: string[] = [];
@@ -54,9 +78,16 @@ export function iocSections(rawHtml: string): string[] {
             continue;
         }
 
-        const next = headings
-            .slice(position + 1)
-            .find((other) => (other.level <= heading.level && other.level < 7) || CHROME_HEADING.test(other.text));
+        // Real articles have one to three indicator sections; a page claiming hundreds is not read further.
+        if (sections.length >= MAX_SECTIONS) break;
+
+        let next: (typeof headings)[number] | undefined;
+
+        for (let i = position + 1; i < headings.length && !next; i++) {
+            const other = headings[i];
+
+            if ((other.level <= heading.level && other.level < 7) || CHROME_HEADING.test(other.text)) next = other;
+        }
 
         let section = html.slice(heading.end, next ? next.index : html.length);
         const chrome = section.search(CHROME_TAG);
@@ -99,8 +130,8 @@ function hostOf(url: string): string {
 }
 
 function cells(sectionHtml: string): string[] {
-    return [...sectionHtml.matchAll(/<(td|li|code)[^>]*>([\s\S]*?)<\/\1>/gi)].map((match) =>
-        decodeEntities(match[2].replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim(),
+    return [...sectionHtml.matchAll(/<(td|li|code)\b[^<>]*>((?:(?!<\1\b)[\s\S])*?)<\/\1>/gi)].map((match) =>
+        decodeEntities(match[2].replace(/<[^<>]+>/g, " ")).replace(/\s+/g, " ").trim(),
     );
 }
 
@@ -141,10 +172,10 @@ export function extractIocs(html: string, sourceUrl: string): Ioc[] {
     const ownHost = hostOf(sourceUrl);
 
     for (const section of iocSections(html)) {
-        let text = decodeEntities(section.replace(/<[^>]+>/g, " "));
+        let text = decodeEntities(section.replace(/<[^<>]+>/g, " "));
 
         // The source's own warning about these indicators travels with them.
-        const caution = text.match(CAUTION)?.[0].replace(/\s+/g, " ").trim().slice(0, 240);
+        const caution = cautionIn(text)?.replace(/\s+/g, " ").trim().slice(0, 240);
 
         for (const { type, pattern } of PATTERNS) {
             for (const match of text.matchAll(pattern)) {
