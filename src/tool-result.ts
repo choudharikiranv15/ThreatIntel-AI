@@ -29,14 +29,26 @@ export const VIEW_BUDGET_CHARS = MAX_TOOL_RESULT_CHARS - 3500;
 /** The largest comparison attached to a fresh result, within the room left above. */
 export const COMPARISON_BUDGET_CHARS = 2800;
 
+/*
+ * Tried in order until the view fits. Between the larger steps, text is
+ * shortened before rows are dropped: a record a little over one step keeps
+ * its rows (Log4Shell, 62 vendor rows, fell from 5 shown to 3 although it
+ * fitted with room to spare once its text was shorter).
+ */
 const TIERS = [
     { items: 25, references: 8, text: 800 },
     { items: 12, references: 3, text: 400 },
+    { items: 8, references: 0, text: 300 },
     { items: 5, references: 0, text: 200 },
+    { items: 5, references: 0, text: 120 },
+    { items: 4, references: 0, text: 100 },
     { items: 3, references: 0, text: 100 },
 ];
 
 type Tier = (typeof TIERS)[number];
+
+/* Which products are affected and which versions fix it: the rows an analyst acts on, cut last. */
+const MIN_ACTION_ROWS = 5;
 
 /* Disputes and inferences come last in no order that a cap may silently cut. */
 const MIN_ASSESSMENT_ITEMS = 16;
@@ -430,11 +442,11 @@ function render(source: ViewSource, tier: Tier): InvestigationView {
             vendorImpact: {
                 ...capped(
                     vendorImpactRows(summary.vendorImpact ?? []),
-                    tier.items,
+                    Math.max(tier.items, MIN_ACTION_ROWS),
                 ),
                 statusCounts: statusCounts(summary.vendorImpact ?? []),
             },
-            packageFixes: capped(summary.packageFixes ?? [], tier.items),
+            packageFixes: capped(summary.packageFixes ?? [], Math.max(tier.items, MIN_ACTION_ROWS)),
             ...(summary.exploitPrediction !== undefined ? { exploitPrediction: summary.exploitPrediction } : {}),
         },
         assessment: capped(

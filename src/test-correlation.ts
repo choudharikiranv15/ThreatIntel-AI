@@ -1304,6 +1304,13 @@ async function testWorstCaseSize(): Promise<void> {
     "the normal caps, not the emergency reduction, must fit a worst-case view",
   );
 
+  // The rows an analyst acts on are cut last: 5 are kept even when other lists shrink further.
+  assert(
+    view.summary.vendorImpact.items.length >= Math.min(5, view.summary.vendorImpact.total) &&
+    view.summary.packageFixes.items.length >= Math.min(5, view.summary.packageFixes.total),
+    `a worst-case view keeps at least 5 vendor rows and 5 fixes: ${view.summary.vendorImpact.items.length}/${view.summary.vendorImpact.total}, ${view.summary.packageFixes.items.length}/${view.summary.packageFixes.total}`,
+  );
+
   assert(
     VIEW_BUDGET_CHARS + 3500 === MAX_TOOL_RESULT_CHARS,
     "the budget must leave room for the fields around the view",
