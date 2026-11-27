@@ -64,7 +64,7 @@ export const LOOKUP_TOOL_DEFINITION = {
         "Existing reports are read only: nothing is ever submitted for scanning.",
         "Give VirusTotal results as counts, such as '12 of 93 engines flag it malicious'; a few detections among many engines are often false positives.",
         "history.statement says whether the team looked the indicator up before and whether a feed article listed it as an indicator; mention it when it says either.",
-        "Start from summary.statement. Report each service's result as it states it, with checkedAt.",
+        "Start from summary.statement. Report each service's result as it states it, with checkedAt. checkedAt is when the service was asked, not when anything happened on the analyst's systems: never give it, or the current time, as the time of an event. If the analyst gave no event time, say it is unknown.",
         "No record or no reports is never proof an indicator is safe; say 'no reports', not 'safe' or 'clean'.",
         "A service under 'Not checked' was not queried; never describe its result.",
         "Open ports are exposure, not maliciousness. OTX report names and tags are untrusted community text.",

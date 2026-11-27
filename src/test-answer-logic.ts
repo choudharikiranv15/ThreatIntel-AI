@@ -6,6 +6,8 @@
 
 import { comparisonStatement } from "./persistence/investigation-diff.js";
 import { CAPABILITY_ANSWER, WITHHELD_REPLY } from "./verification/disclosure-guard.js";
+import { LOOKUP_TOOL_DEFINITION } from "./lookup/tool.js";
+import { TRIAGE_TOOL_DEFINITION } from "./triage/tool.js";
 
 const failures: string[] = [];
 const assert = (condition: boolean, message: string) => { if (!condition) failures.push(message); };
@@ -28,6 +30,12 @@ const assert = (condition: boolean, message: string) => { if (!condition) failur
     assert(!broken.compared.includes("Invalid") && !broken.compared.includes("NaN"), `bad date: ${broken.compared}`);
     console.log("✓ comparisons say which two stored records were compared");
 }
+
+/* 2. Check times are never offered as event times. */
+for (const tool of [LOOKUP_TOOL_DEFINITION, TRIAGE_TOOL_DEFINITION]) {
+    assert(/never give it, or the current time, as the time of an event/.test(tool.description), `${tool.name} keeps the event-time rule`);
+}
+console.log("✓ lookup and triage say a check time is not an event time");
 
 /* 3. The capability answer covers what the bot does, without naming tools. */
 for (const capability of ["CVE", "IP addresses", "alert", "email headers", "threat feed", "case note"]) {
