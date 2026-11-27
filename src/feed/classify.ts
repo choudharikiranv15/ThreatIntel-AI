@@ -83,6 +83,10 @@ export function inDigest(item: { reasons: readonly string[] }): boolean {
     return item.reasons.includes(DIGEST_REASON);
 }
 
+/* A news headline about a flaw in one of our tools that the vendor has confirmed or fixed. */
+const FLAW = /\b(?:vulnerabilit(?:y|ies)|flaws?|bugs?|zero-days?|CVE-\d{4}-\d+)\b/i;
+const VENDOR_ACTION = /\b(?:confirms?|confirmed|patch(?:es|ed)?|fix(?:es|ed)?|workarounds?|security updates?|advisor(?:y|ies)|mitigations?)\b/i;
+
 /** More CVEs than this in one item make it a bundle of third-party fixes. */
 export const BUNDLE_LIMIT = 10;
 
@@ -143,6 +147,15 @@ export function evaluate(item: RawItem, scope: ScopeConfig, kevCves: ReadonlySet
         priority = "P1";
     } else if (securityProducts.length > 0 && (exploited || severe)) {
         priority = "P2";
+    } else if (
+        item.news &&
+        matchTerms(item.title, scope.securityProducts).length > 0 &&
+        FLAW.test(item.title) &&
+        VENDOR_ACTION.test(item.title)
+    ) {
+        // Named in the headline, not just mentioned: the story is about our tool.
+        priority = "P2";
+        reasons.push("a news report says the vendor confirmed or fixed a flaw in an in-scope security product (secondary reporting)");
     } else if (bioPharma) {
         // Industry relevance alone is not enough for P1.
         priority = "P2";

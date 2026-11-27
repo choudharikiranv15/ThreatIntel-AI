@@ -74,6 +74,10 @@ const REPORTED = [
     /\baware of (?:\w+ ){0,3}(?:exploitation|attacks?|malicious use)\b/i,
     /\bexploitation (?:has been|was) (?:observed|detected|reported)\b/i,
     /\blimited,? targeted (?:attacks?|exploitation)\b/i,
+    // How news headlines say it. "Could exploit" describes capability, not an attack, and does not match.
+    /\b(?:hackers?|attackers?|threat actors?|cybercriminals?|ransomware (?:gangs?|groups?|operators?)|state-sponsored hackers?|APT ?\d+) (?:are |have |have been |now |actively )?(?:exploit(?:s|ed|ing)?|weaponi[sz](?:e|es|ed|ing))\b/i,
+    /\bexploited in (?:the wild|(?:zero-day )?attacks?)\b/i,
+    /\bunder active (?:attack|exploitation)\b/i,
 ];
 
 /**
@@ -105,7 +109,8 @@ function item(
         publishedAt: null,
         cves: cvesIn(all),
         severity: severityIn(all),
-        exploitationClaim: exploitationClaimIn(text),
+        // A news headline is often the only place the article says "exploited".
+        exploitationClaim: exploitationClaimIn(fields.news ? all : text),
         products: [],
         platforms: [],
         sectors: [],

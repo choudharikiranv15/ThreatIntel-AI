@@ -277,6 +277,49 @@ function decide(
     return selectForPublication(candidates, recent, { ...DEFAULT_SELECTION, ...config }, NOW, posts);
 }
 
+/* ------------------------- News about our own tools ------------------------- */
+
+function testNewsAboutOurTools(): void {
+    /* Headlines say "exploited" in their own way. */
+    for (const yes of [
+        "Hackers Exploit Microsoft Entra Connect Health Flaw to Access Admin Emails",
+        "Threat Actors Actively Exploiting FortiGate Zero-Day",
+        "Critical ASP.NET Flaw Exploited in Attacks",
+        "Ransomware Gangs Weaponize Citrix Bug",
+        "Ivanti EPMM Under Active Exploitation",
+    ]) assert(exploitationClaimIn(yes) === "reported", `a headline reporting exploitation: ${yes}`);
+
+    for (const no of [
+        "Researchers Show How Attackers Could Exploit FortiGate Flaw",
+        "Hackers Test Malware Against Microsoft Defender Until It Runs",
+        "How to exploit-proof your firewall",
+        "Fortinet says the flaw is not known to be exploited",
+    ]) assert(exploitationClaimIn(no) !== "reported", `not a report of exploitation: ${no}`);
+
+    /* A news headline counts, through the source parser. */
+    const xml = `<rss><channel><item><title>Hackers Exploit FortiGate Flaw to Gain Root Access</title><link>https://cybersecuritynews.com/fortigate-root/</link><description><![CDATA[<p>Short summary.</p>]]></description><pubDate>${NOW.toUTCString()}</pubDate></item></channel></rss>`;
+    const [news] = parseSource("cybersecuritynews", xml);
+
+    assert(news?.exploitationClaim === "reported", `the headline is read for exploitation: ${JSON.stringify(news?.exploitationClaim)}`);
+
+    const exploitedTool = { ...news, ...evaluate(news, SCOPE, new Set()) };
+
+    assert(exploitedTool.priority === "P2" && exploitedTool.reasons.some((r) => /news report describes exploitation \(unverified/.test(r)), "news that one of our tools is exploited is P2, marked unverified");
+
+    /* A vendor-confirmed or fixed flaw in one of our tools, named in the headline. */
+    const confirmed = evaluated({ source: "cybersecuritynews", news: true, title: "Fortinet Confirms FortiGate Vulnerabilities and Releases Workarounds" });
+
+    assert(confirmed.priority === "P2" && confirmed.reasons.some((r) => /vendor confirmed or fixed a flaw in an in-scope security product/.test(r)), `a confirmed flaw in our tool is P2: ${confirmed.reasons.join("; ")}`);
+
+    for (const title of ["FortiGate Vulnerability Lets Attackers Bypass Login", "FortiGate Hardening Tips for Admins", "Hackers Test Malware Against FortiGate Until It Runs", "Weekly roundup: patches released for many products"]) {
+        assert(evaluated({ source: "cybersecuritynews", news: true, title, text: "FortiGate fixes a vulnerability." }).priority === "ignore", `no vendor confirmation or fix in the headline: ${title}`);
+    }
+
+    assert(!evaluated({ title: "Fortinet Confirms FortiGate Vulnerability" }).reasons.some((r) => /news report says/.test(r)), "the headline rule is for news only; vendor advisories keep their own rules");
+
+    console.log("✓ News that our tools are exploited, or have a confirmed flaw, is posted as P2");
+}
+
 /* --------------------------- The CISA KEV digest --------------------------- */
 
 function testKevDigest(): void {
@@ -868,6 +911,7 @@ async function main(): Promise<void> {
     testPriorities();
     testSelection();
     testKevDigest();
+    testNewsAboutOurTools();
     testIocs();
     testFormat();
 
