@@ -355,8 +355,11 @@ function extractCwe(
       const value =
         descriptionObject.value;
 
+      // Only real weakness ids. NVD-CWE-noinfo ("insufficient information")
+      // and NVD-CWE-Other are NVD's placeholders, not weaknesses.
       if (
-        typeof value === "string"
+        typeof value === "string" &&
+        /^CWE-\d+$/.test(value)
       ) {
         cwes.add(value);
       }

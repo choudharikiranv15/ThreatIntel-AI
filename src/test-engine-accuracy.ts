@@ -504,6 +504,21 @@ function testKevFreshness(): void {
     console.log("✓ KEV absence uses a shorter freshness window");
 }
 
+/* NVD's placeholders are not weaknesses (found live on CVE-2023-4966 and CVE-2023-44487). */
+async function testCwePlaceholders(): Promise<void> {
+    const weaknesses = (...values: string[]) => [{ source: "nvd@nist.gov", type: "Primary", description: values.map((value) => ({ lang: "en", value })) }];
+    const mixed = await run({ nvd: found("NVD", { id: "CVE-2099-0001", weaknesses: weaknesses("CWE-119", "NVD-CWE-noinfo", "NVD-CWE-Other") }) });
+
+    assert(JSON.stringify(mixed.summary.cwe) === JSON.stringify(["CWE-119"]), `only real CWE ids are kept: ${JSON.stringify(mixed.summary.cwe)}`);
+    assert(!JSON.stringify(viewFromResult(mixed)).includes("NVD-CWE"), "no placeholder reaches the model");
+
+    const onlyPlaceholder = await run({ nvd: found("NVD", { id: "CVE-2099-0001", weaknesses: weaknesses("NVD-CWE-noinfo") }) });
+
+    assert(onlyPlaceholder.summary.cwe.length === 0, "a record with only a placeholder has no CWE");
+
+    console.log("✓ NVD placeholders are not reported as weaknesses");
+}
+
 async function main(): Promise<void> {
     await testStatus();
     await testRejected();
@@ -513,6 +528,7 @@ async function main(): Promise<void> {
     await testFactTags();
     await testRedHatData();
     await testPrimaryProductSurvivesCap();
+    await testCwePlaceholders();
     testDatabaseTls();
     testKevFreshness();
 
