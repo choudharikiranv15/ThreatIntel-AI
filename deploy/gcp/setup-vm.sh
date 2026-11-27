@@ -5,7 +5,7 @@
 # Safe to re-run: every step checks before it changes anything.
 set -euo pipefail
 
-OPENCLAW_VERSION="2026.7.1-2"   # pinned: the watchlist's delivery contract is verified on this version
+OPENCLAW_VERSION="2026.11.10"   # pinned: the watchlist's delivery contract is verified on this version
 REPO_URL="https://github.com/choudharikiranv15/ThreatIntel-AI.git"
 REPO_DIR="$HOME/ThreatIntel-AI"
 SWAP_SIZE="2G"                  # e2-micro has 1 GB of RAM; npm installs need headroom

@@ -47,8 +47,11 @@ console.log("plugin path ->", repo);
 ' "$STATE/openclaw.json" "$STATE/workspace" "$REPO_DIR"
 openclaw config validate
 
-step "Repairing plugins (reinstalls the Discord plugin for Linux)"
+step "Repairing plugins and installing the Discord plugin for this OpenClaw version"
 openclaw doctor --fix --non-interactive
+# Discord is not bundled with OpenClaw; its plugin version must match OpenClaw's.
+OPENCLAW_VERSION="$(openclaw --version | grep -oE '[0-9]{4}\.[0-9]+\.[0-9]+(-[0-9]+)?' | head -1)"
+openclaw plugins install "@openclaw/discord@${OPENCLAW_VERSION}" --pin --force
 
 step "Checking the database settings are present (values are not printed)"
 for name in THREATINTEL_DB_HOST THREATINTEL_DB_PORT THREATINTEL_DB_NAME THREATINTEL_DB_USER THREATINTEL_DB_PASSWORD DISCORD_BOT_TOKEN; do

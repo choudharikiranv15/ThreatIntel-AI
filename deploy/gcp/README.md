@@ -46,7 +46,7 @@ bash setup-vm.sh
 source ~/.profile
 ```
 
-This adds swap, turns on automatic security updates, caps log size, installs Node 24 and OpenClaw 2026.7.1-2 (pinned), and clones and builds this repository. It is safe to run again.
+This adds swap, turns on automatic security updates, caps log size, installs Node 24 and OpenClaw 2026.11.10 (pinned), and clones and builds this repository. It is safe to run again.
 
 ## 3. Export the state (on your PC)
 

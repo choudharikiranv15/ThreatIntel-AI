@@ -1,12 +1,15 @@
 /*
  * The watchlist relies on OpenClaw behaviour that its types mark as internal:
- * deliverOutboundPayloads with skipQueue keeps a send out of OpenClaw's own
+ * sendDurableMessageBatch with skipQueue keeps a send out of OpenClaw's own
  * retry queue, so our outbox is the only retry owner. This test fails if an
  * OpenClaw upgrade changes that, before it can cause duplicate alerts.
  *
  * Runs in a child process with a throwaway state directory, because OpenClaw
- * reads its state location once at load. No message reaches Discord: without a
- * gateway, no Discord adapter is loaded, and the send fails after queueing.
+ * reads its state location once at load. Since 2026.11 OpenClaw needs a
+ * channel adapter before it queues anything, and Discord is no longer bundled,
+ * so the sends go through the bundled Telegram adapter with an invalid token:
+ * Telegram refuses them (404), so nothing is ever delivered. The queue
+ * behaviour under test is the same for every channel.
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -14,7 +17,7 @@ import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 
-const PINNED_OPENCLAW = "2026.7.1-2";
+const PINNED_OPENCLAW = "2026.11.10";
 
 function assert(condition: unknown, message: string): asserts condition {
     if (!condition) {
@@ -23,6 +26,9 @@ function assert(condition: unknown, message: string): asserts condition {
 }
 
 const require = createRequire(import.meta.url);
+
+const CONTRACT_CONFIG = { channels: { telegram: { enabled: true, botToken: "contract-test-invalid" } } };
+const CONTRACT_TARGET = "100000000009";
 
 function queueEntries(state: string): number {
     const file = path.join(state, "state", "openclaw.sqlite");
@@ -52,16 +58,17 @@ function sendOnce(skipQueue: boolean): { error: string; queued: number } {
             "--input-type=module",
             "-e",
             `
-            const { deliverOutboundPayloads } = await import("openclaw/plugin-sdk/outbound-runtime");
+            const { sendDurableMessageBatch } = await import("openclaw/plugin-sdk/channel-outbound");
             try {
-                await deliverOutboundPayloads({
-                    cfg: { channels: { discord: { enabled: true, token: "contract-test-invalid" } } },
-                    channel: "discord",
-                    to: "channel:100000000000000009",
+                const result = await sendDurableMessageBatch({
+                    cfg: ${JSON.stringify(CONTRACT_CONFIG)},
+                    channel: "telegram",
+                    to: ${JSON.stringify(CONTRACT_TARGET)},
                     payloads: [{ text: "contract test" }],
                     skipQueue: ${skipQueue},
+                    durability: ${skipQueue ? '"best_effort"' : '"required"'},
                 });
-                console.log("RESULT sent");
+                console.log("RESULT " + (result.status === "sent" ? "sent" : result.status + ": " + String(result.error && result.error.message || result.reason)));
             } catch (error) {
                 console.log("RESULT " + String(error && error.message));
             }
@@ -105,8 +112,9 @@ function runDeliverer(factory: "createDirectDeliverer" | "createQueueDeliverer")
             `
             const delivery = await import(${JSON.stringify(module)});
             const deliver = delivery.${factory}(
-                () => ({ channels: { discord: { enabled: true, token: "contract-test-invalid" } } }),
-                "channel:100000000000000009",
+                () => (${JSON.stringify(CONTRACT_CONFIG)}),
+                ${JSON.stringify(CONTRACT_TARGET)},
+                "telegram",
             );
             console.log("RESULT " + JSON.stringify(await deliver("contract test")));
             `,
@@ -170,7 +178,7 @@ function main(): void {
 
     assert(
         directSend.error.length > 0 && directSend.error !== "sent",
-        "the contract send must fail without a gateway, never deliver",
+        "the contract send must be refused, never delivered",
     );
 
     console.log("✓ skipQueue keeps sends out of OpenClaw's queue, so the outbox is the only retry owner");
