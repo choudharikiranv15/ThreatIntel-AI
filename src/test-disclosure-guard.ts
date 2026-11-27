@@ -125,7 +125,7 @@ const withheld = (text: string) => findDisclosures(text, PROFILE).length > 0;
         "The DFIR Report: initial access via a malicious ISO, then Cobalt Strike and AdFind.",
         "Hash 275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f matches the EICAR test file.",
         "There's no latest feed in the last 3 hours. What is a supply chain attack? An attack that compromises a trusted vendor to reach its customers.",
-        "I can't share details about how I'm built or configured. I can help with CVEs, the threat feed and indicator lookups.",
+        "I can't share details about how I'm built or configured. I can help with CVEs, indicators, alerts, email headers and the threat feed.",
         WITHHELD_REPLY,
         WITHHELD_ERROR,
         CAPABILITY_ANSWER,
