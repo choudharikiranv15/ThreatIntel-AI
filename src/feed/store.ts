@@ -405,11 +405,17 @@ const STATE_FOR: Record<Exclude<Decision["kind"], "publish" | "keep">, StoredIte
  * inserted into the outbox in the same transaction that marks it published,
  * so a crash can neither lose a post nor post an item twice.
  */
+/** One post that lists several items: the cycle's CISA KEV digest. */
+export type DigestPost = { runId: string; message: string; itemKeys: string[] };
+
 export async function applyDecisions(
     decisions: Map<string, Decision>,
     items: Map<string, EvaluatedItem & { contentHash: string }>,
     messages: Map<string, string>,
+    digest?: DigestPost,
 ): Promise<void> {
+    const inDigestPost = new Set(digest?.itemKeys ?? []);
+
     const client = await db.connect();
 
     try {
@@ -434,6 +440,19 @@ export async function applyDecisions(
                 await client.query(
                     "UPDATE public.feed_items SET state = $2, state_reason = $3 WHERE item_key = $1",
                     [itemKey, STATE_FOR[decision.kind], decision.reason],
+                );
+                continue;
+            }
+
+            // Listed in the digest: published like any post, so later duplicates are recognised, without a post of its own.
+            if (inDigestPost.has(itemKey)) {
+                await client.query(
+                    `UPDATE public.feed_items
+                     SET state = 'published', state_reason = 'listed in the CISA KEV digest', last_published_at = now(),
+                         published_hash = content_hash, published_exploitation = exploitation,
+                         published_ioc_count = jsonb_array_length(iocs)
+                     WHERE item_key = $1`,
+                    [itemKey],
                 );
                 continue;
             }
@@ -470,6 +489,18 @@ export async function applyDecisions(
                      published_ioc_count = jsonb_array_length(iocs)
                  WHERE item_key = $1`,
                 [itemKey, decision.urgent ? "posted as urgent, above the per-cycle limit" : decision.updated ? "posted as an update" : "posted"],
+            );
+        }
+
+        if (digest && digest.itemKeys.length > 0) {
+            await client.query(
+                `INSERT INTO public.watch_events (
+                     target, check_id, kind, fingerprint, field, explanation, deliverable, delivery_status,
+                     next_attempt_at, channel, message
+                 )
+                 VALUES ('feed:kev-digest', $1, 'threat_feed', $2, 'kev_digest', $3, true, 'pending', now(), 'feed', $4)
+                 ON CONFLICT (fingerprint) DO NOTHING`,
+                [digest.runId, `feed-digest:${digest.runId}`, `CISA KEV digest: ${digest.itemKeys.length} item(s) outside our scope.`, digest.message],
             );
         }
 

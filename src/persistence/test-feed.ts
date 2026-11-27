@@ -231,6 +231,41 @@ async function testLimitsAndQueue(): Promise<void> {
     console.log("✓ The per-cycle limit holds, P1 goes first, and deferred items are kept for later cycles");
 }
 
+async function testKevDigest(): Promise<void> {
+    await reset();
+
+    const state = world();
+    const mitel = ["CVE-2026-8101", "CVE-2026-8102", "CVE-2026-8103"];
+
+    mitel.forEach((cve) => state.kev.add(cve));
+    state.kev.add("CVE-2026-8200");
+    state.items["cisa-kev"] = [
+        ...mitel.map((cve) => raw({ source: "cisa-kev", itemKey: `kev:${cve}`, title: `${cve} Mitel MiCollab flaw`, cves: [cve], kevListed: true, products: ["Mitel MiCollab"] })),
+        raw({ source: "cisa-kev", itemKey: "kev:CVE-2026-8200", title: "CVE-2026-8200 FortiGate flaw", cves: ["CVE-2026-8200"], kevListed: true, products: ["FortiGate"] }),
+    ];
+
+    const result = await runFeedCycleIfDue(deps(state, { selection: { ...DEFAULT_SELECTION, maxPostsPerCycle: 1, urgentBypass: false } }));
+    const sent = await posts();
+    const digest = sent.filter((p) => p.target === "feed:kev-digest");
+    const own = sent.filter((p) => p.target === "kev:CVE-2026-8200");
+
+    assert(result?.counts.selected === 4, `four items selected: ${JSON.stringify(result?.counts)}`);
+    assert(sent.length === 2 && digest.length === 1 && own.length === 1, `one digest post and one post for our tool: ${sent.map((p) => p.target).join(", ")}`);
+    assert(/Mitel MiCollab\*\* \(3\)/.test(digest[0].message) && digest[0].delivery_status === "pending", "the digest lists the three Mitel CVEs on one line and waits for delivery");
+
+    const { rows } = await db.query("SELECT item_key, state, state_reason, last_published_at FROM public.feed_items WHERE item_key = ANY($1)", [mitel.map((cve) => `kev:${cve}`)]);
+
+    assert(rows.length === 3 && rows.every((r) => r.state === "published" && r.state_reason === "listed in the CISA KEV digest" && r.last_published_at), "each listed item is recorded as published, so it is never posted again");
+
+    /* The next cycle: nothing new, so no second digest. */
+    await makeDue();
+    await runFeedCycleIfDue(deps(state));
+
+    assert((await posts()).filter((p) => p.target === "feed:kev-digest").length === 1, "a digest is posted once");
+
+    console.log("✓ Exploited products outside our scope share one digest post, recorded as published");
+}
+
 async function testEmptyCycle(): Promise<void> {
     await reset();
 
@@ -531,6 +566,7 @@ async function main(): Promise<void> {
         await testMaterialUpdate();
         await testLimitsAndQueue();
         await testEmptyCycle();
+        await testKevDigest();
         await testQuietNotice();
         await testResearchItems();
         await testProviderFailures();

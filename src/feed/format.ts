@@ -175,3 +175,58 @@ export function formatQuietNotice(
 
     return lines.join("\n");
 }
+
+const KEV_CATALOG = "https://www.cisa.gov/known-exploited-vulnerabilities-catalog";
+
+/**
+ * The cycle's CISA KEV digest: newly exploited vulnerabilities in products
+ * none of our scope lists name, grouped by product in one post instead of a
+ * post each. Advisories are named by product with their CVEs; articles by
+ * their title and link.
+ */
+export function formatKevDigest(items: Array<Pick<EvaluatedItem, "title" | "cves" | "products" | "url">>): string {
+    const groups = new Map<string, { cves: Set<string>; url: string | null; count: number }>();
+
+    for (const item of items) {
+        const product = item.products[0]?.trim();
+        // Without a named product, the item stands alone under its own title and link.
+        const label = product || threatName(item);
+        const group = groups.get(label) ?? { cves: new Set<string>(), url: product ? null : item.url, count: 0 };
+
+        item.cves.forEach((cve) => group.cves.add(cve));
+        group.count += 1;
+        groups.set(label, group);
+    }
+
+    const head = [
+        POST_DIVIDER,
+        "**Exploited elsewhere: CISA KEV additions outside our scope**",
+        `${items.length} newly exploited item(s) in products none of our lists name, for awareness. Anything touching our tools, log sources or Bio/Pharma systems is posted on its own.`,
+        "",
+    ].join("\n");
+    const footer = `\nCatalog: <${KEV_CATALOG}>`;
+    const lines: string[] = [];
+    let length = head.length + footer.length;
+    const entries = [...groups.entries()].sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]));
+
+    for (const [index, [label, group]] of entries.entries()) {
+        const cves = [...group.cves].sort();
+        const shown = cves.slice(0, 6).map(code).join(", ");
+        const more = cves.length > 6 ? `, and ${cves.length - 6} more` : "";
+        const link = group.url && /^https?:\/\/[^\s<>]+$/i.test(group.url) ? ` <${group.url}>` : "";
+        const count = group.count > 1 ? ` (${group.count})` : "";
+        const line = `- **${sanitize(label, 120)}**${count}${shown ? `: ${shown}${more}` : ""}${link}`;
+        const remaining = entries.length - index;
+        const tail = `\n- …and ${remaining} more product(s) in the catalog.`;
+
+        if (length + line.length + 1 + tail.length > DISCORD_LIMIT) {
+            lines.push(`- …and ${remaining} more product(s) in the catalog.`);
+            break;
+        }
+
+        lines.push(line);
+        length += line.length + 1;
+    }
+
+    return `${head}${lines.join("\n")}${footer}`;
+}

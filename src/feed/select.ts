@@ -1,4 +1,4 @@
-import { PRIORITY_RANK } from "./classify.js";
+import { inDigest, PRIORITY_RANK } from "./classify.js";
 import type { EvaluatedItem, Exploitation, Priority, Severity } from "./types.js";
 
 /*
@@ -120,7 +120,7 @@ export function sameThreat(
 }
 
 export type Decision =
-    | { kind: "publish"; updated: boolean; urgent: boolean }
+    | { kind: "publish"; updated: boolean; urgent: boolean; digest?: boolean }
     | { kind: "defer"; reason: string }
     | { kind: "suppress"; reason: string }
     | { kind: "ignore"; reason: string }
@@ -128,6 +128,9 @@ export type Decision =
     | { kind: "keep"; reason: string };
 
 const EXPLOITATION_RANK: Record<Exploitation, number> = { confirmed: 3, reported: 2, none: 1 };
+
+/* Digest items share one post, so they do not use the per-cycle limit; this many fit in it. */
+export const MAX_DIGEST_ITEMS = 20;
 const SEVERITY_RANK: Record<Severity, number> = { critical: 5, high: 4, medium: 3, low: 2, unknown: 1 };
 
 function hoursBetween(from: string, to: Date): number {
@@ -235,6 +238,7 @@ export function selectForPublication(
     const covered = new Map(recentCves);
     let posted = 0;
     let urgentPosted = 0;
+    let digested = 0;
 
     for (const candidate of eligible) {
         const { item } = candidate;
@@ -252,7 +256,14 @@ export function selectForPublication(
             continue;
         }
 
-        const withinLimit = posted < config.maxPostsPerCycle;
+        const digest = inDigest(item);
+
+        if (digest && digested >= MAX_DIGEST_ITEMS) {
+            decisions.set(item.itemKey, { kind: "defer", reason: "digest full this cycle; kept for the next digest" });
+            continue;
+        }
+
+        const withinLimit = digest || posted < config.maxPostsPerCycle;
         const urgentException = !withinLimit && candidate.urgent && config.urgentBypass && urgentPosted < config.urgentMaxPerCycle;
 
         if (!withinLimit && !urgentException) {
@@ -260,13 +271,15 @@ export function selectForPublication(
             continue;
         }
 
-        if (urgentException) {
+        if (digest) {
+            digested += 1;
+        } else if (urgentException) {
             urgentPosted += 1;
         } else {
             posted += 1;
         }
 
-        decisions.set(item.itemKey, { kind: "publish", updated: candidate.updated, urgent: urgentException });
+        decisions.set(item.itemKey, { kind: "publish", updated: candidate.updated, urgent: urgentException, ...(digest ? { digest: true } : {}) });
 
         posts.push({
             itemKey: item.itemKey,

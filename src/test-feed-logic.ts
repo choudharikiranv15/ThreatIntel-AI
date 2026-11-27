@@ -7,15 +7,16 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { BUNDLE_LIMIT, evaluate, type ScopeConfig } from "./feed/classify.js";
+import { BUNDLE_LIMIT, DIGEST_REASON, evaluate, inDigest, type ScopeConfig } from "./feed/classify.js";
 import { CONCEPTS } from "./feed/concepts.js";
-import { formatFeedPost, formatQuietNotice, NO_IOCS, POST_DIVIDER } from "./feed/format.js";
+import { formatFeedPost, formatKevDigest, formatQuietNotice, NO_IOCS, POST_DIVIDER } from "./feed/format.js";
 import { parseInventory } from "./feed/inventory.js";
 import { extractIocs, extractIocsFromIndicatorFile, indicatorFileLinks, MAX_IOCS } from "./feed/iocs.js";
 import { HOW_TO_READ, summarizeFeed } from "./feed/tools.js";
 import { parseFeed } from "./feed/rss.js";
 import {
     DEFAULT_SELECTION,
+    MAX_DIGEST_ITEMS,
     sameThreat,
     selectForPublication,
     titleSimilarity,
@@ -274,6 +275,51 @@ function decide(
     posts: RecentPost[] = [],
 ) {
     return selectForPublication(candidates, recent, { ...DEFAULT_SELECTION, ...config }, NOW, posts);
+}
+
+/* --------------------------- The CISA KEV digest --------------------------- */
+
+function testKevDigest(): void {
+    /* Which items go to the digest. */
+    const mitel = (n: number) => evaluated({ source: "cisa-kev", itemKey: `cisa-kev:CVE-2026-13327${n}`, title: `CVE-2026-13327${n} Mitel MiCollab flaw`, cves: [`CVE-2026-13327${n}`], products: ["Mitel MiCollab"], kevListed: true });
+    const outside = mitel(1);
+
+    assert(outside.priority === "P3" && inDigest(outside), "an exploited product outside every scope list goes to the digest");
+
+    const ours = evaluated({ source: "cisa-kev", itemKey: "cisa-kev:CVE-2026-0200", title: "CVE-2026-0200 FortiGate flaw", cves: ["CVE-2026-0200"], products: ["FortiGate"], kevListed: true });
+
+    assert(ours.priority === "P1" && !inDigest(ours), "an exploited tool of ours is posted on its own, as P1");
+
+    const logs = evaluated({ itemKey: "x:aws", title: "AWS flaw exploited", cves: ["CVE-2026-0201"], kevListed: true });
+
+    assert(logs.priority === "P1" && !inDigest(logs), "an exploited log source of ours is posted on its own, as P1");
+
+    const research = evaluated({ source: "unit42", itemKey: "unit42:x", title: "Campaign exploits Mitel", research: true, kevListed: true, iocs: [{ type: "ipv4", value: "185.220.101.47", source: "x" }] });
+
+    assert(research.priority === "P3" && !inDigest(research), "research that publishes indicators keeps its own post");
+    assert(!inDigest(evaluated({ title: "Printer flaw" })), "nothing unexploited goes to the digest");
+
+    /* Selection: digest items share one post, so they do not use the per-cycle limit. */
+    const p2 = evaluated({ itemKey: "a:p2", title: "FortiGate flaw", severity: "critical" });
+    const many = Array.from({ length: MAX_DIGEST_ITEMS + 2 }, (_, i) => evaluated({ source: "cisa-kev", itemKey: `cisa-kev:CVE-2026-9${String(i).padStart(3, "0")}`, title: `CVE-2026-9${String(i).padStart(3, "0")} Vendor${i} flaw`, cves: [`CVE-2026-9${String(i).padStart(3, "0")}`], products: [`Vendor${i} Appliance`], kevListed: true }));
+    const decisions = decide([candidate(p2), ...many.map((item) => candidate(item))], { maxPostsPerCycle: 1, urgentBypass: false });
+    const inDigestPost = [...decisions.values()].filter((d) => d.kind === "publish" && d.digest).length;
+
+    assert(decisions.get("a:p2")?.kind === "publish", "the digest never takes a slot from one of our posts");
+    assert(inDigestPost === MAX_DIGEST_ITEMS, `at most ${MAX_DIGEST_ITEMS} items per digest: ${inDigestPost}`);
+    assert([...decisions.values()].filter((d) => d.kind === "defer").length === 2, "the rest wait for the next digest, never dropped");
+
+    /* The post. */
+    const post = formatKevDigest([mitel(1), mitel(2), mitel(3), evaluated({ source: "cybersecuritynews", itemKey: "n:1", title: "Hackers bypass Alpine SSH @everyone", url: "https://cybersecuritynews.com/alpine/", news: true, kevListed: true })]);
+
+    assert(post.startsWith(POST_DIVIDER) && /Exploited elsewhere: CISA KEV additions outside our scope/.test(post), "a heading that says why it is grouped");
+    assert(/- \*\*Mitel MiCollab\*\* \(3\): `CVE-2026-133271`, `CVE-2026-133272`, `CVE-2026-133273`/.test(post), `one line per product, with its count and CVEs: ${post}`);
+    assert(/Alpine SSH .*<https:\/\/cybersecuritynews\.com\/alpine\/>/.test(post) && !post.includes("@everyone"), "an article is named by its title and link, and cannot ping");
+    assert(post.includes("<https://www.cisa.gov/known-exploited-vulnerabilities-catalog>"), "the catalog is linked, without a preview card");
+    assert(formatKevDigest(many).length <= 2000, "a full digest fits one Discord message");
+    assert(DIGEST_REASON.includes("digest"), "the reason says where the item went");
+
+    console.log("✓ Exploited products outside our scope share one KEV digest post per cycle");
 }
 
 function testSelection(): void {
@@ -821,6 +867,7 @@ async function main(): Promise<void> {
     testExploitationEvidence();
     testPriorities();
     testSelection();
+    testKevDigest();
     testIocs();
     testFormat();
 

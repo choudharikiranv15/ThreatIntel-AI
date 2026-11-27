@@ -71,6 +71,18 @@ export function matchTerms(text: string, terms: string[]): string[] {
 
 const SEVERE: Severity[] = ["critical", "high"];
 
+/**
+ * Marks an item listed in the cycle's CISA KEV digest instead of posted on
+ * its own: exploitation is confirmed, but it names none of our tools, log
+ * sources, Bio/Pharma systems or OT sectors. Kept in the stored reasons, so an
+ * item deferred to a later cycle stays in the digest.
+ */
+export const DIGEST_REASON = "exploited, but outside our scope lists: listed in the cycle's CISA KEV digest";
+
+export function inDigest(item: { reasons: readonly string[] }): boolean {
+    return item.reasons.includes(DIGEST_REASON);
+}
+
 /** More CVEs than this in one item make it a bundle of third-party fixes. */
 export const BUNDLE_LIMIT = 10;
 
@@ -140,6 +152,10 @@ export function evaluate(item: RawItem, scope: ScopeConfig, kevCves: ReadonlySet
         priority = "P3";
     } else if (exploitation === "confirmed") {
         priority = "P3";
+
+        // Exploited, but nothing ties it to us: one line in the cycle's digest, not a post of its own.
+        // Research that publishes indicators still gets its own post: those can be hunted.
+        if (!(item.research && item.iocs.length > 0)) reasons.push(DIGEST_REASON);
     } else if (item.research && item.iocs.length > 0) {
         // Published indicators are directly huntable, whatever the scope lists say.
         priority = "P3";

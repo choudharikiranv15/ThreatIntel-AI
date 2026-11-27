@@ -1,8 +1,9 @@
 import type { InventoryEntry } from "./inventory.js";
-import { evaluate, type ScopeConfig } from "./classify.js";
+import { DIGEST_REASON, evaluate, inDigest, type ScopeConfig } from "./classify.js";
+import { inventoryMatches } from "./inventory.js";
 import { CONCEPTS } from "./concepts.js";
 import { retroHuntMatches, RETRO_DAYS, type RetroMatch } from "../memory/history.js";
-import { formatFeedPost, formatQuietNotice, formatRetroHuntAlert } from "./format.js";
+import { formatFeedPost, formatKevDigest, formatQuietNotice, formatRetroHuntAlert } from "./format.js";
 import { selectForPublication, type Candidate, type SelectionConfig } from "./select.js";
 import type { SourceFetcher } from "./sources.js";
 import * as store from "./store.js";
@@ -118,8 +119,14 @@ export async function runFeedCycleIfDue(deps: FeedCycleDeps): Promise<FeedCycleR
 
         const evaluated = new Map<string, EvaluatedItem & { contentHash: string }>();
 
+        // A product the team runs is never left to the digest, even when no scope list names it.
+        const ours = <T extends EvaluatedItem>(item: T): T =>
+            inDigest(item) && inventoryMatches(item, deps.inventory ?? []).length > 0
+                ? { ...item, reasons: [...item.reasons.filter((r) => r !== DIGEST_REASON), "names a product in our inventory"] }
+                : item;
+
         for (const item of raw.values()) {
-            const result = { ...item, ...evaluate(item, deps.scope, kev) };
+            const result = ours({ ...item, ...evaluate(item, deps.scope, kev) });
 
             evaluated.set(item.itemKey, { ...result, contentHash: store.contentHash(result) });
         }
@@ -184,8 +191,10 @@ export async function runFeedCycleIfDue(deps: FeedCycleDeps): Promise<FeedCycleR
         /* Items deferred earlier that the feeds no longer list still compete. */
         for (const queued of await store.loadQueued()) {
             if (!evaluated.has(queued.itemKey)) {
-                candidates.push({ item: queued.item, published: queued.published });
-                evaluated.set(queued.itemKey, { ...queued.item, contentHash: queued.contentHash });
+                const item = ours(queued.item);
+
+                candidates.push({ item, published: queued.published });
+                evaluated.set(queued.itemKey, { ...item, contentHash: queued.contentHash });
             }
         }
 
@@ -199,11 +208,15 @@ export async function runFeedCycleIfDue(deps: FeedCycleDeps): Promise<FeedCycleR
         );
 
         const messages = new Map<string, string>();
+        const digested: EvaluatedItem[] = [];
 
         for (const [itemKey, decision] of decisions) {
             const item = evaluated.get(itemKey);
 
-            if (item && decision.kind === "publish") {
+            if (item && decision.kind === "publish" && decision.digest) {
+                digested.push(item);
+                counts.selected += 1;
+            } else if (item && decision.kind === "publish") {
                 messages.set(itemKey, formatFeedPost(item, { updated: decision.updated, inventory: deps.inventory }));
                 counts.selected += 1;
             } else if (decision.kind === "ignore" || decision.kind === "expire") {
@@ -215,7 +228,12 @@ export async function runFeedCycleIfDue(deps: FeedCycleDeps): Promise<FeedCycleR
             }
         }
 
-        await store.applyDecisions(decisions, evaluated, messages);
+        await store.applyDecisions(
+            decisions,
+            evaluated,
+            messages,
+            digested.length > 0 ? { runId, message: formatKevDigest(digested), itemKeys: digested.map((item) => item.itemKey) } : undefined,
+        );
         await store.pruneItems();
 
         const status = failed.length > 0 ? "partial" : "success";
