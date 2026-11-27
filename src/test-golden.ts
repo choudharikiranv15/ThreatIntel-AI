@@ -100,9 +100,13 @@ assert(
   "CISA KEV provider result was not returned.",
 );
 
+// NVD, CISA KEV, Red Hat, OSV, and FIRST EPSS (added in 0.16).
+const expectedProviders = ["CISA_KEV", "EPSS", "NVD", "OSV", "REDHAT"];
+const returnedProviders = result.providerResults.map((provider) => provider.provider).sort();
+
 assert(
-  result.providerResults.length === 4,
-  `Expected 4 provider results, got ${result.providerResults.length}`,
+  JSON.stringify(returnedProviders) === JSON.stringify(expectedProviders),
+  `Expected providers ${expectedProviders.join(", ")}, got ${returnedProviders.join(", ")}`,
 );
 
 /* -------------------------------------------------------------------------- */

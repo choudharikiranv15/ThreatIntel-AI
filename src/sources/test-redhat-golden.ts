@@ -226,8 +226,8 @@ assert(
 );
 
 assert(
-  result.providerResults.length === 4,
-  `Expected 4 provider results (NVD, CISA_KEV, REDHAT, OSV), got ${result.providerResults.length}`,
+  result.providerResults.map((provider) => provider.provider).sort().join() === "CISA_KEV,EPSS,NVD,OSV,REDHAT",
+  `Expected provider results NVD, CISA_KEV, REDHAT, OSV, EPSS; got ${result.providerResults.map((provider) => provider.provider).join(", ")}`,
 );
 
 console.log(
