@@ -662,3 +662,32 @@ export function boundComparison(
 
   return render();
 }
+
+function utcMinute(iso: string | null): string | null {
+  if (!iso) return null;
+  const time = new Date(iso);
+
+  return Number.isNaN(time.getTime())
+    ? null
+    : `${time.toISOString().slice(0, 16).replace("T", " ")} UTC`;
+}
+
+/**
+ * Says, in words the answer can repeat, which two stored investigations were
+ * compared, so "has anything changed?" is never read as "compared with today".
+ */
+export function comparisonStatement(
+  comparison: Pick<InvestigationComparison, "baseline" | "current">,
+): { compared: string; notCovered: string } {
+  const older = utcMinute(comparison.baseline.createdAt) ?? "an earlier stored investigation";
+  const newer = utcMinute(comparison.current.createdAt);
+
+  return {
+    compared: newer
+      ? `Compared the stored investigation of ${older} with the stored investigation of ${newer}.`
+      : `Compared the stored investigation of ${older} with this investigation.`,
+    notCovered: newer
+      ? `Changes after ${newer} are not covered; a fresh investigation is needed to compare with the sources today.`
+      : "Changes after this investigation are not covered.",
+  };
+}

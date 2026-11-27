@@ -4,12 +4,32 @@
  * time, and a capability answer that left out what the bot does.
  */
 
+import { comparisonStatement } from "./persistence/investigation-diff.js";
 import { CAPABILITY_ANSWER, WITHHELD_REPLY } from "./verification/disclosure-guard.js";
 
 const failures: string[] = [];
 const assert = (condition: boolean, message: string) => { if (!condition) failures.push(message); };
 
-/* 1. The capability answer covers what the bot does, without naming tools. */
+/* 1. A comparison names both stored records and what it does not cover. */
+{
+    const statement = comparisonStatement({
+        baseline: { createdAt: "2026-11-14T06:25:58.344Z" },
+        current: { createdAt: "2026-11-16T17:49:53.264Z" },
+    } as never);
+
+    assert(statement.compared.includes("2026-11-14 06:25 UTC") && statement.compared.includes("2026-11-16 17:49 UTC"), `both dates: ${statement.compared}`);
+    assert(statement.notCovered.includes("after 2026-11-16 17:49 UTC") && statement.notCovered.includes("fresh investigation"), `not covered: ${statement.notCovered}`);
+
+    // A comparison inside a fresh investigation that was not saved has no newer date.
+    const unsaved = comparisonStatement({ baseline: { createdAt: "2026-11-14T06:25:58.344Z" }, current: { createdAt: null } } as never);
+    assert(unsaved.compared.includes("2026-11-14 06:25 UTC") && unsaved.compared.includes("this investigation"), `unsaved: ${unsaved.compared}`);
+
+    const broken = comparisonStatement({ baseline: { createdAt: "not a date" }, current: { createdAt: null } } as never);
+    assert(!broken.compared.includes("Invalid") && !broken.compared.includes("NaN"), `bad date: ${broken.compared}`);
+    console.log("✓ comparisons say which two stored records were compared");
+}
+
+/* 3. The capability answer covers what the bot does, without naming tools. */
 for (const capability of ["CVE", "IP addresses", "alert", "email headers", "threat feed", "case note"]) {
     assert(CAPABILITY_ANSWER.includes(capability), `capability answer names ${capability}`);
 }

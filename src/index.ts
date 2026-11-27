@@ -20,6 +20,7 @@ import {
 import {
   boundComparison,
   compareLatestInvestigations,
+  comparisonStatement,
 } from "./persistence/investigation-diff.js";
 
 import {
@@ -559,7 +560,7 @@ const entry = defineToolPlugin({
         "An explained_difference is not an error: report both values with the explanation instead of calling the sources contradictory.",
         "A gap means information is missing. Never present a gap as a negative finding.",
         "Packages in summary.packageFixes come from reviewed OSV advisories. Use their ecosystem and package names as given, and do not map them to vendor products yourself.",
-        "When changesSincePrior is present, report only intelligence_change entries as real changes; describe collection_difference as source availability and processing_difference as an engine change.",
+        "When changesSincePrior is present, say which two investigations were compared, using its compared field, then report only intelligence_change entries as real changes; describe collection_difference as source availability and processing_difference as an engine change.",
         "The changesSincePrior baseline is re-derived from stored evidence by the current engine, not the record as originally saved: baseline.recorded and recordedBefore hold the original values, so report the difference when they disagree.",
         "If noIntelligenceChange is null, or baseline.integrity.fullyVerified is false, say the comparison's reliability could not be fully established and give the integrity values. Hash checks cover evidence rows only.",
         "Severity correlations marked approximate_name_alignment are this engine's interpretation of two separate scales; never describe them as sources agreeing.",
@@ -692,10 +693,13 @@ const entry = defineToolPlugin({
             execution.prior.lookupError ?? null,
 
           changesSincePrior: execution.comparison
-            ? boundComparison(
-              execution.comparison,
-              COMPARISON_BUDGET_CHARS,
-            )
+            ? {
+              ...comparisonStatement(execution.comparison),
+              ...boundComparison(
+                execution.comparison,
+                COMPARISON_BUDGET_CHARS - 400,
+              ),
+            }
             : null,
 
           comparisonError: execution.comparisonError,
@@ -722,6 +726,7 @@ const entry = defineToolPlugin({
 
       description: [
         "Compare the two most recent persisted investigations of a target to see what changed.",
+        "Always say which two investigations were compared, using the compared field, and repeat notCovered: this compares stored records with each other, not with the sources today. Never call the newer one 'the last check' as if nothing could have changed since.",
         "Both are re-derived from stored evidence through the current engine, so extraction changes are reported separately.",
         "Report only intelligence_change entries as real changes.",
         "Describe collection_difference as a source being unavailable, and processing_difference as a change in this engine, not in the intelligence.",
@@ -754,9 +759,10 @@ const entry = defineToolPlugin({
             comparison
               ? {
                 comparable: true,
+                ...comparisonStatement(comparison),
                 ...boundComparison(
                   comparison,
-                  MAX_TOOL_RESULT_CHARS - 200,
+                  MAX_TOOL_RESULT_CHARS - 600,
                 ),
               }
               : {
