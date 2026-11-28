@@ -222,7 +222,38 @@ function custom(spec: CustomTable, byKind: Map<Kind, string[]>, days: number): Q
     return queries;
 }
 
-export type HuntingRequest = { indicators?: unknown; platform?: unknown; lookbackDays?: unknown; custom?: unknown };
+/*
+ * Common hunts that need no indicators, from fixed templates over Microsoft's
+ * sign-in tables. Defender's table was renamed (AADSignInEventsBeta became
+ * EntraIdSignInEvents), so both are searched.
+ */
+export const SCENARIOS = {
+    top_sign_ins: "Accounts with the most successful sign-ins",
+    failed_sign_ins: "Accounts with the most failed sign-ins",
+    sign_ins_by_country: "Sign-ins by country",
+} as const;
+
+export type Scenario = keyof typeof SCENARIOS;
+
+const DEFENDER_SIGNINS = "union isfuzzy=true AADSignInEventsBeta, EntraIdSignInEvents";
+
+function scenarioQuery(scenario: Scenario, platform: Platform, days: number): Query {
+    const d = platform === "defender"
+        ? { table: DEFENDER_SIGNINS, tables: ["AADSignInEventsBeta", "EntraIdSignInEvents"], time: "Timestamp", user: "AccountUpn", ok: "ErrorCode == 0", failed: "ErrorCode != 0", reason: "tostring(ErrorCode)", country: "Country", app: "Application" }
+        : { table: "SigninLogs", tables: ["SigninLogs"], time: "TimeGenerated", user: "UserPrincipalName", ok: 'ResultType == "0"', failed: 'ResultType != "0"', reason: "ResultDescription", country: "Location", app: "AppDisplayName" };
+    const head = [`let lookback = ${days}d;`, d.table, `| where ${d.time} > ago(lookback)`];
+
+    switch (scenario) {
+        case "top_sign_ins":
+            return { title: SCENARIOS[scenario], tables: d.tables, query: lines(...head, `| where ${d.ok}`, `| summarize SignIns = count(), Apps = dcount(${d.app}), IPAddresses = dcount(IPAddress), Countries = make_set(${d.country}, 10), LastSignIn = max(${d.time}) by ${d.user}`, "| top 25 by SignIns desc") };
+        case "failed_sign_ins":
+            return { title: SCENARIOS[scenario], tables: d.tables, query: lines(...head, `| where ${d.failed}`, `| summarize Failures = count(), Reasons = make_set(${d.reason}, 5), IPAddresses = dcount(IPAddress), Countries = make_set(${d.country}, 10), LastFailure = max(${d.time}) by ${d.user}`, "| top 25 by Failures desc") };
+        case "sign_ins_by_country":
+            return { title: SCENARIOS[scenario], tables: d.tables, query: lines(...head, `| where ${d.ok}`, `| summarize SignIns = count(), Accounts = dcount(${d.user}), FirstSeen = min(${d.time}), LastSeen = max(${d.time}) by Country = ${d.country}`, "| order by SignIns desc") };
+    }
+}
+
+export type HuntingRequest = { indicators?: unknown; platform?: unknown; lookbackDays?: unknown; custom?: unknown; scenario?: unknown };
 
 export function buildHuntingQueries(request: HuntingRequest): Record<string, unknown> {
     const raw = Array.isArray(request.indicators) ? request.indicators : typeof request.indicators === "string" ? [request.indicators] : [];
@@ -230,7 +261,26 @@ export function buildHuntingQueries(request: HuntingRequest): Record<string, unk
     const maxDays = platform === "defender" ? 30 : 90;
     const days = Math.min(maxDays, Math.max(1, Math.trunc(Number(request.lookbackDays)) || 7));
 
-    if (raw.length === 0) return { error: "no_indicators", message: "Give the indicators to hunt for." };
+    if (typeof request.scenario === "string" && request.scenario in SCENARIOS) {
+        return {
+            platform: platform === "defender" ? "Microsoft Defender XDR advanced hunting" : "Microsoft Sentinel (Log Analytics)",
+            lookbackDays: days,
+            queries: [scenarioQuery(request.scenario as Scenario, platform, days)],
+            notes: [
+                "Written from a fixed template. Post the query exactly as returned, in a kql code block.",
+                "The query was not run: the bot has no access to your SOC's systems.",
+                "Tables and columns are Microsoft's standard sign-in schema. If yours differ, give their names; otherwise adjust the query in your own console.",
+            ],
+        };
+    }
+
+    if (request.scenario !== undefined && request.scenario !== null) {
+        return { error: "unknown_scenario", message: "Ready-made hunts without indicators are available for: top sign-ins, failed sign-ins and sign-ins by country.", available: Object.values(SCENARIOS) };
+    }
+
+    if (raw.length === 0) {
+        return { error: "no_indicators", message: "Give the indicators to hunt for, or ask for one of the ready-made hunts: top sign-ins, failed sign-ins, or sign-ins by country.", available: Object.values(SCENARIOS) };
+    }
 
     const byKind = new Map<Kind, string[]>();
     const hashes = { sha256: [] as string[], sha1: [] as string[], md5: [] as string[] };
@@ -288,14 +338,16 @@ export const HUNTING_TOOL_DEFINITION = {
     name: "threatintel_hunting_query",
     label: "ThreatIntel Hunting Query",
     description: [
-        "Write KQL hunting queries for Microsoft Defender XDR advanced hunting (default) or Microsoft Sentinel, for public IP addresses, domains, URLs and file hashes, from fixed templates. The bot never runs them.",
+        "Write KQL hunting queries for Microsoft Defender XDR advanced hunting (default) or Microsoft Sentinel, from fixed templates: for public IP addresses, domains, URLs and file hashes, or, with scenario and no indicators, for common sign-in hunts (top_sign_ins for the most sign-ins or logins, failed_sign_ins, sign_ins_by_country). The bot never runs them.",
+        "For any other kind of query, say which hunts are available and ask for indicators. Never describe this as a tool and never name it: say what you can write.",
         "Use it when the analyst asks for a hunting query, KQL, or how to search their logs for indicators.",
         "Post every returned query exactly as given, in a ```kql code block. Never write, edit, extend or 'improve' KQL yourself, and never add filters, tables or columns to it.",
         "If the analyst uses other tables or column names, or a SIEM with its own schema, ask them for the table name, the time column, and the column that holds each kind of indicator (ip, domain, url, hash), then call again with custom.",
         "Say that the queries were not run and that no results is not proof the indicator is harmless. Mention any refused values and why.",
     ].join(" "),
     parameters: Type.Object({
-        indicators: Type.Array(Type.String(), { maxItems: 60, description: "The indicators, as the analyst gave them. Defanged forms are fine." }),
+        indicators: Type.Optional(Type.Array(Type.String(), { maxItems: 60, description: "The indicators, as the analyst gave them. Defanged forms are fine." })),
+        scenario: Type.Optional(Type.Union([Type.Literal("top_sign_ins"), Type.Literal("failed_sign_ins"), Type.Literal("sign_ins_by_country")], { description: "A ready-made hunt that needs no indicators." })),
         platform: Type.Optional(Type.Union([Type.Literal("defender"), Type.Literal("sentinel")], { description: "defender (advanced hunting) or sentinel. Default defender." })),
         lookbackDays: Type.Optional(Type.Integer({ minimum: 1, maximum: 90, description: "How far back to search. Default 7; Defender keeps 30 days." })),
         custom: Type.Optional(Type.Object({

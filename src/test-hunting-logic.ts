@@ -174,6 +174,26 @@ DeviceInfo | take 10
     console.log("✓ replies carry the template's queries exactly, whatever the model changed");
 }
 
+/* 6. Ready-made sign-in hunts need no indicators ("top logins"). */
+{
+    for (const platform of ["defender", "sentinel"]) {
+        for (const scenario of ["top_sign_ins", "failed_sign_ins", "sign_ins_by_country"]) {
+            const out = run({ scenario, platform, lookbackDays: 14 });
+            const query = out.queries?.[0]?.query ?? "";
+            assert(out.queries?.length === 1 && query.startsWith("let lookback = 14d;"), `${platform} ${scenario}: one query with the lookback`);
+            assert(platform === "defender" ? query.includes("AADSignInEventsBeta, EntraIdSignInEvents") && query.includes("Timestamp > ago(lookback)") : query.includes("SigninLogs") && query.includes("TimeGenerated > ago(lookback)"), `${platform} ${scenario}: its own table and time column`);
+            assert(findDisclosures(JSON.stringify(out), { secrets: [], names: [], models: [] }).length === 0, `${platform} ${scenario}: passes the disclosure guard`);
+        }
+    }
+    const top = run({ scenario: "top_sign_ins", platform: "sentinel" }).queries?.[0]?.query ?? "";
+    assert(top.includes('| where ResultType == "0"') && top.includes("by UserPrincipalName") && top.endsWith("| top 25 by SignIns desc"), `top sign-ins: ${top}`);
+    const unknown = run({ scenario: "delete_everything" });
+    assert(unknown.error === "unknown_scenario", "unknown hunts are refused");
+    const none = run({}) as Out & { available?: string[] };
+    assert(none.error === "no_indicators" && (none.available ?? []).length === 3, "without indicators or a hunt, the ready-made hunts are offered");
+    console.log("✓ ready-made sign-in hunts need no indicators");
+}
+
 if (failures.length > 0) {
     console.error("\n❌ Hunting query logic tests FAILED\n");
     for (const failure of failures) console.error(`  - ${failure}`);
