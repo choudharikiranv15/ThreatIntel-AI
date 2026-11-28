@@ -34,62 +34,41 @@ function messageIdsOf(results: unknown[]): string[] {
         .filter((id): id is string => typeof id === "string" && id.length > 0);
 }
 
-type BatchResult = {
-    status: "sent" | "partial_failed" | "suppressed" | "failed";
-    results?: unknown[];
-    reason?: string;
-    error?: unknown;
-    stage?: string;
-};
-
 /** The approved path: our outbox is the only retry owner. */
 export function createDirectDeliverer(
     getConfig: () => OpenClawConfig,
     target: string,
-    channel = "discord",
 ): Deliverer {
     return async (text) => {
         const outcomes: OutcomeLike[] = [];
 
         try {
-            const { sendDurableMessageBatch } = await import(
-                "openclaw/plugin-sdk/channel-outbound"
+            const { deliverOutboundPayloads } = await import(
+                "openclaw/plugin-sdk/outbound-runtime"
             );
 
-            const result = (await sendDurableMessageBatch({
+            const results = await deliverOutboundPayloads({
                 cfg: getConfig(),
-                channel,
+                channel: "discord",
                 to: target,
                 payloads: [{ text }],
-                // Marked internal by OpenClaw: keeps the message out of its own
-                // retry queue. The delivery contract test checks it still does.
+                // Keeps the message out of OpenClaw's own retry queue.
                 skipQueue: true,
-                durability: "best_effort",
                 onPayloadDeliveryOutcome: (outcome: OutcomeLike) => {
                     outcomes.push(outcome);
                 },
-            } as never)) as BatchResult;
+            });
 
-            if (result.status === "sent") {
-                const messageIds = messageIdsOf(result.results ?? []);
+            const messageIds = messageIdsOf(results ?? []);
 
-                // Delivery reported success without a message: treat as failed, not sent.
-                return messageIds.length > 0
-                    ? { status: "sent", messageIds }
-                    : { status: "failed", error: "Discord returned no message id.", sentBeforeError: false };
-            }
-
-            if (result.status === "suppressed") {
-                return { status: "failed", error: `Delivery suppressed: ${result.reason}`, sentBeforeError: false };
-            }
-
-            return {
-                status: "failed",
-                error: errorText(result.error),
-                sentBeforeError:
-                    result.status === "partial_failed" ||
-                    outcomes.some((outcome) => outcome.sentBeforeError === true),
-            };
+            // Delivery reported success without a message: treat as failed, not sent.
+            return messageIds.length > 0
+                ? { status: "sent", messageIds }
+                : {
+                    status: "failed",
+                    error: "Discord returned no message id.",
+                    sentBeforeError: false,
+                };
         } catch (error) {
             return {
                 status: "failed",
@@ -107,20 +86,18 @@ export function createDirectDeliverer(
 export function createQueueDeliverer(
     getConfig: () => OpenClawConfig,
     target: string,
-    channel = "discord",
 ): Deliverer {
     return async (text) => {
         try {
             const { sendDurableMessageBatch } = await import(
-                "openclaw/plugin-sdk/channel-outbound"
+                "openclaw/plugin-sdk/channel-message-runtime"
             );
 
             const result = await sendDurableMessageBatch({
                 cfg: getConfig(),
-                channel,
+                channel: "discord",
                 to: target,
                 payloads: [{ text }],
-                durability: "required",
             });
 
             if (result.status === "sent" || result.status === "partial_failed") {
