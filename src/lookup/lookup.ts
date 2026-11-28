@@ -12,6 +12,7 @@ import {
 import * as store from "./store.js";
 import { teamHistory, type TeamHistory } from "../memory/history.js";
 import { freshness, STALE_DAYS, type Freshness } from "./freshness.js";
+import { technique } from "../attack/attack.js";
 
 /*
  * One indicator lookup: validate, enforce limits, reuse recent answers, query
@@ -53,6 +54,8 @@ export type LookupSummary = {
     notChecked: string[];
     /** Each service's date for its latest activity, and whether reports are old. */
     freshness: Freshness;
+    /** ATT&CK techniques OTX reports name, checked against MITRE's data, with how many reports name each. */
+    attack: Array<{ id: string; name: string; reports: number }>;
     statement: string;
 };
 
@@ -115,8 +118,26 @@ export function corroboratedNames(pulses: unknown): string[] {
         .slice(0, MAX_CONTEXT_NAMES);
 }
 
+/** Technique IDs named in OTX reports that exist in MITRE's data, most-named first. */
+export function namedTechniques(pulses: unknown): Array<{ id: string; name: string; reports: number }> {
+    const counts = new Map<string, number>();
+
+    for (const pulse of Array.isArray(pulses) ? (pulses as Array<{ attackIds?: unknown }>) : []) {
+        const ids = new Set(Array.isArray(pulse.attackIds) ? pulse.attackIds.filter((id): id is string => typeof id === "string") : []);
+
+        for (const id of ids) counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+
+    return [...counts.entries()]
+        .map(([id, reports]) => ({ found: technique(id), reports }))
+        .filter((entry): entry is { found: NonNullable<ReturnType<typeof technique>>; reports: number } => entry.found !== null)
+        .sort((a, b) => b.reports - a.reports || a.found.id.localeCompare(b.found.id))
+        .slice(0, 6)
+        .map(({ found, reports }) => ({ id: found.id, name: found.name, reports }));
+}
+
 export function summarise(results: SourceResult[], type?: Indicator["type"], now: Date = new Date()): LookupSummary {
-    const summary: LookupSummary = { threatReports: [], lowConfidence: [], knownBenign: [], exposure: [], communityContext: [], noDetections: [], noRecord: [], notChecked: [], freshness: { activity: [], allReportsOld: false, statement: null }, statement: "" };
+    const summary: LookupSummary = { threatReports: [], lowConfidence: [], knownBenign: [], exposure: [], communityContext: [], noDetections: [], noRecord: [], notChecked: [], freshness: { activity: [], allReportsOld: false, statement: null }, attack: [], statement: "" };
     const reporting = new Set<SourceResult["source"]>();
 
     for (const result of results) {
@@ -146,6 +167,7 @@ export function summarise(results: SourceResult[], type?: Indicator["type"], now
         } else if (result.source === "otx") {
             if (f.acceptedFalsePositive === true) summary.knownBenign.push(`${name} (accepted false positive)`);
             summary.communityContext.push(...corroboratedNames(f.pulses));
+            summary.attack.push(...namedTechniques(f.pulses));
             if (Number(f.pulseCount) > 0) summary.threatReports.push(`${name} (${f.pulseCount} community reports)`);
             else summary.noRecord.push(name);
         } else if (result.source === "greynoise") {
@@ -194,6 +216,9 @@ export function summarise(results: SourceResult[], type?: Indicator["type"], now
     if (summary.knownBenign.length) parts.push(`Known benign according to ${summary.knownBenign.join("; ")}.`);
     if (summary.exposure.length) parts.push(`Exposure data: ${summary.exposure.join("; ")}.`);
     if (summary.communityContext.length) parts.push(`AlienVault OTX reports associate it with ${summary.communityContext.join(", ")} (community-written, unverified).`);
+    if (summary.attack.length) {
+        parts.push(`AlienVault OTX reports name ATT&CK techniques ${summary.attack.map((t) => `${t.id} ${t.name} (${t.reports} report${t.reports === 1 ? "" : "s"})`).join(", ")} (community-written, unverified).`);
+    }
     if (summary.freshness.statement) parts.push(summary.freshness.statement);
     if (summary.notChecked.length) parts.push(`Not checked: ${summary.notChecked.join("; ")}.`);
 

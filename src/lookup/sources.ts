@@ -160,6 +160,11 @@ export function parseOtx(body: unknown): Pick<SourceResult, "status" | "facts"> 
                 ? (pulse.malware_families as Record<string, unknown>[]).map((family) => str(family.display_name, 60)).filter(Boolean).slice(0, 3)
                 : [],
             adversary: str(pulse.adversary, 60),
+            // ATT&CK technique IDs the report names; checked against MITRE's data when summarised.
+            attackIds: (Array.isArray(pulse.attack_ids) ? (pulse.attack_ids as unknown[]) : [])
+                .map((entry) => str(typeof entry === "string" ? entry : (entry as Record<string, unknown> | null)?.id, 12))
+                .filter((id): id is string => typeof id === "string" && /^T\d{4}(?:\.\d{3})?$/.test(id))
+                .slice(0, 12),
         })),
         acceptedFalsePositive: falsePositive > 0,
         validation,

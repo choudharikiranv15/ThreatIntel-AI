@@ -200,6 +200,7 @@ type ItemRow = {
     products: string[];
     platforms: string[];
     iocs: Ioc[];
+    attack_techniques?: string[] | null;
     severity: Severity;
     exploitation: Exploitation;
     priority: Priority;
@@ -239,6 +240,7 @@ function toStored(row: ItemRow): StoredItem {
             platforms: row.platforms,
             sectors: [],
             iocs: row.iocs,
+            attack: row.attack_techniques ?? [],
             kevListed: false,
             priority: row.priority,
             confidence: row.confidence,
@@ -295,15 +297,16 @@ export async function upsertItems(items: Array<EvaluatedItem & { contentHash: st
 
     await db.query(
         `INSERT INTO public.feed_items AS f (
-             item_key, source, title, url, published_at, cves, products, platforms, iocs,
+             item_key, source, title, url, published_at, cves, products, platforms, iocs, attack_techniques,
              severity, exploitation, priority, confidence, reasons, content_hash, state, expires_at
          )
          SELECT r.item_key, r.source, r.title, r.url, r.published_at, r.cves, r.products, r.platforms, r.iocs,
+                COALESCE(r.attack_techniques, '{}'),
                 r.severity, r.exploitation, r.priority, r.confidence, r.reasons, r.content_hash, 'queued',
                 COALESCE(r.published_at, now()) + make_interval(days => $2::int)
          FROM jsonb_to_recordset($1::jsonb) AS r(
              item_key text, source text, title text, url text, published_at timestamptz,
-             cves text[], products text[], platforms text[], iocs jsonb,
+             cves text[], products text[], platforms text[], iocs jsonb, attack_techniques text[],
              severity text, exploitation text, priority text, confidence text, reasons jsonb, content_hash text
          )
          ON CONFLICT (item_key) DO UPDATE SET
@@ -314,6 +317,7 @@ export async function upsertItems(items: Array<EvaluatedItem & { contentHash: st
              products = EXCLUDED.products,
              platforms = EXCLUDED.platforms,
              iocs = EXCLUDED.iocs,
+             attack_techniques = EXCLUDED.attack_techniques,
              severity = EXCLUDED.severity,
              exploitation = EXCLUDED.exploitation,
              priority = EXCLUDED.priority,
@@ -334,6 +338,7 @@ export async function upsertItems(items: Array<EvaluatedItem & { contentHash: st
                     products: item.products,
                     platforms: item.platforms,
                     iocs: item.iocs,
+                    attack_techniques: (item.attack ?? []).slice(0, 12),
                     severity: item.severity,
                     exploitation: item.exploitation,
                     priority: item.priority,

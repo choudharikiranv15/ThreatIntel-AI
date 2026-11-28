@@ -12,7 +12,7 @@ import { toToolText } from "../tool-result.js";
  * message text is stored. Recording never delays or fails a reply.
  */
 
-export type AccuracyCategory = "vulnerability" | "indicator" | "email" | "freshness";
+export type AccuracyCategory = "vulnerability" | "indicator" | "email" | "freshness" | "attack";
 
 export type AccuracyEvent = {
     stage: "finalize" | "delivery";
@@ -142,7 +142,7 @@ export const ACCURACY_TOOL_DEFINITION = {
     name: "threatintel_accuracy_report",
     label: "ThreatIntel Accuracy Report",
     description: [
-        "Report how often answers conflicted with the evidence they were based on, over the last days (default 30, at most 90): answers checked, revisions requested, answers sent with a warning, the rates, the areas (vulnerability, indicator, email, freshness), and the most recent findings.",
+        "Report how often answers conflicted with the evidence they were based on, over the last days (default 30, at most 90): answers checked, revisions requested, answers sent with a warning, the rates, the areas (vulnerability, indicator, email, freshness, attack for ATT&CK techniques no source named), and the most recent findings.",
         "Administrator only. If the result says owner_only, say only the administrator can see this report.",
         "Give the numbers as returned; a rate is null when nothing was checked.",
     ].join(" "),

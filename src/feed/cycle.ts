@@ -1,4 +1,5 @@
 import type { InventoryEntry } from "./inventory.js";
+import { statedTechniques } from "../attack/attack.js";
 import { DIGEST_REASON, evaluate, inDigest, type ScopeConfig } from "./classify.js";
 import { inventoryMatches } from "./inventory.js";
 import { CONCEPTS } from "./concepts.js";
@@ -126,7 +127,10 @@ export async function runFeedCycleIfDue(deps: FeedCycleDeps): Promise<FeedCycleR
                 : item;
 
         for (const item of raw.values()) {
-            const result = ours({ ...item, ...evaluate(item, deps.scope, kev) });
+            // Techniques only as the article states them, checked against MITRE's data.
+            const attack = statedTechniques(`${item.title}
+${item.text}`).known.map((t) => t.id);
+            const result = ours({ ...item, attack, ...evaluate(item, deps.scope, kev) });
 
             evaluated.set(item.itemKey, { ...result, contentHash: store.contentHash(result) });
         }

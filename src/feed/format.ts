@@ -1,3 +1,4 @@
+import { ATTACK_VERSION, technique, type Technique } from "../attack/attack.js";
 import { sanitize } from "../watch/notify.js";
 import type { Concept } from "./concepts.js";
 import { inventoryMatches, type InventoryEntry } from "./inventory.js";
@@ -103,6 +104,20 @@ function inventorySection(item: EvaluatedItem, inventory: InventoryEntry[] | und
     ];
 }
 
+const MAX_POSTED_TECHNIQUES = 6;
+
+/** Techniques the article itself names, never inferred; omitted when it names none. */
+function attackSection(ids: string[] | undefined): string[] {
+    const known = (ids ?? []).map(technique).filter((t): t is Technique => t !== null);
+
+    if (known.length === 0) return [];
+
+    const shown = known.slice(0, MAX_POSTED_TECHNIQUES).map((t) => `- ${code(t.id)} ${sanitize(t.name, 80)}`);
+    const more = known.length > MAX_POSTED_TECHNIQUES ? [`- …and ${known.length - MAX_POSTED_TECHNIQUES} more in the article.`] : [];
+
+    return [`**ATT&CK Techniques (as named in the source, ATT&CK v${ATTACK_VERSION}):**`, ...shown, ...more, ""];
+}
+
 export function formatFeedPost(item: EvaluatedItem, options: { updated?: boolean; inventory?: InventoryEntry[] } = {}): string {
     const head = [
         POST_DIVIDER,
@@ -115,6 +130,7 @@ export function formatFeedPost(item: EvaluatedItem, options: { updated?: boolean
         "**Affected Platforms:**",
         list(item.platforms),
         "",
+        ...attackSection(item.attack),
         ...inventorySection(item, options.inventory),
         "**Article:**",
         // Angle brackets stop a link preview card; the link stays clickable.

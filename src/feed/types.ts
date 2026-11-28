@@ -103,6 +103,8 @@ export type RawItem = {
     research?: boolean;
     /** True for news reports, which retell other people's findings: unverified like research. */
     news?: boolean;
+    /** ATT&CK technique IDs the article's own text states, checked against MITRE's data. */
+    attack?: string[];
 };
 
 export type Evaluation = {

@@ -13,6 +13,22 @@ import { recordHeaderAnalysis, recordInvestigation, recordLookup } from "../memo
 import { checkEmailAnswer, extractHeaderAnalysis } from "./check-email.js";
 import { checkIndicatorAnswer, extractLookup, extractTriageLookups } from "./check-indicators.js";
 
+const TECHNIQUE_ID = /\bT1\d{3}(?:\.\d{3})?\b/g;
+
+/**
+ * ATT&CK technique IDs in an answer that no tool result in the conversation
+ * named. A technique is reported only as a source states it, never inferred.
+ */
+export function unsupportedTechniques(answer: string, seen: ReadonlySet<string> | undefined): Array<{ category: AccuracyCategory; text: string }> {
+    const named = [...new Set(answer.match(TECHNIQUE_ID) ?? [])];
+    const unsupported = named.filter((id) => !seen?.has(id)).slice(0, 3);
+
+    return unsupported.map((id) => ({
+        category: "attack" as const,
+        text: `ATT&CK technique ${id} is named, but no source in this conversation names it. Name techniques only as a source states them.`,
+    }));
+}
+
 const TOOL_NAMES = new Set([
     "threatintel_investigate",
     "threatintel_prior_investigation",
@@ -144,8 +160,31 @@ export function registerAnswerGate(
         return `${WARNING_PREFIX} this answer conflicts with the retrieved evidence. ${findings.join(" ")}\n\n${text}`;
     }
 
+    // ATT&CK IDs any tool returned in each conversation: the only ones an answer may name.
+    const techniquesSeen = new Map<string, Set<string>>();
+
     api.on("after_tool_call", (event, context) => {
         const sessionKey = context.sessionKey ?? context.sessionId;
+
+        if (sessionKey) {
+            let text = "";
+
+            try {
+                text = typeof event.result === "string" ? event.result : JSON.stringify(event.result) ?? "";
+            } catch {
+                text = "";
+            }
+
+            const ids = text.match(TECHNIQUE_ID);
+
+            if (ids) {
+                const seen = techniquesSeen.get(sessionKey) ?? new Set<string>();
+                ids.forEach((id) => seen.add(id));
+                techniquesSeen.delete(sessionKey);
+                techniquesSeen.set(sessionKey, seen);
+                if (techniquesSeen.size > MAX_SESSIONS) techniquesSeen.delete(techniquesSeen.keys().next().value as string);
+            }
+        }
 
         if (!sessionKey || !TOOL_NAMES.has(event.toolName)) {
             return;
@@ -204,16 +243,23 @@ export function registerAnswerGate(
         const state = sessions.get(sessionKey);
         const answer = event.lastAssistantMessage;
 
-        if (event.stopHookActive || !state || !answer) {
+        if (event.stopHookActive || !answer) {
             return;
         }
 
-        const found = conflicts(answer, state);
+        const attack = unsupportedTechniques(answer, techniquesSeen.get(sessionKey));
+
+        if (!state && attack.length === 0) {
+            return;
+        }
+
+        const found = [...(state ? conflicts(answer, state) : []), ...attack];
 
         // Only judged when the run is known, so a missing id cannot cause a retry.
         const runId = event.runId ?? context.runId;
 
         if (
+            state &&
             runId &&
             runId !== state.lastRetrievalRunId &&
             claimsFreshRetrieval(answer) &&
@@ -245,7 +291,7 @@ export function registerAnswerGate(
             reason: `Answer conflicts with retrieved evidence: ${findings.join(" ")}`,
             retry: {
                 instruction:
-                    "Correct or remove these statements using only the structured investigation, lookup, and header analysis results. Do not explain the correction unless it matters to the analyst.",
+                    "Correct or remove these statements using only the structured investigation, lookup, header analysis and other tool results. Do not explain the correction unless it matters to the analyst.",
                 idempotencyKey: `threatintel-answer-gate:${event.runId ?? event.sessionId}`,
                 maxAttempts: 1,
             },
