@@ -75,6 +75,10 @@ async function main(): Promise<void> {
         await app.query("DELETE FROM public.answer_checks WHERE id = $1", [probe.id]);
         const { rows: [health] } = await app.query("INSERT INTO public.service_events (kind, outcome, duration_ms) VALUES ('answer', 'answered', 1) RETURNING id");
         await app.query("DELETE FROM public.service_events WHERE id = $1", [health.id]);
+        // Feedback is an audit trail: the app may add and withdraw marks, never delete them.
+        await app.query("SELECT count(*) FROM public.analyst_feedback");
+        const deleted = await app.query("DELETE FROM public.analyst_feedback WHERE false").then(() => true, () => false);
+        assert(!deleted, "the app role cannot delete analyst feedback");
 
         const { rows: visible } = await app.query("SELECT target FROM public.watchlist WHERE target = 'CVE-2099-4040'");
 

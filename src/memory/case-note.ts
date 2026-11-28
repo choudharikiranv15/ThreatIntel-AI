@@ -110,7 +110,7 @@ function lookupLine(lookup: LookupPayload): string {
     return [
         `- ${code(lookup.indicator)} (${lookup.type}): ${plain(lookup.summary.statement, 600)}`,
         `  Checked ${at(newest)}.${records.length ? ` Records: ${records.join(", ")}.` : ""}`,
-        ...(lookup.history && (lookup.history.previousLookups > 0 || lookup.history.feed.length > 0) ? [`  Team history: ${plain(lookup.history.statement, 300)}`] : []),
+        ...(lookup.history && (lookup.history.previousLookups > 0 || lookup.history.feed.length > 0 || lookup.history.feedback) ? [`  Team history: ${plain(lookup.history.statement, 300)}`] : []),
     ].join("\n");
 }
 

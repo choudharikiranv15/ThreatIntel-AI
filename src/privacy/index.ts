@@ -56,8 +56,16 @@ function restoreParams(value: unknown, redactor: Redactor): unknown {
  * machine, and what they return is redacted again before the model sees it.
  * Tools that reach the internet (web search, web fetch) keep the
  * placeholders, so a query never carries the data out.
+ *
+ * The feedback tool is excluded: it stores the analyst's reason, and a reason
+ * should keep its placeholders rather than put names in the database.
  */
-const LOCAL_TOOLS = /^threatintel_/;
+const LOCAL_TOOLS = /^threatintel_(?!feedback$)/;
+
+/** Whether a tool's arguments get real values back in place of placeholders. */
+export function privacyRestoresParamsFor(toolName: string): boolean {
+    return LOCAL_TOOLS.test(toolName);
+}
 
 /*
  * One redactor per process. OpenClaw may run the plugin's register() more than
@@ -101,7 +109,7 @@ export function registerPrivacy(
     api.registerService(createPrivacyGatewayService(settings, redactor, governor));
 
     api.on("before_tool_call", (event) => {
-        if (!LOCAL_TOOLS.test(event.toolName)) {
+        if (!privacyRestoresParamsFor(event.toolName)) {
             return undefined;
         }
 

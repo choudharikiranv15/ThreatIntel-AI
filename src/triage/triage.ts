@@ -161,7 +161,7 @@ export async function runTriage(
                 .filter((s) => s.status === "success" && s.reference)
                 .map((s) => ({ source: SOURCE_NAMES[s.source], url: s.reference as string })),
             // Only worth the room when there is something to say.
-            ...(lookup.history && (lookup.history.previousLookups > 0 || lookup.history.feed.length > 0) ? { seenBefore: lookup.history.statement.slice(0, 300) } : {}),
+            ...(lookup.history && (lookup.history.previousLookups > 0 || lookup.history.feed.length > 0 || lookup.history.feedback) ? { seenBefore: lookup.history.statement.slice(0, 300) } : {}),
         });
     });
 

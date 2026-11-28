@@ -46,7 +46,7 @@ export function formatLookupReply(payload: LookupPayload): string {
         `**${code(payload.indicator)}** · ${TYPE_LABEL[payload.type] ?? payload.type}`,
         plain(payload.summary.statement, 900),
         ...(payload.note ? [`-# ${plain(payload.note, 200)}`] : []),
-        ...(payload.history && (payload.history.previousLookups > 0 || payload.history.feed.length > 0) ? [`**Seen before:** ${plain(payload.history.statement, 400)}`] : []),
+        ...(payload.history && (payload.history.previousLookups > 0 || payload.history.feed.length > 0 || payload.history.feedback) ? [`**Seen before:** ${plain(payload.history.statement, 400)}`] : []),
         ...(records.length ? [`**Records:** ${records.join(" · ")}`] : []),
         ...(newest ? [`-# Checked ${at(newest)}.`] : []),
         FOOTER,

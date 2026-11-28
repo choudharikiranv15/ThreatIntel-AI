@@ -1,6 +1,7 @@
 import { SOURCE_LABELS, type FeedSourceId } from "../feed/types.js";
 import { parseIndicator, type Indicator } from "../lookup/indicator.js";
 import { db } from "../persistence/db.js";
+import { feedbackCounts, feedbackStatement, type FeedbackCounts } from "../feedback/feedback.js";
 
 /*
  * Team memory: what the team and the feed already know about an indicator.
@@ -25,6 +26,8 @@ export type TeamHistory = {
     firstAt: string | null;
     lastAt: string | null;
     feed: FeedMention[];
+    /** Analysts' false-positive and confirmed marks, as counts; who and why are never shown. */
+    feedback?: FeedbackCounts;
     statement: string;
 };
 
@@ -58,11 +61,15 @@ export function historyStatement(history: Omit<TeamHistory, "statement">, now: D
         parts.push(`Listed as an indicator in "${mention.title}" (${mention.source}, ${day(mention.date)}${isOld(mention.date, now) ? `, over ${OLD_MENTION_DAYS} days ago` : ""})${mention.posted ? ", posted to the threat feed" : ""}.`);
     }
 
+    const marks = history.feedback ? feedbackStatement(history.feedback) : null;
+
+    if (marks) parts.push(marks);
+
     return parts.join(" ");
 }
 
 export async function teamHistory(indicator: Indicator, currentLookupId: string): Promise<TeamHistory> {
-    const [lookups, mentions] = await Promise.all([
+    const [lookups, mentions, feedback] = await Promise.all([
         db.query<{ n: number; people: number; first: Date | null; last: Date | null }>(
             `SELECT count(DISTINCT lookup_id)::int AS n, count(DISTINCT requested_by)::int AS people,
                     min(checked_at) AS first, max(checked_at) AS last
@@ -81,6 +88,8 @@ export async function teamHistory(indicator: Indicator, currentLookupId: string)
             // A URL may be stored with or without its trailing slash.
             [indicator.value, indicator.value.replace(/\/$/, "")],
         ),
+        // Feedback never takes the rest of team memory down with it.
+        feedbackCounts("indicator", indicator.value).catch(() => null),
     ]);
 
     const row = lookups.rows[0];
@@ -96,6 +105,7 @@ export async function teamHistory(indicator: Indicator, currentLookupId: string)
             date: m.d ? m.d.toISOString() : null,
             posted: m.posted,
         })),
+        ...(feedback && (feedback.falsePositive > 0 || feedback.confirmed > 0) ? { feedback } : {}),
     };
 
     return { ...history, statement: historyStatement(history) };
