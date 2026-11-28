@@ -13,6 +13,7 @@ import * as store from "./store.js";
 import { teamHistory, type TeamHistory } from "../memory/history.js";
 import { freshness, STALE_DAYS, type Freshness } from "./freshness.js";
 import { technique } from "../attack/attack.js";
+import { relatedCves, relatedCvesStatement, type RelatedCve } from "../correlation/team-context.js";
 
 /*
  * One indicator lookup: validate, enforce limits, reuse recent answers, query
@@ -33,6 +34,8 @@ export type LookupDeps = {
     store?: Pick<typeof store, "cachedResult" | "callsToday" | "lookupsLastHour" | "recordLookup">;
     /** What the team and the feed already know; defaults to the database when the real store is used. */
     history?: (indicator: Indicator, lookupId: string) => Promise<TeamHistory | null>;
+    /** The team's records for the CVEs a service associates with the host; defaults to the database with the real store. */
+    related?: (cves: string[]) => Promise<RelatedCve[]>;
 };
 
 export type LookupSummary = {
@@ -66,6 +69,8 @@ export type LookupPayload = {
     summary: LookupSummary;
     /** What the team and the feed already know about the indicator. */
     history?: TeamHistory;
+    /** CVEs Shodan InternetDB lists for the host that are in KEV, watched or posted by the feed. */
+    relatedCves?: RelatedCve[];
     sources: SourceResult[];
     notes: string[];
 };
@@ -299,6 +304,15 @@ export async function runLookup(
 
     await data.recordLookup(lookupId, indicator, requestedBy, results);
 
+    // Correlation with the team's records never blocks or fails a lookup.
+    const vulns = results.find((r) => r.source === "internetdb" && r.status === "success")?.facts?.vulns;
+    const relatedOf = deps.related ?? (deps.store ? null : relatedCves);
+    const related = relatedOf && Array.isArray(vulns) && vulns.length > 0 ? await relatedOf(vulns as string[]).catch(() => null) : null;
+    const summary = summarise(results, indicator.type);
+    const relatedLine = related ? relatedCvesStatement(related) : null;
+
+    if (relatedLine) summary.statement = `${summary.statement} ${relatedLine}`;
+
     const cachedNote = results.some((result) => result.cached)
         ? ["Some answers are reused from an earlier lookup; each source's checkedAt says when it was retrieved."]
         : [];
@@ -307,8 +321,9 @@ export async function runLookup(
         indicator: indicator.value,
         type: indicator.type,
         ...(indicator.note ? { note: indicator.note } : {}),
-        summary: summarise(results, indicator.type),
+        summary,
         ...(history ? { history } : {}),
+        ...(related && related.length ? { relatedCves: related } : {}),
         sources: results.map((result) => ({
             ...result,
             ...(result.source === "otx" && result.facts ? { untrusted: "facts.pulses names and tags are community-written" } : {}),

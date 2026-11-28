@@ -75,6 +75,7 @@ import { buildTriageTool, TRIAGE_TOOL_DEFINITION, triageSettings, type TriagePlu
 import { buildFeedbackTool, FEEDBACK_TOOL_DEFINITION } from "./feedback/feedback.js";
 import { buildHuntingTool, HUNTING_TOOL_DEFINITION } from "./hunting/kql.js";
 import { buildReportTool, REPORT_TOOL_DEFINITION } from "./report/weekly.js";
+import { cveTeamContext } from "./correlation/team-context.js";
 import { buildHealthTool, databaseHealthRecorder, HEALTH_TOOL_DEFINITION, modelChainFrom, registerHealthLog, setModelChain } from "./health/health.js";
 
 /* The indicator lookup is built per session, so the hourly limit counts the real requester. */
@@ -609,6 +610,7 @@ const entry = defineToolPlugin({
         "A vendor impact status of fixed means the vendor shipped a fix for that product, so the product was affected before the fix.",
         "A reused investigation is historical persisted intelligence, not a guarantee that the target's current state has not changed.",
         "Results stay in the conversation but do not update. Never say data was just retrieved unless a provider was queried in this turn; otherwise state when it was retrieved, using checkedAt.",
+        "teamContext links the CVE to the team's own records: feed articles that named it (and how many indicators they list, and which of those the team looked up), the watchlist, and earlier investigations. Give teamContext.statement when it adds something; it is the team's records, not intelligence about the vulnerability. When teamContext is null, the records could not be read; say nothing about them.",
 
         "Distinguish evidence retrieved directly by a provider from URLs merely listed in that provider's record.",
         "Treat a source reference with retrieved=false as a listed but not independently retrieved URL.",
@@ -685,11 +687,26 @@ const entry = defineToolPlugin({
           );
         }
 
+        // The team's own records about this CVE, kept small; never blocks the answer.
+        const records = await cveTeamContext(String(target), {
+          excludeInvestigationId:
+            execution.mode === "reused"
+              ? execution.prior.latestInvestigation?.id ?? null
+              : execution.persistence?.investigationId ?? null,
+        }).catch(() => null);
+        const teamContext = records
+          ? {
+            statement: records.statement.slice(0, 900),
+            articleLinks: records.feedArticles.slice(0, 3).map((article) => article.url),
+          }
+          : null;
+
         if (
           execution.mode === "reused" &&
           execution.prior.context
         ) {
           return toToolText({
+            teamContext,
             mode: "reused",
 
             ...viewFromContext(execution.prior.context),
@@ -723,6 +740,7 @@ const entry = defineToolPlugin({
         }
 
         return toToolText({
+          teamContext,
           mode: "refreshed",
 
           ...viewFromResult(execution.freshResult),
