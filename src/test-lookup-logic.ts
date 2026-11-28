@@ -451,6 +451,50 @@ function testVirusTotal(): void {
     console.log("✓ VirusTotal reports are read as engine counts, and stated without overclaiming");
 }
 
+
+async function testFreshness(): Promise<void> {
+    const now = new Date("2026-11-28T00:00:00Z");
+    const reported = result("abuseipdb", parseAbuseIpDb(fixture("abuseipdb-reported.json")));
+    const scanning = result("greynoise", parseGreyNoise(200, fixture("greynoise-malicious.json")));
+
+    // One recent and one old report: dated, and only the old one is marked.
+    const mixed = summarise([reported, scanning], "ipv4", now);
+    assert(/AbuseIPDB last report 2018-12-20 \(over 90 days ago\)/.test(mixed.statement) && /GreyNoise last seen 2026-11-17[;.]/.test(mixed.statement), `each date is given: ${mixed.statement}`);
+    assert(mixed.freshness.allReportsOld === false && !/may no longer be malicious/.test(mixed.statement), "a recent report keeps the indicator current");
+
+    // Only old reports on an address: historical, and said so.
+    const old = summarise([reported], "ipv4", now);
+    assert(old.freshness.allReportsOld && /Every report is over 90 days old/.test(old.statement) && /may no longer be malicious/.test(old.statement), `old reports are called historical: ${old.statement}`);
+    assert(old.threatReports.length === 1, "an old report is still reported, never dropped");
+
+    // A file hash does not change hands, so its reports are dated but never called old.
+    const hash = summarise([result("otx", parseOtx(fixture("otx-hash.json")))], "sha256", new Date("2028-01-01T00:00:00Z"));
+    assert(/AlienVault OTX newest report 2026-10-20/.test(hash.statement) && !hash.freshness.allReportsOld && !/over 90 days/.test(hash.statement), `hash reports are dated, not aged: ${hash.statement}`);
+
+    // OTX times carry no zone; they are read as UTC.
+    const otx = summarise([result("otx", parseOtx(fixture("otx-domain.json")))], "domain", now);
+    assert(otx.freshness.activity[0]?.date === "2026-07-29T15:09:52.822Z" && otx.freshness.activity[0].old, `OTX time read as UTC: ${JSON.stringify(otx.freshness.activity[0])}`);
+
+    // Missing or broken dates give no claim at all.
+    const undated = summarise([result("abuseipdb", parseAbuseIpDb({ data: { abuseConfidenceScore: 50, totalReports: 2, numDistinctUsers: 1, lastReportedAt: "not a date" } }))], "ipv4", now);
+    assert(undated.freshness.activity.length === 0 && undated.freshness.statement === null && !undated.freshness.allReportsOld, "an unreadable date is no claim");
+
+    // Revalidation: refresh asks the service again even when a recent answer exists.
+    const cached: SourceResult = { ...reported, cached: true, checkedAt: "2026-11-27T23:00:00.000Z" };
+    const calls: string[] = [];
+    const fetchSource = async (source: LookupSourceId) => { calls.push(source); return { ...reported, checkedAt: new Date().toISOString() }; };
+    const only = { ...SETTINGS, sources: ["abuseipdb" as LookupSourceId] };
+    await runLookup("185.220.101.47", "analyst-1", only, { fetchSource: fetchSource as never, store: fakeStore({ cached }).store });
+    const callCount = () => calls.length;
+    assert(callCount() === 0, "a recent answer is reused by default");
+    await runLookup("185.220.101.47", "analyst-1", only, { fetchSource: fetchSource as never, store: fakeStore({ cached }).store }, { refresh: true });
+    assert(callCount() === 1, "refresh asks the service again");
+    const spent = await runLookup("185.220.101.47", "analyst-1", only, { fetchSource: fetchSource as never, store: fakeStore({ cached, calls: 1_000_000 }).store }, { refresh: true });
+    assert(callCount() === 1 && "sources" in spent && spent.sources[0]?.status === "budget_exhausted", "refresh still respects the daily budget");
+
+    console.log("✓ lookups date each service's latest activity, call old reports historical, and can be revalidated");
+}
+
 async function main(): Promise<void> {
     testIndicators();
     testVirusTotal();
@@ -459,6 +503,7 @@ async function main(): Promise<void> {
     await testOrchestration();
     await testNetwork();
     testGate();
+    await testFreshness();
     console.log("Indicator lookup logic tests PASSED");
 }
 

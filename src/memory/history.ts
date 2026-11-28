@@ -33,7 +33,12 @@ const NORMALISED_IOC = String.raw`regexp_replace(regexp_replace(regexp_replace(l
 
 const day = (iso: string | null) => (iso ? iso.slice(0, 10) : "an unknown date");
 
-export function historyStatement(history: Omit<TeamHistory, "statement">): string {
+/** Feed articles older than this are marked as old in team memory. */
+export const OLD_MENTION_DAYS = 90;
+
+const isOld = (iso: string | null, now: Date) => iso !== null && now.getTime() - new Date(iso).getTime() > OLD_MENTION_DAYS * 86_400_000;
+
+export function historyStatement(history: Omit<TeamHistory, "statement">, now: Date = new Date()): string {
     const parts: string[] = [];
 
     if (history.previousLookups > 0) {
@@ -50,7 +55,7 @@ export function historyStatement(history: Omit<TeamHistory, "statement">): strin
     }
 
     for (const mention of history.feed) {
-        parts.push(`Listed as an indicator in "${mention.title}" (${mention.source}, ${day(mention.date)})${mention.posted ? ", posted to the threat feed" : ""}.`);
+        parts.push(`Listed as an indicator in "${mention.title}" (${mention.source}, ${day(mention.date)}${isOld(mention.date, now) ? `, over ${OLD_MENTION_DAYS} days ago` : ""})${mention.posted ? ", posted to the threat feed" : ""}.`);
     }
 
     return parts.join(" ");

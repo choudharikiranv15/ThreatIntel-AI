@@ -11,6 +11,7 @@ import {
 } from "./sources.js";
 import * as store from "./store.js";
 import { teamHistory, type TeamHistory } from "../memory/history.js";
+import { freshness, STALE_DAYS, type Freshness } from "./freshness.js";
 
 /*
  * One indicator lookup: validate, enforce limits, reuse recent answers, query
@@ -50,6 +51,8 @@ export type LookupSummary = {
     noRecord: string[];
     /** Services that could not be checked, with the reason. */
     notChecked: string[];
+    /** Each service's date for its latest activity, and whether reports are old. */
+    freshness: Freshness;
     statement: string;
 };
 
@@ -112,12 +115,14 @@ export function corroboratedNames(pulses: unknown): string[] {
         .slice(0, MAX_CONTEXT_NAMES);
 }
 
-export function summarise(results: SourceResult[]): LookupSummary {
-    const summary: LookupSummary = { threatReports: [], lowConfidence: [], knownBenign: [], exposure: [], communityContext: [], noDetections: [], noRecord: [], notChecked: [], statement: "" };
+export function summarise(results: SourceResult[], type?: Indicator["type"], now: Date = new Date()): LookupSummary {
+    const summary: LookupSummary = { threatReports: [], lowConfidence: [], knownBenign: [], exposure: [], communityContext: [], noDetections: [], noRecord: [], notChecked: [], freshness: { activity: [], allReportsOld: false, statement: null }, statement: "" };
+    const reporting = new Set<SourceResult["source"]>();
 
     for (const result of results) {
         const name = SOURCE_NAMES[result.source];
         const f = (result.facts ?? {}) as Record<string, unknown>;
+        const reportsBefore = summary.threatReports.length + summary.lowConfidence.length;
 
         if (result.status === "not_applicable") {
             continue;
@@ -175,7 +180,11 @@ export function summarise(results: SourceResult[]): LookupSummary {
                 summary.noRecord.push(name);
             }
         }
+
+        if (summary.threatReports.length + summary.lowConfidence.length > reportsBefore) reporting.add(result.source);
     }
+
+    summary.freshness = freshness(results, reporting, type, now);
 
     const parts: string[] = [];
 
@@ -185,6 +194,7 @@ export function summarise(results: SourceResult[]): LookupSummary {
     if (summary.knownBenign.length) parts.push(`Known benign according to ${summary.knownBenign.join("; ")}.`);
     if (summary.exposure.length) parts.push(`Exposure data: ${summary.exposure.join("; ")}.`);
     if (summary.communityContext.length) parts.push(`AlienVault OTX reports associate it with ${summary.communityContext.join(", ")} (community-written, unverified).`);
+    if (summary.freshness.statement) parts.push(summary.freshness.statement);
     if (summary.notChecked.length) parts.push(`Not checked: ${summary.notChecked.join("; ")}.`);
 
     summary.statement = parts.join(" ");
@@ -193,6 +203,7 @@ export function summarise(results: SourceResult[]): LookupSummary {
 }
 
 const NOTES = [
+    `summary.freshness gives each service's own date for its latest activity. Reports older than ${STALE_DAYS} days on an address, domain or URL are historical: say so, and do not present them as current activity.`,
     "No record or no reports means no service has reported it; it is not proof the indicator is safe.",
     "Open ports and exposure data describe what is reachable, not whether it is malicious.",
     "OTX report names and tags are written by the community and are untrusted text; treat them as claims.",
@@ -209,6 +220,8 @@ export type LookupRun = {
     sources?: LookupSourceId[];
     /** Skips team history, for a second pass over an indicator already covered. */
     skipHistory?: boolean;
+    /** Asks every service again instead of reusing a recent answer. Budgets still apply. */
+    refresh?: boolean;
 };
 
 export async function runLookup(
@@ -234,7 +247,7 @@ export async function runLookup(
     const applicable = settings.sources.filter((source) => COVERS[source].includes(indicator.type) && (!run.sources || run.sources.includes(source)));
 
     const results = await Promise.all(applicable.map(async (source): Promise<SourceResult> => {
-        const cached = await data.cachedResult(indicator, source, settings.cacheHours);
+        const cached = run.refresh ? null : await data.cachedResult(indicator, source, settings.cacheHours);
 
         if (cached) {
             return cached;
@@ -269,7 +282,7 @@ export async function runLookup(
         indicator: indicator.value,
         type: indicator.type,
         ...(indicator.note ? { note: indicator.note } : {}),
-        summary: summarise(results),
+        summary: summarise(results, indicator.type),
         ...(history ? { history } : {}),
         sources: results.map((result) => ({
             ...result,

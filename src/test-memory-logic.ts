@@ -29,12 +29,20 @@ function testStatements(): void {
         firstAt: "2026-11-01T10:00:00Z",
         lastAt: "2026-11-18T09:00:00Z",
         feed: [{ title: "Akira loader returns", source: "Unit 42", url: "https://unit42.example/a", date: "2026-11-18T00:00:00Z", posted: true }],
-    });
+    }, new Date("2026-11-28T00:00:00Z"));
+    const old = historyStatement({
+        previousLookups: 0,
+        analysts: 0,
+        firstAt: null,
+        lastAt: null,
+        feed: [{ title: "QakBot infrastructure", source: "The DFIR Report", url: "https://dfir.example/q", date: "2026-05-01T00:00:00Z", posted: false }],
+    }, new Date("2026-11-28T00:00:00Z"));
 
     assert(none === "Not looked up by the team before.", none);
     assert(once === "Looked up once before by the team (2026-11-12).", once);
     assert(/Looked up 3 times before by 2 analysts \(first 2026-11-01, last 2026-11-18\)\./.test(many) && /Listed as an indicator in "Akira loader returns" \(Unit 42, 2026-11-18\), posted to the threat feed\./.test(many), many);
     assert(!/discord:|requested_by|\d{17,}/.test(many), "who looked it up is never shown");
+    assert(/"QakBot infrastructure" \(The DFIR Report, 2026-05-01, over 90 days ago\)\./.test(old) && !/over 90 days/.test(many), `an old article is marked old: ${old}`);
 
     console.log("✓ Team history is stated as counts and dates, never who");
 }

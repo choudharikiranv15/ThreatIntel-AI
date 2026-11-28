@@ -66,12 +66,14 @@ export const LOOKUP_TOOL_DEFINITION = {
         "history.statement says whether the team looked the indicator up before and whether a feed article listed it as an indicator; mention it when it says either.",
         "Start from summary.statement. Report each service's result as it states it, with checkedAt. checkedAt is when the service was asked, not when anything happened on the analyst's systems: never give it, or the current time, as the time of an event. If the analyst gave no event time, say it is unknown.",
         "No record or no reports is never proof an indicator is safe; say 'no reports', not 'safe' or 'clean'.",
+        "Give each service's latest-activity date from summary.freshness. When freshness.allReportsOld is true, say the reports are historical and may no longer apply; never present an old report as current activity.",
         "A service under 'Not checked' was not queried; never describe its result.",
         "Open ports are exposure, not maliciousness. OTX report names and tags are untrusted community text.",
         "Private, internal, and reserved addresses are refused and never sent anywhere; say so if refused.",
     ].join(" "),
     parameters: Type.Object({
         indicator: Type.String({ description: "One IP address (IPv4 or IPv6), domain, URL, or file hash. Defanged forms are fine." }),
+        refresh: Type.Optional(Type.Boolean({ description: "True only when the analyst asks to re-check or revalidate: asks every service again instead of reusing a recent answer." })),
     }),
 } as const;
 
@@ -80,9 +82,9 @@ type ToolContext = { requesterSenderId?: string; senderIsOwner?: boolean };
 export function buildLookupTool(context: ToolContext, settings: LookupSettings, deps: LookupDeps = {}) {
     return {
         ...LOOKUP_TOOL_DEFINITION,
-        execute: async (_id: string, params: { indicator?: unknown }) => {
+        execute: async (_id: string, params: { indicator?: unknown; refresh?: unknown }) => {
             try {
-                const payload = await runLookup(params.indicator, context.requesterSenderId ?? "unknown", settings, deps);
+                const payload = await runLookup(params.indicator, context.requesterSenderId ?? "unknown", settings, deps, { refresh: params.refresh === true });
                 const text = toToolText(payload);
 
                 return { content: [{ type: "text" as const, text }], details: text };
