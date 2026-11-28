@@ -2,6 +2,7 @@ import http from "node:http";
 
 import { Governor, retryAfterSeconds } from "./governor.js";
 import { redactRequestBody, type RedactionStats, type Redactor } from "./redact.js";
+import { isGeminiUpstream, ThoughtSignatures } from "./thought-signatures.js";
 
 /*
  * The privacy gateway: a loopback-only endpoint that OpenClaw uses as its
@@ -79,6 +80,7 @@ export function createGatewayHandler(
     logger: Logger,
     fetchImpl: typeof fetch = fetch,
     governor: Governor = new Governor(),
+    signatures: ThoughtSignatures = new ThoughtSignatures(),
 ): (req: http.IncomingMessage, res: http.ServerResponse) => Promise<void> {
     const totals: RedactionStats = {};
     let requests = 0;
@@ -109,6 +111,7 @@ export function createGatewayHandler(
 
             let body: string | undefined;
             let model = "";
+            const gemini = isGeminiUpstream(name ?? "", upstream);
 
             if (req.method === "POST") {
                 const raw = await readBody(req, settings.maxBodyBytes);
@@ -135,6 +138,9 @@ export function createGatewayHandler(
                 for (const [kind, n] of Object.entries(stats)) {
                     totals[kind as keyof RedactionStats] = (totals[kind as keyof RedactionStats] ?? 0) + (n ?? 0);
                 }
+
+                // Gemini 3 refuses a tool call sent back without its thought signature.
+                if (gemini) signatures.inject(redacted);
 
                 body = JSON.stringify(redacted);
                 model = typeof (parsed as { model?: unknown }).model === "string" ? ((parsed as { model: string }).model) : "";
@@ -175,7 +181,7 @@ export function createGatewayHandler(
                     const response = await fetchImpl(target, { method: "POST", headers, body });
 
                     if (response.status !== 429) {
-                        return await relay(response, res);
+                        return await relay(response, res, gemini ? signatures.observer() : undefined);
                     }
 
                     const text = await response.text().catch(() => "");
@@ -204,7 +210,7 @@ export function createGatewayHandler(
 }
 
 /** Streams a provider's answer back as it is, holding the caller's slot until it ends. */
-async function relay(response: Response, res: http.ServerResponse): Promise<void> {
+async function relay(response: Response, res: http.ServerResponse, observer?: { push: (chunk: Uint8Array) => void; end: () => void }): Promise<void> {
     const outHeaders: Record<string, string> = {};
 
     response.headers.forEach((value, key) => {
@@ -218,7 +224,19 @@ async function relay(response: Response, res: http.ServerResponse): Promise<void
             // A caller that went away stops the stream, and with it the slot.
             if (res.destroyed) break;
             res.write(chunk);
+
+            try {
+                observer?.push(chunk);
+            } catch {
+                // Learning signatures never disturbs the answer.
+            }
         }
+    }
+
+    try {
+        observer?.end();
+    } catch {
+        // As above.
     }
 
     res.end();
