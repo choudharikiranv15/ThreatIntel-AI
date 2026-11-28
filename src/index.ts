@@ -72,6 +72,7 @@ import { buildLookupTool, LOOKUP_TOOL_DEFINITION, lookupSettings, type LookupPlu
 import { ACCURACY_TOOL_DEFINITION, buildAccuracyTool, databaseRecorder } from "./verification/accuracy-log.js";
 import { buildHeaderTool, emailToolSettings, HEADER_TOOL_DEFINITION, registerAttachedEmailCapture, type HeaderAnalysisPluginConfig } from "./email/tool.js";
 import { buildTriageTool, TRIAGE_TOOL_DEFINITION, triageSettings, type TriagePluginConfig } from "./triage/tool.js";
+import { buildHealthTool, databaseHealthRecorder, HEALTH_TOOL_DEFINITION, modelChainFrom, registerHealthLog, setModelChain } from "./health/health.js";
 
 /* The indicator lookup is built per session, so the hourly limit counts the real requester. */
 function lookupTool() {
@@ -118,6 +119,14 @@ function accuracyTool() {
     ...ACCURACY_TOOL_DEFINITION,
     factory: ({ toolContext }: { toolContext: { senderIsOwner?: boolean } }) =>
       buildAccuracyTool(toolContext) as unknown as AnyAgentTool,
+  };
+}
+
+function healthTool() {
+  return {
+    ...HEALTH_TOOL_DEFINITION,
+    factory: ({ toolContext }: { toolContext: { senderIsOwner?: boolean } }) =>
+      buildHealthTool(toolContext) as unknown as AnyAgentTool,
   };
 }
 
@@ -253,6 +262,10 @@ const entry = defineToolPlugin({
 
     accuracyLog: Type.Optional(
       Type.Boolean({ description: "Record the outcome of every evidence check (no requester or message text) for the owner's accuracy report.", default: true }),
+    ),
+
+    healthLog: Type.Optional(
+      Type.Boolean({ description: "Record each model call's and each answer's outcome and time (no requester or message text) for the owner's health report.", default: true }),
     ),
 
     watchPerAnalystLimit: Type.Optional(
@@ -906,6 +919,13 @@ const entry = defineToolPlugin({
      * ------------------------------------------------------------
      */
     tool(accuracyTool()),
+
+    /*
+     * ------------------------------------------------------------
+     * Health report, owner only (model failures, fallbacks, answer times)
+     * ------------------------------------------------------------
+     */
+    tool(healthTool()),
   ],
 });
 
@@ -917,6 +937,11 @@ entry.register = (api) => {
   const restore = registerPrivacy(api, (api.pluginConfig ?? {}) as PrivacyPluginConfig);
   const accuracyLog = (api.pluginConfig as { accuracyLog?: boolean } | undefined)?.accuracyLog !== false;
   registerAnswerGate(api, { transformOutbound: restore, ...(accuracyLog ? { recordCheck: databaseRecorder(api.logger) } : {}) });
+  // Outcomes and times of model calls and answers, for the owner's health report.
+  setModelChain(modelChainFrom(api.config));
+  if ((api.pluginConfig as { healthLog?: boolean } | undefined)?.healthLog !== false) {
+    registerHealthLog(api as never, databaseHealthRecorder(api.logger));
+  }
   // Indicator-only messages are answered from the evidence, without a model.
   registerFastPath(api, (api.pluginConfig ?? {}) as FastPathConfig);
   registerAttachedEmailCapture(api as never);

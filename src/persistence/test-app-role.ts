@@ -73,6 +73,8 @@ async function main(): Promise<void> {
         // The accuracy log's id comes from a sequence, which the role must be able to use.
         const { rows: [probe] } = await app.query("INSERT INTO public.answer_checks (stage, outcome) VALUES ('finalize', 'clean') RETURNING id");
         await app.query("DELETE FROM public.answer_checks WHERE id = $1", [probe.id]);
+        const { rows: [health] } = await app.query("INSERT INTO public.service_events (kind, outcome, duration_ms) VALUES ('answer', 'answered', 1) RETURNING id");
+        await app.query("DELETE FROM public.service_events WHERE id = $1", [health.id]);
 
         const { rows: visible } = await app.query("SELECT target FROM public.watchlist WHERE target = 'CVE-2099-4040'");
 
