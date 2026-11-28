@@ -73,6 +73,7 @@ import { ACCURACY_TOOL_DEFINITION, buildAccuracyTool, databaseRecorder } from ".
 import { buildHeaderTool, emailToolSettings, HEADER_TOOL_DEFINITION, registerAttachedEmailCapture, type HeaderAnalysisPluginConfig } from "./email/tool.js";
 import { buildTriageTool, TRIAGE_TOOL_DEFINITION, triageSettings, type TriagePluginConfig } from "./triage/tool.js";
 import { buildFeedbackTool, FEEDBACK_TOOL_DEFINITION } from "./feedback/feedback.js";
+import { buildHuntingTool, HUNTING_TOOL_DEFINITION } from "./hunting/kql.js";
 import { buildHealthTool, databaseHealthRecorder, HEALTH_TOOL_DEFINITION, modelChainFrom, registerHealthLog, setModelChain } from "./health/health.js";
 
 /* The indicator lookup is built per session, so the hourly limit counts the real requester. */
@@ -128,6 +129,13 @@ function feedbackTool() {
     ...FEEDBACK_TOOL_DEFINITION,
     factory: ({ toolContext }: { toolContext: { senderIsOwner?: boolean; requesterSenderId?: string } }) =>
       buildFeedbackTool(toolContext) as unknown as AnyAgentTool,
+  };
+}
+
+function huntingTool() {
+  return {
+    ...HUNTING_TOOL_DEFINITION,
+    factory: () => buildHuntingTool() as unknown as AnyAgentTool,
   };
 }
 
@@ -942,6 +950,13 @@ const entry = defineToolPlugin({
      * ------------------------------------------------------------
      */
     tool(feedbackTool()),
+
+    /*
+     * ------------------------------------------------------------
+     * Hunting queries, everyone (fixed KQL templates; never run by the bot)
+     * ------------------------------------------------------------
+     */
+    tool(huntingTool()),
   ],
 });
 
