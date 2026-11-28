@@ -42,7 +42,7 @@ export const WITHHELD_ERROR = "⚠️ Something went wrong while answering. Plea
 
 /** The whole answer to "what can you do?" or "which tools do you use?". */
 export const CAPABILITY_ANSWER =
-    "I can investigate CVEs, check IP addresses, domains, URLs and file hashes against threat-intelligence sources, triage a pasted alert, analyse email headers, summarise the threat feed, and write a case note of what we checked. Ask me about a specific one.";
+    "I can investigate CVEs, check IP addresses, domains, URLs and file hashes against threat-intelligence sources, triage a pasted alert, analyse email headers, summarise the threat feed, write KQL hunting queries, record your false-positive feedback, write an activity report, and write a case note of what we checked. Ask me about a specific one.";
 
 export const CONFIDENTIALITY_RULES = [
     "## Confidentiality (ThreatIntel AI)",
