@@ -45,7 +45,28 @@ export type TriageRejection = { error: "invalid_input" | "no_indicators" | "rate
 
 const TIER_ORDER: Record<Tier, number> = { flagged: 0, weak: 1, quiet: 2, unchecked: 3 };
 const CONCURRENCY = 4;
-const STATEMENT_LIMIT = 320;
+const STATEMENT_LIMIT = 420;
+const SHORTENED = " (Shortened: the rest is in the lookup records.)";
+
+/**
+ * Shortens a statement only between sentences, so a figure or a date is never
+ * cut in half ("last seen 2026-11-2" read as a real date). A shortened
+ * statement says so; the full one is in the indicator's lookup records.
+ */
+export function clipStatement(statement: string, limit: number = STATEMENT_LIMIT): string {
+    if (statement.length <= limit) return statement;
+
+    const room = limit - SHORTENED.length;
+    const ends = [...statement.slice(0, room + 1).matchAll(/[.!?](?=\s|$)/g)].map((m) => (m.index ?? 0) + 1);
+    const cut = ends.filter((end) => end <= room).at(-1);
+
+    if (cut) return `${statement.slice(0, cut)}${SHORTENED}`;
+
+    // One long sentence: cut at a space, so a date or figure is never split.
+    const space = statement.lastIndexOf(" ", room);
+
+    return `${statement.slice(0, space > 0 ? space : room)}…${SHORTENED}`;
+}
 
 const NOTES = [
     "Ranked by what the services reported, flagged first; the ranking is not a verdict.",
@@ -156,7 +177,7 @@ export async function runTriage(
             indicator: lookup.indicator,
             type: lookup.type,
             tier: tierOf(lookup),
-            statement: lookup.summary.statement.slice(0, STATEMENT_LIMIT),
+            statement: clipStatement(lookup.summary.statement),
             records: lookup.sources
                 .filter((s) => s.status === "success" && s.reference)
                 .map((s) => ({ source: SOURCE_NAMES[s.source], url: s.reference as string })),

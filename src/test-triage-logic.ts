@@ -1,3 +1,4 @@
+import { clipStatement } from "./triage/triage.js";
 /*
  * Alert triage, offline: indicator extraction from real-looking alert text,
  * the two checking stages, the shared limit, ranking, the result size, and
@@ -195,8 +196,25 @@ async function testToolAndGate(): Promise<void> {
     console.log("✓ The triage result fits the limit, and the answer check covers every triaged indicator");
 }
 
+/* Statements are shortened only between sentences (live evaluation, 2026-11-29). */
+function testStatementClip(): void {
+    const live = "Reported as malicious or abusive by GreyNoise (classified malicious); AbuseIPDB (abuse confidence 100%, 285 reports from 87 reporters); AlienVault OTX (50 community reports); VirusTotal (16 of 92 engines flag it malicious). Exposure data: Shodan InternetDB (open ports 80). Latest activity: GreyNoise last seen 2026-11-28; AbuseIPDB last report 2026-11-28; AlienVault OTX newest report 2026-11-20; VirusTotal last analysed 2026-11-27.";
+    const clipped = clipStatement(live, 320);
+
+    assert(!/2026-11-2(?!\d)/.test(clipped), `no date is cut in half: ${clipped}`);
+    assert(clipped.endsWith("flag it malicious). (Shortened: the rest is in the lookup records.)"), `cut after the last whole sentence, and says so: ${clipped}`);
+    assert(clipped.length <= 320, `within the limit: ${clipped.length}`);
+    assert(clipStatement("Short and whole.", 320) === "Short and whole.", "a short statement is unchanged");
+
+    const oneSentence = `AlienVault OTX reports name ATT&CK techniques ${Array.from({ length: 30 }, (_, i) => `T10${10 + i} Technique ${i} (2 reports)`).join(", ")}.`;
+    const long = clipStatement(oneSentence, 200);
+    assert(long.length <= 200 + 1 && /… \(Shortened/.test(long) && !/T10\d?…/.test(long), `one long sentence is cut at a space: ${long}`);
+    console.log("✓ triage statements are shortened only between sentences or at a space, and say so");
+}
+
 async function main(): Promise<void> {
     testExtraction();
+    testStatementClip();
     await testOrchestration();
     await testToolAndGate();
     console.log("Alert triage logic tests PASSED");
