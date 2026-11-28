@@ -74,6 +74,7 @@ import { buildHeaderTool, emailToolSettings, HEADER_TOOL_DEFINITION, registerAtt
 import { buildTriageTool, TRIAGE_TOOL_DEFINITION, triageSettings, type TriagePluginConfig } from "./triage/tool.js";
 import { buildFeedbackTool, FEEDBACK_TOOL_DEFINITION } from "./feedback/feedback.js";
 import { buildHuntingTool, HUNTING_TOOL_DEFINITION } from "./hunting/kql.js";
+import { registerHuntingGuard } from "./hunting/guard.js";
 import { buildReportTool, REPORT_TOOL_DEFINITION } from "./report/weekly.js";
 import { cveTeamContext } from "./correlation/team-context.js";
 import { buildHealthTool, databaseHealthRecorder, HEALTH_TOOL_DEFINITION, modelChainFrom, registerHealthLog, setModelChain } from "./health/health.js";
@@ -1010,6 +1011,8 @@ entry.register = (api) => {
   // Indicator-only messages are answered from the evidence, without a model.
   registerFastPath(api, (api.pluginConfig ?? {}) as FastPathConfig);
   registerAttachedEmailCapture(api as never);
+  // Hunting queries reach chat exactly as the templates wrote them.
+  registerHuntingGuard(api as never);
   // Registered last and runs last, so nothing internal reaches chat.
   registerDisclosureGuard(api);
 

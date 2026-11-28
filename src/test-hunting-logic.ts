@@ -5,6 +5,7 @@
  */
 
 import { buildHuntingQueries, kqlString, MAX_INDICATORS } from "./hunting/kql.js";
+import { enforceQueries, registerHuntingGuard } from "./hunting/guard.js";
 import { findDisclosures } from "./verification/disclosure-guard.js";
 
 const failures: string[] = [];
@@ -125,6 +126,52 @@ const TEMPLATE_STRINGS = new Set([
 
     assert(run({ indicators: ["8.8.8.8"], custom: { table: "T", columns: { hash: "sha" } } }).error === "no_matching_columns", "columns that match no given indicator are stated");
     console.log("✓ custom tables take only plain identifiers");
+}
+
+/* 5. Replies carry the template's queries exactly, whatever the model changed. */
+{
+    const out = run({ indicators: ["185.220.101.47", "evil-cdn.xyz"] });
+    const queries = (out.queries ?? []).map((q) => q.query);
+    const altered = queries[0]!.replace("Account = AccountUpn", "Account = AccountName");
+    const reply = `Here you go:
+
+\`\`\`kql
+${altered}
+\`\`\`
+
+and
+
+\`\`\`kql
+${queries[1]}
+\`\`\`
+
+Run them in Advanced hunting.`;
+    const fixed = enforceQueries(reply, queries);
+    assert(fixed.corrected === 1 && fixed.text.includes(queries[0]!) && !fixed.text.includes("Account = AccountName") && fixed.text.includes(queries[1]!) && fixed.text.endsWith("Run them in Advanced hunting."), `the altered block is replaced, the rest kept: ${fixed.corrected}`);
+    const invented = enforceQueries(`\`\`\`kql
+${queries[0]}
+\`\`\`
+\`\`\`kql
+${queries[1]}
+\`\`\`
+\`\`\`kql
+DeviceInfo | take 10
+\`\`\``, queries);
+    assert(invented.corrected === 1 && !invented.text.includes("DeviceInfo"), "a block the tool never returned is removed");
+    assert(enforceQueries(reply, []).corrected === 0, "nothing to enforce without the tool's queries");
+
+    // Through the hooks: the tool result is remembered per conversation, and the outgoing reply is corrected.
+    const handlers = new Map<string, (event: never, context: never) => unknown>();
+    registerHuntingGuard({ on: (hook, handler) => void handlers.set(hook, handler) });
+    const result = { content: [{ type: "text", text: JSON.stringify(out) }], details: JSON.stringify(out) };
+    handlers.get("after_tool_call")!({ toolName: "threatintel_hunting_query", result } as never, { sessionKey: "s1" } as never);
+    const sent = handlers.get("message_sending")!({ content: reply } as never, { sessionKey: "s1" } as never) as { content?: string } | undefined;
+    assert(sent?.content?.includes(queries[0]!) === true && !sent.content.includes("Account = AccountName"), "message_sending corrects the reply");
+    const payload = handlers.get("reply_payload_sending")!({ payload: { text: reply } } as never, { sessionKey: "s1" } as never) as { payload?: { text?: string } } | undefined;
+    assert(payload?.payload?.text?.includes(queries[0]!) === true, "reply_payload_sending corrects the reply");
+    assert(handlers.get("message_sending")!({ content: reply } as never, { sessionKey: "other" } as never) === undefined, "other conversations are untouched");
+    assert(handlers.get("message_sending")!({ content: "no queries here" } as never, { sessionKey: "s1" } as never) === undefined, "replies without kql blocks are untouched");
+    console.log("✓ replies carry the template's queries exactly, whatever the model changed");
 }
 
 if (failures.length > 0) {

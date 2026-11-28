@@ -311,6 +311,15 @@ function composed(name: string): HookHandler | undefined {
         };
     }
 
+    // Observation hooks: OpenClaw runs every plugin's handler.
+    if (name === "after_tool_call" || name === "model_call_ended" || name === "agent_end") {
+        return (event, context) => {
+            for (const { handler } of ordered) handler(event, context);
+
+            return undefined;
+        };
+    }
+
     return ordered[ordered.length - 1].handler;
 }
 
