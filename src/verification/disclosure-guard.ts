@@ -107,6 +107,38 @@ const SELF_DESCRIPTION = /\b(?:I (?:use|rely on|have access to|integrate(?: with
 const PLATFORM = /\b(?:openclaw|openrouter|supabase|postgres(?:ql)?|discord bot|gcp|google cloud|e2-micro|systemd)\b/i;
 const DATA_SOURCES = [/\babuse ?ipdb\b/i, /\bgrey ?noise\b/i, /\b(?:shodan|internetdb)\b/i, /\b(?:otx|alien ?vault)\b/i, /\bvirus ?total\b/i, /\bnvd\b/i, /\bkev\b/i, /\bred ?hat\b/i, /\bosv\b/i];
 
+/**
+ * OpenClaw's notice that it switched to a fallback model. It names models and
+ * means nothing to an analyst; the answer follows it, and the health log
+ * records the fallback, so the notice is dropped rather than replaced.
+ */
+export function isModelFallbackNotice(text: string): boolean {
+    return /^\s*(?:↪️|↪)?\s*Model Fallback(?: cleared)?:/i.test(text);
+}
+
+const TOOL_NAME = /(?:\b[Tt]he\s+)?`?\bthreatintel_[a-z_]+\b`?(?:\s+tool\b)?/g;
+
+/**
+ * Rewrites internal tool names ("The `threatintel_hunting_query` tool") as
+ * "this feature", so an ordinary answer that names one is still sent. Only
+ * used when the rewritten text has nothing else to withhold.
+ */
+export function withoutToolNames(text: string): string {
+    return text.replace(TOOL_NAME, (_match, offset: number, whole: string) => {
+        const before = whole.slice(0, offset);
+        const startsSentence = before.trim() === "" || /[.!?:]\s*$|\n\s*$/.test(before);
+
+        return startsSentence ? "This feature" : "this feature";
+    });
+}
+
+/** The text to send instead of a flagged one, when only tool names were the problem. */
+export function rescuedText(text: string, check: (text: string) => DisclosureCategory[]): string | null {
+    const rewritten = withoutToolNames(text);
+
+    return rewritten !== text && check(rewritten).length === 0 ? rewritten : null;
+}
+
 function describesArchitecture(text: string): boolean {
     if (!SELF_DESCRIPTION.test(text)) {
         return false;
@@ -331,10 +363,23 @@ export function registerDisclosureGuard(api: OpenClawPluginApi): void {
     api.on(
         "message_sending",
         (event) => {
-            const categories = check(event.content ?? "");
+            const text = event.content ?? "";
+
+            if (isModelFallbackNotice(text)) {
+                return { cancel: true };
+            }
+
+            const categories = check(text);
 
             if (categories.length === 0) {
                 return undefined;
+            }
+
+            const rescued = rescuedText(text, check);
+
+            if (rescued !== null) {
+                api.logger.warn("threatintel disclosure guard: rewrote internal tool names in an outgoing message");
+                return { content: rescued };
             }
 
             report("message", categories);
@@ -347,10 +392,24 @@ export function registerDisclosureGuard(api: OpenClawPluginApi): void {
         "reply_payload_sending",
         (event) => {
             const payload = event.payload as ReplyPayloadLike;
-            const categories = check(payloadText(payload));
+            const text = payloadText(payload);
+
+            if (isModelFallbackNotice(text)) {
+                return { cancel: true, reason: "threatintel disclosure guard: model fallback notice" };
+            }
+
+            const categories = check(text);
 
             if (categories.length === 0) {
                 return undefined;
+            }
+
+            // An ordinary answer that only names an internal tool is sent with the name rewritten.
+            const rescued = !payload.isReasoning && !payload.isCommentary && typeof payload.text === "string" ? rescuedText(payload.text, check) : null;
+
+            if (rescued !== null && check(payloadText({ ...payload, text: rescued })).length === 0) {
+                api.logger.warn("threatintel disclosure guard: rewrote internal tool names in an outgoing reply");
+                return { payload: { ...payload, text: rescued } as typeof event.payload };
             }
 
             report(payload.isReasoning || payload.isCommentary ? "reasoning block" : "reply", categories);

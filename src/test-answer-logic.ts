@@ -5,7 +5,7 @@
  */
 
 import { comparisonStatement } from "./persistence/investigation-diff.js";
-import { CAPABILITY_ANSWER, WITHHELD_REPLY } from "./verification/disclosure-guard.js";
+import { CAPABILITY_ANSWER, isModelFallbackNotice, registerDisclosureGuard, WITHHELD_REPLY, withoutToolNames } from "./verification/disclosure-guard.js";
 import { LOOKUP_TOOL_DEFINITION } from "./lookup/tool.js";
 import { TRIAGE_TOOL_DEFINITION } from "./triage/tool.js";
 
@@ -44,6 +44,41 @@ for (const capability of ["CVE", "IP addresses", "alert", "email headers", "thre
 assert(!/threatintel_|tool/i.test(CAPABILITY_ANSWER), "capability answer names no tools");
 assert(WITHHELD_REPLY.includes("alerts") && WITHHELD_REPLY.includes("email headers"), "withheld reply lists the same help");
 console.log("✓ capability answer is current");
+
+/* 4. Live replies from 2026-11-28 that were wrongly withheld. */
+{
+    const handlers = new Map<string, (event: never, context: never) => unknown>();
+    registerDisclosureGuard({
+        config: { agents: { defaults: { model: { primary: "openrouter/google/gemini-3.5-flash", fallbacks: ["openrouter/google/gemini-3.5-flash-lite"] } } } },
+        pluginConfig: {},
+        logger: { warn: () => undefined, info: () => undefined },
+        on: (hook: string, handler: (event: never, context: never) => unknown) => void handlers.set(hook, handler),
+    } as never);
+    const send = (content: string) => handlers.get("message_sending")!({ content } as never, {} as never) as { content?: string; cancel?: boolean } | undefined;
+    const reply = (text: string, extra: Record<string, unknown> = {}) => handlers.get("reply_payload_sending")!({ payload: { text, ...extra } } as never, {} as never) as { payload?: { text?: string }; cancel?: boolean } | undefined;
+
+    // OpenClaw's fallback notice: dropped, never replaced with a refusal.
+    const notice = "↪️ Model Fallback: openrouter/google/gemini-3.5-flash-lite (selected openrouter/google/gemini-3.5-flash; 503)";
+    assert(isModelFallbackNotice(notice) && isModelFallbackNotice("↪️ Model Fallback cleared: openrouter/google/gemini-3.5-flash"), "the notice is recognised");
+    assert(send(notice)?.cancel === true && reply(notice)?.cancel === true, "the fallback notice is dropped on both delivery paths");
+    assert(!isModelFallbackNotice("The Model Fallback feature in product X has a CVE"), "only the notice itself is dropped");
+
+    // The capability answer, sent after the notice, goes out unchanged.
+    assert(send(CAPABILITY_ANSWER) === undefined && reply(CAPABILITY_ANSWER) === undefined, "the capability answer is sent as is");
+
+    // The KQL answer named an internal tool: sent with the name rewritten, not withheld.
+    const kql = "The `threatintel_hunting_query` tool only generates hunting queries for specific indicators (IP addresses, domains, URLs, and file hashes) from fixed templates and cannot write custom general queries like \"top logins\".";
+    const rewritten = send(kql)?.content ?? "";
+    assert(rewritten.startsWith("This feature only generates hunting queries") && !rewritten.includes("threatintel_") && rewritten !== WITHHELD_REPLY, `rewritten, not withheld: ${rewritten}`);
+    assert((reply(kql)?.payload?.text ?? "").startsWith("This feature only generates"), "the same on the reply path");
+    assert(withoutToolNames("Use threatintel_lookup_indicator, then the threatintel_triage_alert tool.") === "Use this feature, then this feature.", withoutToolNames("Use threatintel_lookup_indicator, then the threatintel_triage_alert tool."));
+
+    // Rewriting never rescues a real leak.
+    assert(send("The `threatintel_lookup_indicator` tool runs on openrouter/google/gemini-3.5-flash.")?.content === WITHHELD_REPLY, "a model name is still withheld");
+    assert(send("Set abuseipdbApiKey in plugins.entries for threatintel_lookup_indicator.")?.content === WITHHELD_REPLY, "configuration is still withheld");
+    assert(reply("thinking about threatintel_investigate", { isReasoning: true })?.cancel === true, "reasoning blocks are still dropped");
+    console.log("✓ fallback notices are dropped, tool names are rewritten, real leaks are still withheld");
+}
 
 if (failures.length > 0) {
     console.error("\n❌ Answer logic test FAILED\n");
