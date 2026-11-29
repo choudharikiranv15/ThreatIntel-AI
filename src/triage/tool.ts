@@ -36,6 +36,7 @@ export const TRIAGE_TOOL_DEFINITION = {
         "Answer with the indicators under lookFirst first, then a short table of every result (indicator, what was reported, the record links), then what was not checked and why (internal values kept on the gateway, skipped console domains, indicators over the cap).",
         "Report each result as its statement says; never call an indicator safe or clean because nothing was reported, and never describe a service under 'Not checked'.",
         "The ranking reflects evidence, not a verdict: leave the conclusion to the analyst. checkedAt is when the service was asked, not when anything happened on the analyst's systems: never give it, or the current time, as the time of an event. If the analyst gave no event time, say it is unknown.",
+        "For each IP address, give its network line (ASN, ISP, location, usage) exactly as written in the result, prefixed with Network:.",
         "seenBefore, when present, says the team looked the indicator up before or a feed article listed it; include it, since it connects this alert to earlier work.",
     ].join(" "),
     parameters: Type.Object({

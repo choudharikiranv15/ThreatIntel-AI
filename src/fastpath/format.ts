@@ -44,6 +44,7 @@ export function formatLookupReply(payload: LookupPayload): string {
 
     return [
         `**${code(payload.indicator)}** · ${TYPE_LABEL[payload.type] ?? payload.type}`,
+        ...(payload.network?.statement ? [`**Network:** ${plain(payload.network.statement, 400)}`] : []),
         plain(payload.summary.statement, 900),
         ...(payload.note ? [`-# ${plain(payload.note, 200)}`] : []),
         ...(payload.history && (payload.history.previousLookups > 0 || payload.history.feed.length > 0 || payload.history.feedback) ? [`**Seen before:** ${plain(payload.history.statement, 400)}`] : []),
@@ -67,6 +68,8 @@ export function formatTriageReply(payload: TriagePayload): string {
         const records = entry.records.map((r) => link(r.source, r.url)).filter(Boolean).slice(0, 4);
 
         parts.push(`${TIER_MARK[entry.tier]} ${code(entry.indicator)}: ${plain(entry.statement, 220)}${records.length ? ` ${records.join(" · ")}` : ""}`);
+
+        if (entry.network) parts.push(`  ↳ Network: ${plain(entry.network, 300)}`);
 
         if (entry.seenBefore) parts.push(`  ↳ ${plain(entry.seenBefore, 200)}`);
     }

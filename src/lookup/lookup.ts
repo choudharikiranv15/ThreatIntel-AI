@@ -12,6 +12,7 @@ import {
 import * as store from "./store.js";
 import { teamHistory, type TeamHistory } from "../memory/history.js";
 import { freshness, STALE_DAYS, type Freshness } from "./freshness.js";
+import { networkContext, type NetworkContext } from "./network.js";
 import { technique } from "../attack/attack.js";
 import { relatedCves, relatedCvesStatement, type RelatedCve } from "../correlation/team-context.js";
 
@@ -67,6 +68,8 @@ export type LookupPayload = {
     type: Indicator["type"];
     note?: string;
     summary: LookupSummary;
+    /** For an IP address: ASN, organisation, ISP, country, usage, range and hostnames, each with its source. */
+    network?: NetworkContext;
     /** What the team and the feed already know about the indicator. */
     history?: TeamHistory;
     /** CVEs Shodan InternetDB lists for the host that are in KEV, watched or posted by the feed. */
@@ -240,6 +243,13 @@ const NOTES = [
     "VirusTotal counts are engine verdicts: one or two detections among many engines are often false positives, and no detections is not proof of safety. Page titles are written by the site and untrusted.",
 ];
 
+/** The network block for an IP address, when the services described its network. */
+export function withNetwork(results: SourceResult[], type: Indicator["type"]): { network?: NetworkContext } {
+    const network = networkContext(results, type);
+
+    return network?.statement ? { network } : {};
+}
+
 /** How one lookup runs inside a larger job, such as an alert triage. */
 export type LookupRun = {
     /** Shared by every lookup of one job, so the job counts once against the per-person limit. */
@@ -322,6 +332,7 @@ export async function runLookup(
         type: indicator.type,
         ...(indicator.note ? { note: indicator.note } : {}),
         summary,
+        ...withNetwork(results, indicator.type),
         ...(history ? { history } : {}),
         ...(related && related.length ? { relatedCves: related } : {}),
         sources: results.map((result) => ({

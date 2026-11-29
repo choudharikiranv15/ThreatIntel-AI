@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import type { Indicator } from "../lookup/indicator.js";
-import { runLookup, summarise, type LookupDeps, type LookupPayload, type LookupSettings } from "../lookup/lookup.js";
+import { withNetwork, runLookup, summarise, type LookupDeps, type LookupPayload, type LookupSettings } from "../lookup/lookup.js";
 import { SOURCE_NAMES, type SourceResult } from "../lookup/sources.js";
 import * as lookupStore from "../lookup/store.js";
 import { extractIndicators, MAX_TRIAGE_INPUT, type Extraction } from "./extract.js";
@@ -29,6 +29,8 @@ export type TriageEntry = {
     statement: string;
     /** Records an analyst can open, for the services that have one. */
     records: { source: string; url: string }[];
+    /** For an IP address: the fixed Network line (ASN, ISP, location, usage), with sources. */
+    network?: string;
     /** What the team and the feed already know about it. */
     seenBefore?: string;
 };
@@ -99,7 +101,9 @@ function merge(first: LookupPayload, second: LookupPayload | null): LookupPayloa
 
     const sources: SourceResult[] = [...first.sources, ...second.sources];
 
-    return { ...first, sources, summary: summarise(sources), notes: first.notes, ...(first.history ? { history: first.history } : {}) };
+    const { network: _old, ...rest } = first;
+
+    return { ...rest, sources, summary: summarise(sources, first.type), ...withNetwork(sources, first.type), notes: first.notes, ...(first.history ? { history: first.history } : {}) };
 }
 
 export async function runTriage(
@@ -178,6 +182,7 @@ export async function runTriage(
             type: lookup.type,
             tier: tierOf(lookup),
             statement: clipStatement(lookup.summary.statement),
+            ...(lookup.network?.statement ? { network: lookup.network.statement } : {}),
             records: lookup.sources
                 .filter((s) => s.status === "success" && s.reference)
                 .map((s) => ({ source: SOURCE_NAMES[s.source], url: s.reference as string })),

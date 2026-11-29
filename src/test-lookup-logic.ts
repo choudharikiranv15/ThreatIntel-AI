@@ -1,3 +1,5 @@
+import { networkContext } from "./lookup/network.js";
+import { formatLookupReply } from "./fastpath/format.js";
 /*
  * Indicator lookup, offline: input handling, each service's parser on recorded
  * responses, the summary, limits, error handling, key handling, and the
@@ -495,6 +497,44 @@ async function testFreshness(): Promise<void> {
     console.log("✓ lookups date each service's latest activity, call old reports historical, and can be revalidated");
 }
 
+async function testNetworkContext(): Promise<void> {
+    const google = [
+        result("internetdb", parseInternetDb(200, fixture("internetdb-found.json"))),
+        result("abuseipdb", parseAbuseIpDb({ data: { abuseConfidenceScore: 0, totalReports: 0, isp: "Google LLC", countryCode: "US", usageType: "Content Delivery Network", isTor: false } })),
+        result("otx", parseOtx(fixture("otx-ip-benign.json"))),
+        result("virustotal", parseVirusTotal(200, fixture("virustotal-ip.json"), "ipv4")),
+    ];
+    const net = networkContext(google, "ipv4")!;
+    assert(net.asn?.value === "AS15169" && net.asn.sources.join(",") === "AlienVault OTX,VirusTotal", `ASN with its sources: ${JSON.stringify(net.asn)}`);
+    assert(net.organisation?.value === "Google LLC" && net.isp?.value === "Google LLC" && net.country?.name === "United States" && net.otherCountries.length === 0, "organisation, ISP and country agree");
+    assert(net.statement === "ASN: AS15169 Google LLC (AlienVault OTX, VirusTotal) · ISP: Google LLC (AbuseIPDB) · Location: United States (US) (AbuseIPDB, AlienVault OTX, VirusTotal) · Usage: Content Delivery Network (AbuseIPDB) · Range: 8.8.8.0/24 (VirusTotal) · Hostname: dns.google, homeloan-uat.kbzbank.com (Shodan InternetDB)", `fixed format: ${net.statement}`);
+
+    // Sources that disagree are all shown, never silently resolved.
+    const split = networkContext([
+        result("abuseipdb", parseAbuseIpDb(fixture("abuseipdb-reported.json"))),
+        result("otx", parseOtx(fixture("otx-ip.json"))),
+    ], "ipv4")!;
+    assert(/Location: China \(CN\) \(AbuseIPDB\); United Kingdom \(GB\) \(AlienVault OTX\)|Location: United Kingdom \(GB\) \(AlienVault OTX\); China \(CN\) \(AbuseIPDB\)/.test(split.statement ?? ""), `both countries shown: ${split.statement}`);
+
+    // A Tor exit is named; hostile text in a record cannot format or ping.
+    const tor = networkContext([result("abuseipdb", parseAbuseIpDb({ data: { abuseConfidenceScore: 100, totalReports: 5, isTor: true, isp: "<@123> **Evil** `ISP` @everyone", countryCode: "DE" } }))], "ipv4")!;
+    assert(/Tor exit node \(AbuseIPDB\)$/.test(tor.statement ?? "") && !/<@|\*\*|`|@everyone/.test(tor.statement ?? ""), `Tor flag, and no markup or mentions: ${tor.statement}`);
+
+    // Only IP addresses; nothing known, no line.
+    assert(networkContext(google, "domain") === null && networkContext([], "ipv4")?.statement === null, "IPs only, and no empty line");
+    assert(networkContext([result("internetdb", { status: "observed_absence", facts: null })], "ipv6")?.statement === null, "no network data, no line");
+
+    // The same line in a lookup, its fast-path card, and its triage entry.
+    const payload = await runLookup("8.8.8.8", "a1", { ...SETTINGS, sources: ["internetdb", "abuseipdb", "otx", "virustotal"] as LookupSourceId[] }, {
+        fetchSource: (async (source: LookupSourceId) => google.find((r) => r.source === source)!) as never,
+        store: fakeStore().store,
+    });
+    assert("network" in payload && payload.network?.statement === net.statement, "the lookup carries the line");
+    const card = formatLookupReply(payload as LookupPayload);
+    assert(card.split("\n")[1]!.startsWith("**Network:** ASN: AS15169 Google LLC"), `the card shows it second, before the reputation: ${card.split("\n")[1]}`);
+    console.log("✓ IP lookups carry one fixed Network line: ASN, ISP, location, usage, range and hostnames, with sources");
+}
+
 async function main(): Promise<void> {
     testIndicators();
     testVirusTotal();
@@ -504,6 +544,7 @@ async function main(): Promise<void> {
     await testNetwork();
     testGate();
     await testFreshness();
+    await testNetworkContext();
     console.log("Indicator lookup logic tests PASSED");
 }
 
