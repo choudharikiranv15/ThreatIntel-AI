@@ -362,6 +362,14 @@ const entry = defineToolPlugin({
       Type.Boolean({ description: "Put the real values back in replies posted to the chat the data came from.", default: true }),
     ),
 
+    triageChannels: Type.Optional(
+      Type.Array(Type.String({ maxLength: 40 }), { maxItems: 10, description: "Discord channel ids (or channel:<id>) where pasted indicators are triaged without an @mention and other chat is ignored. Set requireMention false for these channels in the Discord settings." }),
+    ),
+
+    triageBotUserId: Type.Optional(
+      Type.String({ description: "The bot's Discord user id, so a raw <@id> mention in a triage channel is recognised." }),
+    ),
+
     lookupFastPath: Type.Optional(
       Type.Boolean({ description: "Answer messages that only ask to check indicators straight from the evidence, without an AI model.", default: true }),
     ),

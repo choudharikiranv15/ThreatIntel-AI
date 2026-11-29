@@ -2,7 +2,7 @@
   "id": "threatintel-ai-engine",
   "name": "ThreatIntel AI Engine",
   "description": "Evidence-first threat intelligence investigation engine. Supports CVE investigations using NVD, CISA KEV, Red Hat Security Data API, and OSV, with source correlation and comparison over time. Provides vendor-specific product impact assessments and retrieval of previously persisted investigation context.",
-  "version": "0.34.0",
+  "version": "0.35.0",
   "configSchema": {
     "type": "object",
     "properties": {
@@ -159,6 +159,16 @@
         "type": "boolean",
         "description": "Put the real values back in replies posted to the chat the data came from.",
         "default": true
+      },
+      "triageChannels": {
+        "type": "array",
+        "items": { "type": "string", "maxLength": 40 },
+        "maxItems": 10,
+        "description": "Discord channel ids (or channel:<id>) where pasted indicators are triaged without an @mention and other chat is ignored. Set requireMention false for these channels in the Discord settings."
+      },
+      "triageBotUserId": {
+        "type": "string",
+        "description": "The bot's Discord user id, so a raw <@id> mention in a triage channel is recognised."
       },
       "lookupFastPath": {
         "type": "boolean",
