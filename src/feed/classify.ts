@@ -190,6 +190,12 @@ export function evaluate(item: RawItem, scope: ScopeConfig, kevCves: ReadonlySet
         );
     }
 
+    if (priority === "ignore" && item.subscribed) {
+        // The SOC asked for every advisory and attack announcement from this source.
+        priority = "P3";
+        reasons.push("an advisory or attack announcement from a source the SOC follows in full");
+    }
+
     if (priority === "ignore") {
         reasons.unshift("not in scope, or not severe or exploited enough to act on");
     }

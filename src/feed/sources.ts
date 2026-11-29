@@ -1,3 +1,4 @@
+import { statedTechniques } from "../attack/attack.js";
 import type { CisaKevCatalog } from "../sources/cisa-kev.js";
 import { fetchWithRetry, MONITOR_RETRY, readTextLimited, type RetryPolicy } from "../sources/request-signal.js";
 import { extractIocs, extractIocsFromIndicatorFile, finalizeIocs, indicatorFileLinks } from "./iocs.js";
@@ -306,6 +307,69 @@ function parseNews(source: "cybersecuritynews", entries: FeedEntry[]): RawItem[]
         });
 }
 
+/*
+ * Fluency Security's announcements (manual.ingext.io), a JSON Feed. Only
+ * entries tagged as advisories or detection releases are attack content; the
+ * rest is product news and is left out. The full article is in the feed, so
+ * its indicators are read from it without fetching the page.
+ */
+const FLUENCY_TAGS = new Set(["advisory", "detections"]);
+const FLUENCY_HOST = "manual.ingext.io";
+const FLUENCY_SELF = /\bFluency(?:\s+(?:Security|SIEM|Ingext))?\b/gi;
+
+type JsonFeedItem = { id?: unknown; url?: unknown; title?: unknown; date_published?: unknown; date_modified?: unknown; content_html?: unknown; summary?: unknown; tags?: unknown };
+
+export function parseFluency(body: string): RawItem[] {
+    let feed: { version?: unknown; items?: unknown };
+
+    try {
+        feed = JSON.parse(body) as typeof feed;
+    } catch {
+        throw new Error("the source did not return a feed");
+    }
+
+    if (typeof feed.version !== "string" || !feed.version.startsWith("https://jsonfeed.org/version/") || !Array.isArray(feed.items)) {
+        throw new Error("the source did not return a feed");
+    }
+
+    const out: RawItem[] = [];
+
+    for (const entry of (feed.items as JsonFeedItem[]).slice(0, 100)) {
+        const tags = Array.isArray(entry.tags) ? entry.tags.filter((t): t is string => typeof t === "string").map((t) => t.toLowerCase()) : [];
+
+        if (!tags.some((tag) => FLUENCY_TAGS.has(tag)) || typeof entry.title !== "string" || typeof entry.url !== "string") continue;
+
+        let url: URL;
+
+        try {
+            url = new URL(entry.url);
+        } catch {
+            continue;
+        }
+
+        // Only articles on Fluency's own site, over https.
+        if (url.protocol !== "https:" || url.hostname !== FLUENCY_HOST) continue;
+
+        const html = typeof entry.content_html === "string" ? entry.content_html.slice(0, ARTICLE_LIMIT) : "";
+        const published = typeof entry.date_published === "string" ? entry.date_published : typeof entry.date_modified === "string" ? entry.date_modified : null;
+        const clean = canonicalUrl(url.toString());
+
+        out.push(item("fluency", `fluency:${lastPathSegment(clean)}`, {
+            title: entry.title.slice(0, 300),
+            url: clean,
+            publishedAt: published,
+            // The publisher's own name is not a product the article is about.
+            text: htmlToText(html).replace(FLUENCY_SELF, "the publisher"),
+            iocs: finalizeIocs(extractIocs(html, clean)),
+            attack: statedTechniques(`${entry.title}\n${htmlToText(html)}`).known.map((t) => t.id),
+            research: true,
+            subscribed: true,
+        }));
+    }
+
+    return out;
+}
+
 const ARTICLE_LIMIT = 3_000_000;
 /* Larger bodies are refused while downloading, before they reach memory or a parser. */
 const MAX_BODY_BYTES = 8_000_000;
@@ -358,10 +422,13 @@ export const FEED_URLS: Record<Exclude<FeedSourceId, "cisa-kev">, string> = {
     "dfir-report": "https://thedfirreport.com/feed/",
     unit42: "https://unit42.paloaltonetworks.com/feed/",
     cybersecuritynews: "https://cybersecuritynews.com/feed/",
+    fluency: "https://manual.ingext.io/splash/feed.json",
 };
 
 /** Parses one source's feed document. Exported for tests with recorded feeds. */
 export function parseSource(source: Exclude<FeedSourceId, "cisa-kev">, xml: string): RawItem[] {
+    if (source === "fluency") return parseFluency(xml);
+
     const entries = parseFeed(xml);
 
     switch (source) {
@@ -472,6 +539,11 @@ export function createSourceFetcher(options: {
     return async (source) => {
         if (source === "cisa-kev") {
             return parseKev((await options.kevCatalog()).catalog, options.since());
+        }
+
+        if (source === "fluency") {
+            // A JSON Feed; its articles are complete, so no page is fetched.
+            return withinWindow(parseFluency(await get(FEED_URLS[source], "application/feed+json, application/json")), options.since());
         }
 
         const body = await get(FEED_URLS[source], "application/rss+xml, application/atom+xml, application/xml, text/xml");

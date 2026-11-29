@@ -15,7 +15,8 @@ export type FeedSourceId =
     | "gcp"
     | "dfir-report"
     | "unit42"
-    | "cybersecuritynews";
+    | "cybersecuritynews"
+    | "fluency";
 
 export const ALL_FEED_SOURCES: FeedSourceId[] = [
     "cisa-kev",
@@ -30,10 +31,14 @@ export const ALL_FEED_SOURCES: FeedSourceId[] = [
     "dfir-report",
     "unit42",
     "cybersecuritynews",
+    "fluency",
 ];
 
 /** Research publications: articles about observed attacks, not vendor advisories. */
 export const RESEARCH_SOURCES: FeedSourceId[] = ["dfir-report", "unit42"];
+
+/** Sources whose every advisory and attack announcement is posted, whatever the scope lists say. */
+export const SUBSCRIBED_SOURCES: FeedSourceId[] = ["fluency"];
 
 /** News sites: secondary reporting of other people's findings. Never read for indicators. */
 export const NEWS_SOURCES: FeedSourceId[] = ["cybersecuritynews"];
@@ -52,6 +57,7 @@ export const SOURCE_LABELS: Record<FeedSourceId, string> = {
     "dfir-report": "The DFIR Report",
     unit42: "Unit 42",
     cybersecuritynews: "Cyber Security News",
+    fluency: "Fluency Security",
 };
 
 export type Severity = "critical" | "high" | "medium" | "low" | "unknown";
@@ -105,6 +111,8 @@ export type RawItem = {
     news?: boolean;
     /** ATT&CK technique IDs the article's own text states, checked against MITRE's data. */
     attack?: string[];
+    /** From a source the SOC follows in full: posted even when no scope list matches. */
+    subscribed?: boolean;
 };
 
 export type Evaluation = {

@@ -901,7 +901,62 @@ async function testNews(): Promise<void> {
     console.log("✓ News reports are parsed, marked unverified, scope-gated, and never scraped for indicators");
 }
 
+/* -------------------- Fluency Security advisories (JSON Feed) -------------------- */
+
+function testFluency(): void {
+    const items = parseSource("fluency", fixture("fluency-splash.json"));
+    const titles = items.map((i) => i.title);
+
+    // Advisories and detection releases only; product news is left out.
+    assert(items.length === 5, `five attack items of seven entries: ${titles.join(" | ")}`);
+    assert(!titles.some((t) => /Reports Release|Fluency Console/.test(t)), "product news is not collected");
+    assert(titles.includes("Advisory: Phished Sign-Ins Used to Hijack Workday Payroll Sessions") && titles.some((t) => t.startsWith("New AWS Detections")), "advisories and detection releases are collected");
+
+    for (const item of items) {
+        assert(item.source === "fluency" && item.itemKey.startsWith("fluency:") && item.url.startsWith("https://manual.ingext.io/splash/"), `key and link: ${item.itemKey} ${item.url}`);
+        assert(item.research === true && item.subscribed === true && Boolean(item.publishedAt) && item.text.length > 200, `flags, date and text: ${item.title}`);
+    }
+
+    // Followed in full: posted even when no scope list matches, and labelled as the vendor's research.
+    for (const item of items) {
+        const result = evaluate(item, EMPTY, new Set());
+        assert(result.priority === "P3" && result.reasons.some((r) => r.includes("a source the SOC follows in full")), `${item.title}: ${result.priority}`);
+    }
+    const spray = items.find((i) => i.title.includes("Microsoft 365 Password Spray"))!;
+    const scoped = evaluate(spray, SCOPE, new Set());
+    assert(scoped.priority !== "ignore" && scoped.matchedLogSources.includes("Microsoft 365"), `scope rules still apply first: ${scoped.priority} ${scoped.reasons.join("; ")}`);
+
+    const selfNamed = parseSource("fluency", JSON.stringify({ version: "https://jsonfeed.org/version/1", items: [{ title: "Advisory: test", url: "https://manual.ingext.io/splash/2026-12-02-x", tags: ["advisory"], content_html: "<p>Fluency Security customers are protected. Fluency SIEM detects this.</p>" }] }))[0]!;
+    const own = evaluate(selfNamed, { ...EMPTY, securityProducts: ["Fluency Security", "Fluency SIEM"] }, new Set());
+    assert(own.matchedSecurityProducts.length === 0 && !own.products.includes("Fluency Security"), `the publisher is never an affected product: ${own.products}`);
+
+    const post = formatFeedPost({ ...spray, ...evaluate(spray, EMPTY, new Set()) });
+    assert(post.includes("<https://manual.ingext.io/splash/2026-11-01-m365-password-spray>") && post.length <= 2000, "the post links the advisory");
+
+    // Only Fluency's own https pages, from a real JSON Feed.
+    const doctored = JSON.stringify({
+        version: "https://jsonfeed.org/version/1",
+        items: [
+            { title: "Advisory: elsewhere", url: "https://evil.example/x", tags: ["advisory"], content_html: "<p>x</p>" },
+            { title: "Advisory: plain http", url: "http://manual.ingext.io/splash/x", tags: ["advisory"], content_html: "<p>x</p>" },
+            { title: "Advisory: kept", url: "https://manual.ingext.io/splash/2026-12-01-x", tags: ["Advisory"], content_html: "<p>Ongoing attacks from 185.220.101.47.</p>", date_published: "2026-12-01T00:00:00.000Z" },
+        ],
+    });
+    const only = parseSource("fluency", doctored);
+    assert(only.length === 1 && only[0]!.title === "Advisory: kept", `off-site and plain-http links are dropped: ${only.map((i) => i.title)}`);
+    for (const bad of ["<html>Just a moment...</html>", "{\"items\": []}", "not json"]) {
+        let threw = false;
+        try { parseSource("fluency", bad); } catch { threw = true; }
+        assert(threw, `a page that is not a JSON Feed is an error, not an empty feed: ${bad}`);
+    }
+
+    // Older items are left to the posting window, as for every source.
+    assert(withinWindow(items, new Date("2026-11-10T00:00:00Z")).every((i) => i.publishedAt! >= "2026-11-10"), "recent items only");
+    console.log("✓ Fluency advisories and detection releases are collected from its JSON Feed and always posted");
+}
+
 async function main(): Promise<void> {
+    testFluency();
     await testResearch();
     await testNews();
     testQuietNotice();
