@@ -1,3 +1,4 @@
+import { networkBlock } from "../lookup/network.js";
 import type { IndicatorRejection } from "../lookup/indicator.js";
 import type { LookupPayload } from "../lookup/lookup.js";
 import { SOURCE_NAMES } from "../lookup/sources.js";
@@ -44,7 +45,7 @@ export function formatLookupReply(payload: LookupPayload): string {
 
     return [
         `**${code(payload.indicator)}** · ${TYPE_LABEL[payload.type] ?? payload.type}`,
-        ...(payload.network?.statement ? [`**Network:** ${plain(payload.network.statement, 400)}`] : []),
+        ...(payload.network?.fields.length ? [networkBlock(payload.network.fields.map((f) => ({ ...f, value: plain(f.value, 160) })), "discord"), ""] : []),
         plain(payload.summary.statement, 900),
         ...(payload.note ? [`-# ${plain(payload.note, 200)}`] : []),
         ...(payload.history && (payload.history.previousLookups > 0 || payload.history.feed.length > 0 || payload.history.feedback) ? [`**Seen before:** ${plain(payload.history.statement, 400)}`] : []),
@@ -69,7 +70,7 @@ export function formatTriageReply(payload: TriagePayload): string {
 
         parts.push(`${TIER_MARK[entry.tier]} ${code(entry.indicator)}: ${plain(entry.statement, 220)}${records.length ? ` ${records.join(" · ")}` : ""}`);
 
-        if (entry.network) parts.push(`  ↳ Network: ${plain(entry.network, 300)}`);
+        if (entry.network?.length) parts.push(networkBlock(entry.network.map((f) => ({ ...f, value: plain(f.value, 160) })), "discord", "  "));
 
         if (entry.seenBefore) parts.push(`  ↳ ${plain(entry.seenBefore, 200)}`);
     }

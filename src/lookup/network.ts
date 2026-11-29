@@ -6,7 +6,7 @@ import { SOURCE_NAMES, type SourceResult } from "./sources.js";
  * usage type, network range, hostnames and the Tor flag, from the records the
  * lookup services already returned. Each value names its source; when sources
  * disagree, every value is shown with its source rather than one picked. The
- * same one-line statement is used in every channel and reply.
+ * same block, one field per line, is used in every channel and reply.
  */
 
 type Sourced = { value: string; sources: string[] };
@@ -24,6 +24,11 @@ export type NetworkContext = {
     hostnames: string[];
     /** AbuseIPDB's Tor exit flag; null when not checked. */
     tor: boolean | null;
+    /** The fields in their fixed order, each with its sources. */
+    fields: NetworkField[];
+    /** One field per line with bold labels: the format every reply uses. */
+    block: string | null;
+    /** The same fields on one line. */
     statement: string | null;
 };
 
@@ -126,7 +131,7 @@ export function networkContext(results: SourceResult[], type: IndicatorType): Ne
 
     const country = pick(countries);
     const named = (v: Sourced) => ({ ...v, name: countryName(v.value) });
-    const context: Omit<NetworkContext, "statement"> = {
+    const context: Omit<NetworkContext, "statement" | "fields" | "block"> = {
         asn: pick(asns).best,
         organisation: pick(orgs).best,
         isp: pick(isps).best,
@@ -138,24 +143,56 @@ export function networkContext(results: SourceResult[], type: IndicatorType): Ne
         tor,
     };
 
-    return { ...context, statement: networkStatement(context) };
+    const fields = networkFields(context);
+
+    return { ...context, fields, block: fields.length ? networkBlock(fields, "discord") : null, statement: networkStatement(fields) };
 }
 
-/** The fixed Network line, the same everywhere an IP address is reported. */
-export function networkStatement(n: Omit<NetworkContext, "statement">): string | null {
-    const parts: string[] = [];
-    const by = (v: Sourced) => ` (${v.sources.join(", ")})`;
+export type NetworkField = { label: string; value: string; sources: string[] };
 
-    if (n.asn || n.organisation) parts.push(`ASN: ${[n.asn?.value, n.organisation?.value].filter(Boolean).join(" ")}${by(n.asn ?? n.organisation!)}`);
-    if (n.isp) parts.push(`ISP: ${n.isp.value}${by(n.isp)}`);
-    if (n.country) {
-        const others = n.otherCountries.map((c) => `; ${c.name} (${c.value})${by(c)}`).join("");
-        parts.push(`Location: ${n.country.name} (${n.country.value})${by(n.country)}${others}`);
+/** The fields, in a fixed order; a field with no data is left out. */
+export function networkFields(n: Omit<NetworkContext, "statement" | "fields" | "block">): NetworkField[] {
+    const fields: NetworkField[] = [];
+
+    if (n.asn || n.organisation) {
+        fields.push({ label: "ASN", value: [n.asn?.value, n.organisation?.value].filter(Boolean).join(" "), sources: (n.asn ?? n.organisation!).sources });
     }
-    if (n.usageType) parts.push(`Usage: ${n.usageType.value}${by(n.usageType)}`);
-    if (n.range) parts.push(`Range: ${n.range.value}${by(n.range)}`);
-    if (n.hostnames.length) parts.push(`Hostname: ${n.hostnames.join(", ")} (Shodan InternetDB)`);
-    if (n.tor === true) parts.push("Tor exit node (AbuseIPDB)");
+    if (n.isp) fields.push({ label: "ISP", value: n.isp.value, sources: n.isp.sources });
+    if (n.country) {
+        if (n.otherCountries.length === 0) {
+            fields.push({ label: "Location", value: `${n.country.name} (${n.country.value})`, sources: n.country.sources });
+        } else {
+            // Sources disagree: every country is shown with the sources that give it, none dropped.
+            const all = [n.country, ...n.otherCountries];
+            fields.push({
+                label: "Location",
+                value: `sources disagree: ${all.map((c) => `${c.name} (${c.value}) per ${c.sources.join(", ")}`).join("; ")}`,
+                sources: [...new Set(all.flatMap((c) => c.sources))],
+            });
+        }
+    }
+    if (n.usageType) fields.push({ label: "Usage", value: n.usageType.value, sources: n.usageType.sources });
+    if (n.range) fields.push({ label: "Range", value: n.range.value, sources: n.range.sources });
+    if (n.hostnames.length) fields.push({ label: "Hostname", value: n.hostnames.join(", "), sources: ["Shodan InternetDB"] });
+    if (n.tor === true) fields.push({ label: "Tor exit node", value: "Yes", sources: ["AbuseIPDB"] });
 
-    return parts.length ? parts.join(" · ") : null;
+    return fields;
+}
+
+/**
+ * One field per line, the same in every channel: bold labels with the
+ * sources in italics for Discord, or plain "Label: value (sources)" for
+ * ticket text such as case notes.
+ */
+export function networkBlock(fields: NetworkField[], style: "discord" | "plain", indent = ""): string {
+    return fields
+        .map((f) => (style === "discord"
+            ? `${indent}**${f.label}:** ${f.value} *(${f.sources.join(", ")})*`
+            : `${indent}${f.label}: ${f.value} (${f.sources.join(", ")})`))
+        .join("\n");
+}
+
+/** The same fields on one line, for logs and places that need a single line. */
+export function networkStatement(fields: NetworkField[]): string | null {
+    return fields.length ? fields.map((f) => `${f.label}: ${f.value} (${f.sources.join(", ")})`).join(" · ") : null;
 }

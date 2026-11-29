@@ -1,3 +1,4 @@
+import type { NetworkField } from "../lookup/network.js";
 import { randomUUID } from "node:crypto";
 
 import type { Indicator } from "../lookup/indicator.js";
@@ -29,8 +30,8 @@ export type TriageEntry = {
     statement: string;
     /** Records an analyst can open, for the services that have one. */
     records: { source: string; url: string }[];
-    /** For an IP address: the fixed Network line (ASN, ISP, location, usage), with sources. */
-    network?: string;
+    /** For an IP address: the network fields (ASN, ISP, location, usage, range), with sources. */
+    network?: NetworkField[];
     /** What the team and the feed already know about it. */
     seenBefore?: string;
 };
@@ -182,7 +183,7 @@ export async function runTriage(
             type: lookup.type,
             tier: tierOf(lookup),
             statement: clipStatement(lookup.summary.statement),
-            ...(lookup.network?.statement ? { network: lookup.network.statement } : {}),
+            ...(lookup.network?.fields.length ? { network: lookup.network.fields } : {}),
             records: lookup.sources
                 .filter((s) => s.status === "success" && s.reference)
                 .map((s) => ({ source: SOURCE_NAMES[s.source], url: s.reference as string })),

@@ -1,4 +1,4 @@
-import { networkContext } from "./lookup/network.js";
+import { networkBlock, networkContext } from "./lookup/network.js";
 import { formatLookupReply } from "./fastpath/format.js";
 /*
  * Indicator lookup, offline: input handling, each service's parser on recorded
@@ -507,31 +507,40 @@ async function testNetworkContext(): Promise<void> {
     const net = networkContext(google, "ipv4")!;
     assert(net.asn?.value === "AS15169" && net.asn.sources.join(",") === "AlienVault OTX,VirusTotal", `ASN with its sources: ${JSON.stringify(net.asn)}`);
     assert(net.organisation?.value === "Google LLC" && net.isp?.value === "Google LLC" && net.country?.name === "United States" && net.otherCountries.length === 0, "organisation, ISP and country agree");
-    assert(net.statement === "ASN: AS15169 Google LLC (AlienVault OTX, VirusTotal) · ISP: Google LLC (AbuseIPDB) · Location: United States (US) (AbuseIPDB, AlienVault OTX, VirusTotal) · Usage: Content Delivery Network (AbuseIPDB) · Range: 8.8.8.0/24 (VirusTotal) · Hostname: dns.google, homeloan-uat.kbzbank.com (Shodan InternetDB)", `fixed format: ${net.statement}`);
+    assert(net.block === [
+        "**ASN:** AS15169 Google LLC *(AlienVault OTX, VirusTotal)*",
+        "**ISP:** Google LLC *(AbuseIPDB)*",
+        "**Location:** United States (US) *(AbuseIPDB, AlienVault OTX, VirusTotal)*",
+        "**Usage:** Content Delivery Network *(AbuseIPDB)*",
+        "**Range:** 8.8.8.0/24 *(VirusTotal)*",
+        "**Hostname:** dns.google, homeloan-uat.kbzbank.com *(Shodan InternetDB)*",
+    ].join("\n"), `one field per line, bold labels, sources in italics: ${net.block}`);
+    assert(networkBlock(net.fields, "plain", "  ").split("\n")[0] === "  ASN: AS15169 Google LLC (AlienVault OTX, VirusTotal)", "plain text for case notes");
 
     // Sources that disagree are all shown, never silently resolved.
     const split = networkContext([
         result("abuseipdb", parseAbuseIpDb(fixture("abuseipdb-reported.json"))),
         result("otx", parseOtx(fixture("otx-ip.json"))),
     ], "ipv4")!;
-    assert(/Location: China \(CN\) \(AbuseIPDB\); United Kingdom \(GB\) \(AlienVault OTX\)|Location: United Kingdom \(GB\) \(AlienVault OTX\); China \(CN\) \(AbuseIPDB\)/.test(split.statement ?? ""), `both countries shown: ${split.statement}`);
+    assert((split.block ?? "").includes("**Location:** sources disagree: China (CN) per AbuseIPDB; United Kingdom (GB) per AlienVault OTX *(AbuseIPDB, AlienVault OTX)*"), `both countries shown with their sources: ${split.block}`);
 
     // A Tor exit is named; hostile text in a record cannot format or ping.
     const tor = networkContext([result("abuseipdb", parseAbuseIpDb({ data: { abuseConfidenceScore: 100, totalReports: 5, isTor: true, isp: "<@123> **Evil** `ISP` @everyone", countryCode: "DE" } }))], "ipv4")!;
-    assert(/Tor exit node \(AbuseIPDB\)$/.test(tor.statement ?? "") && !/<@|\*\*|`|@everyone/.test(tor.statement ?? ""), `Tor flag, and no markup or mentions: ${tor.statement}`);
+    assert((tor.block ?? "").endsWith("**Tor exit node:** Yes *(AbuseIPDB)*") && !/<@|`|@everyone|Evil\*/.test(tor.block ?? "") && (tor.block ?? "").split("**").length === 7, `Tor flag, and no markup or mentions from the record: ${tor.block}`);
 
     // Only IP addresses; nothing known, no line.
-    assert(networkContext(google, "domain") === null && networkContext([], "ipv4")?.statement === null, "IPs only, and no empty line");
-    assert(networkContext([result("internetdb", { status: "observed_absence", facts: null })], "ipv6")?.statement === null, "no network data, no line");
+    assert(networkContext(google, "domain") === null && networkContext([], "ipv4")?.block === null, "IPs only, and no empty block");
+    assert(networkContext([result("internetdb", { status: "observed_absence", facts: null })], "ipv6")?.block === null, "no network data, no block");
 
     // The same line in a lookup, its fast-path card, and its triage entry.
     const payload = await runLookup("8.8.8.8", "a1", { ...SETTINGS, sources: ["internetdb", "abuseipdb", "otx", "virustotal"] as LookupSourceId[] }, {
         fetchSource: (async (source: LookupSourceId) => google.find((r) => r.source === source)!) as never,
         store: fakeStore().store,
     });
-    assert("network" in payload && payload.network?.statement === net.statement, "the lookup carries the line");
+    assert("network" in payload && payload.network?.block === net.block, "the lookup carries the block");
     const card = formatLookupReply(payload as LookupPayload);
-    assert(card.split("\n")[1]!.startsWith("**Network:** ASN: AS15169 Google LLC"), `the card shows it second, before the reputation: ${card.split("\n")[1]}`);
+    const lines = card.split("\n");
+    assert(lines[1] === "**ASN:** AS15169 Google LLC *(AlienVault OTX, VirusTotal)*" && lines[2]!.startsWith("**ISP:**") && lines[7] === "" , `the card shows the block right under the IP, then a blank line: ${lines.slice(0, 9).join(" | ")}`);
     console.log("✓ IP lookups carry one fixed Network line: ASN, ISP, location, usage, range and hostnames, with sources");
 }
 

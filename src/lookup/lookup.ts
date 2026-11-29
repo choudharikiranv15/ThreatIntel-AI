@@ -247,7 +247,7 @@ const NOTES = [
 export function withNetwork(results: SourceResult[], type: Indicator["type"]): { network?: NetworkContext } {
     const network = networkContext(results, type);
 
-    return network?.statement ? { network } : {};
+    return network?.fields.length ? { network } : {};
 }
 
 /** How one lookup runs inside a larger job, such as an alert triage. */

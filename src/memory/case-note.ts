@@ -1,3 +1,4 @@
+import { networkBlock } from "../lookup/network.js";
 import type { HeaderAnalysisPayload } from "../email/analyze.js";
 import type { BodyReport } from "../email/body.js";
 import type { LookupPayload } from "../lookup/lookup.js";
@@ -109,7 +110,7 @@ function lookupLine(lookup: LookupPayload): string {
 
     return [
         `- ${code(lookup.indicator)} (${lookup.type}): ${plain(lookup.summary.statement, 600)}`,
-        ...(lookup.network?.statement ? [`  Network: ${plain(lookup.network.statement, 400)}`] : []),
+        ...(lookup.network?.fields.length ? [networkBlock(lookup.network.fields.map((f) => ({ ...f, value: plain(f.value, 160) })), "plain", "  ")] : []),
         `  Checked ${at(newest)}.${records.length ? ` Records: ${records.join(", ")}.` : ""}`,
         ...(lookup.history && (lookup.history.previousLookups > 0 || lookup.history.feed.length > 0 || lookup.history.feedback) ? [`  Team history: ${plain(lookup.history.statement, 300)}`] : []),
     ].join("\n");
