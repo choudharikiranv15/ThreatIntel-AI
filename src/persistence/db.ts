@@ -62,17 +62,42 @@ export const db = new Pool(poolConfig);
  * reach the LLM and chat channels, so they only get a generic message; the full
  * error goes to the gateway log.
  */
+/**
+ * A database error's message with nothing that identifies the server, the
+ * account or the data: no addresses, host names, ports, user or database
+ * names, quoted values, or key values ("Key (indicator)=(1.2.3.4)").
+ * PostgreSQL puts query values in `detail`, `where` and `parameters`, which
+ * are never logged.
+ */
+export function cleanDatabaseMessage(error: unknown): string {
+    const raw = error instanceof Error ? error.message : typeof error === "string" ? error : "";
+
+    return raw
+        .replace(/\([^()]*\)=\([^()]*\)/g, "(…)=(…)")
+        .replace(/\b(?:user|role|database|db|host|for user)\s+"[^"]*"/gi, (m) => `${m.split(/\s+"/)[0]} "…"`)
+        .replace(/\b(?:user|role|database|host)\s+[^\s,;:"]+/gi, (m) => `${m.split(/\s+/)[0]} …`)
+        .replace(/\[?[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7}\]?(?::\d{2,5})?/gi, "…")
+        .replace(/\b\d{1,3}(?:\.\d{1,3}){3}(?::\d{2,5})?\b/g, "…")
+        .replace(/\b[a-z0-9-]+(?:\.[a-z0-9-]+)+(?::\d{2,5})?\b/gi, "…")
+        .replace(/'[^']*'/g, "'…'")
+        // Double quotes hold values ("invalid input syntax for type uuid: "x"") but also object names worth keeping.
+        .replace(/(?<!(?:constraint|relation|column|table|index|type|function) )"[^"]*"/gi, '"…"')
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 200);
+}
+
 export function safeDatabaseError(
     action: string,
     error: unknown,
 ): string {
-    console.error(`ThreatIntel ${action} failed:`, error);
-
     const code = (error as { code?: unknown } | null)?.code;
+    const knownCode = typeof code === "string" && /^[A-Z0-9_]{3,20}$/.test(code) ? code : null;
 
-    return typeof code === "string" && /^[A-Z0-9_]{3,20}$/.test(code)
-        ? `${action} failed (database error ${code}).`
-        : `${action} failed (database error).`;
+    // The action, the code and a cleaned message only: never the raw error object.
+    console.error(`ThreatIntel ${action} failed${knownCode ? ` (${knownCode})` : ""}: ${cleanDatabaseMessage(error) || "unknown error"}`);
+
+    return knownCode ? `${action} failed (database error ${knownCode}).` : `${action} failed (database error).`;
 }
 
 export async function checkDatabaseConnection(): Promise<void> {
