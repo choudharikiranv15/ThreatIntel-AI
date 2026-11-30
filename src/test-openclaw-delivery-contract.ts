@@ -41,8 +41,38 @@ function queueEntries(state: string): number {
     }
 }
 
-/* One send, in a fresh process and state directory. */
+
+/*
+ * Each send runs in a child process. On a loaded machine OpenClaw's load can
+ * take most of a minute, so a child gets 120 seconds, and a run that timed
+ * out (and only that) is tried once more; a wrong answer fails at once.
+ */
+const CHILD_TIMEOUT_MS = 120_000;
+
+type Child = ReturnType<typeof spawnSync>;
+
+function timedOut(child: Child): boolean {
+    return (child.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT" || child.signal === "SIGTERM";
+}
+
+function exitOf(child: Child): string {
+    return timedOut(child) ? `timed out after ${CHILD_TIMEOUT_MS / 1000}s` : `exit ${child.status ?? "?"}${child.signal ? ` (${child.signal})` : ""}`;
+}
+
 function sendOnce(skipQueue: boolean): { error: string; queued: number } {
+    const first = sendOnceAttempt(skipQueue);
+
+    return first.timedOut ? sendOnceAttempt(skipQueue) : first;
+}
+
+function runDeliverer(factory: "createDirectDeliverer" | "createQueueDeliverer") {
+    const first = runDelivererAttempt(factory);
+
+    return first.timedOut ? runDelivererAttempt(factory) : first;
+}
+
+/* One send, in a fresh process and state directory. */
+function sendOnceAttempt(skipQueue: boolean): { error: string; queued: number; timedOut: boolean } {
     const state = fs.mkdtempSync(path.join(os.tmpdir(), "threatintel-delivery-contract-"));
 
     const child = spawnSync(
@@ -71,7 +101,7 @@ function sendOnce(skipQueue: boolean): { error: string; queued: number } {
             cwd: process.cwd(),
             env: { ...process.env, OPENCLAW_STATE_DIR: state },
             encoding: "utf8",
-            timeout: 60_000,
+            timeout: CHILD_TIMEOUT_MS,
         },
     );
 
@@ -84,11 +114,16 @@ function sendOnce(skipQueue: boolean): { error: string; queued: number } {
         // The child has exited, so this is only a slow file handle on Windows.
     }
 
-    return { error: line.slice("RESULT ".length) || (child.stderr ?? "").slice(0, 300), queued };
+    return {
+        error: line.slice("RESULT ".length) || `${exitOf(child)}: ${(child.stderr ?? "").slice(0, 300)}`,
+        queued,
+        timedOut: timedOut(child),
+    };
 }
 
 /* One delivery through this plugin's own deliverer, in a fresh process and state. */
-function runDeliverer(factory: "createDirectDeliverer" | "createQueueDeliverer"): {
+function runDelivererAttempt(factory: "createDirectDeliverer" | "createQueueDeliverer"): {
+    timedOut: boolean;
     result: { status?: string } | null;
     queued: number;
     stderr: string;
@@ -115,7 +150,7 @@ function runDeliverer(factory: "createDirectDeliverer" | "createQueueDeliverer")
             cwd: process.cwd(),
             env: { ...process.env, OPENCLAW_STATE_DIR: state },
             encoding: "utf8",
-            timeout: 60_000,
+            timeout: CHILD_TIMEOUT_MS,
         },
     );
 
@@ -129,9 +164,10 @@ function runDeliverer(factory: "createDirectDeliverer" | "createQueueDeliverer")
     }
 
     return {
+        timedOut: timedOut(child),
         result: line ? (JSON.parse(line.slice("RESULT ".length)) as { status?: string }) : null,
         queued,
-        stderr: (child.stderr ?? "").slice(0, 300),
+        stderr: `${exitOf(child)}: ${(child.stderr ?? "").slice(0, 300)}`,
     };
 }
 
