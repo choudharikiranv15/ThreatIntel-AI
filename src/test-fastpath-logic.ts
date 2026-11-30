@@ -179,13 +179,9 @@ async function testTriageChannel(): Promise<void> {
     assert((await hook!({ content: `<@${BOT}> summarise this for the ticket: 185.220.101.47 hit us` }, inChannel)) === undefined, "a mention by id goes to the model, even with indicators");
     assert((await hook!({ content: "<@1068526780845146223> can you look at this?" }, inChannel))?.text === undefined, "mentioning a colleague is not mentioning the bot");
 
-    // Threads opened from messages in the channel are covered; others are not.
-    received!({ messageId: "1576263609816715406", sessionKey: `agent:main:discord:channel:${CHANNEL}` }, { conversationId: `channel:${CHANNEL}`, channelId: "discord" });
-    received!({ messageId: "1576263305486409759" }, { conversationId: "channel:1538206438483165267", channelId: "discord" });
-    const inThread = await hook!({ content: "ok thanks", sessionKey: "agent:main:discord:channel:1576263609816715406" }, { conversationId: "channel:1576263609816715406" });
-    assert(inThread?.handled === true && inThread.text === undefined, "chat in a triage thread is ignored too");
+    // Other channels and their threads are untouched.
     const otherThread = await hook!({ content: "ok thanks", sessionKey: "agent:main:discord:channel:1576263305486409759" }, { conversationId: "channel:1576263305486409759" });
-    assert(otherThread === undefined, "threads of other channels are untouched");
+    assert(otherThread === undefined, "threads are not triage channels");
     assert((await hook!({ content: "ok thanks" }, { conversationId: "channel:1538206438483165267" })) === undefined, "#general is untouched");
 
     // A lookup failure posts a short note instead of going silent or reaching the model unasked.
@@ -195,7 +191,7 @@ async function testTriageChannel(): Promise<void> {
 
     // Settings: ids only; nothing configured, nothing changes.
     assert(triageChannelIds(["channel:123456789012345678", "123456789012345679", "#soc-triage", 42, "1; drop"]).join(",") === "123456789012345678,123456789012345679", "only channel ids are accepted");
-    assert(register(fake.deps).received === undefined, "without triage channels no extra hook is registered");
+    assert(received === undefined && register(fake.deps).received === undefined, "no message_received hook is registered");
     assert(routeTriageMessage("see 8.8.8.8", { indicators: 1, internal: 0 }) === "triage" && mentionsBot("hey @threatintel ai") && !mentionsBot("email@ThreatIntel.example"), "routing rules");
     console.log("✓ #soc-triage triages pasted indicators without a mention, ignores chat, and leaves mentions to the model");
 }

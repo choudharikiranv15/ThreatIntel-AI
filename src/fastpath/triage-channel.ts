@@ -8,12 +8,10 @@
  *   - holds only internal values: a short note that nothing was sent out;
  *   - anything else: ignored, so the channel's own discussion stays quiet.
  *
- * The same holds in the threads the bot opens there. A thread started from a
- * message has that message's id, so the ids of messages seen in a triage
- * channel identify its threads.
+ * Auto-threads must be off for these channels (autoThread: false): with them
+ * on, OpenClaw moves a message into its new thread before the plugin sees it,
+ * and nothing the plugin receives names the channel any more.
  */
-
-const MAX_THREADS = 5000;
 
 export type TriageRoute = "model" | "triage" | "internal_only" | "ignore";
 
@@ -39,7 +37,6 @@ export function idsIn(...values: Array<string | undefined | null>): Set<string> 
 
 export class TriageChannels {
     private readonly channels: Set<string>;
-    private readonly threads = new Set<string>();
 
     constructor(channelIds: string[]) {
         this.channels = new Set(channelIds);
@@ -49,19 +46,9 @@ export class TriageChannels {
         return this.channels.size > 0;
     }
 
-    /** Remembers a message seen in a triage channel: a thread started from it carries its id. */
-    noteMessage(messageId: string | undefined, ...routing: Array<string | undefined | null>): void {
-        if (!messageId || !/^\d{15,25}$/.test(messageId)) return;
-        if (![...idsIn(...routing)].some((id) => this.channels.has(id))) return;
-
-        this.threads.delete(messageId);
-        this.threads.add(messageId);
-        if (this.threads.size > MAX_THREADS) this.threads.delete(this.threads.values().next().value as string);
-    }
-
-    /** Whether a message is in a triage channel or one of its threads. */
+    /** Whether a message is in a triage channel. */
     covers(...routing: Array<string | undefined | null>): boolean {
-        return [...idsIn(...routing)].some((id) => this.channels.has(id) || this.threads.has(id));
+        return [...idsIn(...routing)].some((id) => this.channels.has(id));
     }
 }
 

@@ -47,18 +47,11 @@ export function registerFastPath(
         return "error" in result ? formatRefusal(result) : formatTriageReply(result.payload);
     };
 
-    if (triageChannels.enabled) {
-        // Messages seen in a triage channel: the threads started from them belong to it.
-        api.on("message_received", ((event: { messageId?: string; sessionKey?: string; threadId?: string | number }, context: { conversationId?: string; channelId?: string }) => {
-            triageChannels.noteMessage(event.messageId, context?.conversationId, event.sessionKey);
-        }) as never);
-    }
-
     api.on("before_dispatch", async (event, context) => {
         const sessionKey = event.sessionKey ?? context.sessionKey ?? undefined;
 
-        // #soc-triage and its threads: no mention needed; triage indicators, ignore chat.
-        if (triageChannels.covers(context.conversationId, sessionKey)) {
+        // #soc-triage: no mention needed; triage indicators, ignore chat.
+        if (triageChannels.enabled && triageChannels.covers(context.conversationId, sessionKey)) {
             const text = event.content ?? event.body ?? "";
             const found = extractIndicators(text, { maxIndicators: settings.maxIndicators, infrastructure: settings.infrastructure });
             const route = routeTriageMessage(text, { indicators: found.indicators.length, internal: found.internal }, botUserId);
