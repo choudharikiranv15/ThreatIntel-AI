@@ -201,11 +201,13 @@ Run `npm test` before deploying a version that changes the OpenClaw version: its
 
 `deploy/gcp/backup-db.sh` runs nightly at 02:30 UTC from the bot account's crontab. It dumps the database with the plugin's own least-privilege role over verified TLS into `~/backups` (mode 600), checks each dump by listing it, and keeps 14 days of dumps but always the newest 3. One line per run goes to `~/backups/backup.log`. It needs the PostgreSQL 17 client (`postgresql-client-17` from apt.postgresql.org), because the database runs PostgreSQL 17.
 
-The dumps live on the VM's disk, which is a different failure domain from the database. Restore one into a scratch database, never into production, to test it:
+The dumps live on the VM's disk, which is a different failure domain from the database. Restore one into a scratch database, never into production, with `deploy/gcp/restore-db.sh`. It skips the dump's creation of the `public` schema, which every new database already has, and refuses to run against the production host:
 
 ```bash
-pg_restore --no-owner --no-privileges -d "<scratch database url>" ~/backups/threatintel-<stamp>.dump
+PGHOST=<scratch host> PGPORT=<port> PGUSER=<user> PGDATABASE=<scratch db>   bash ~/ThreatIntel-AI/deploy/gcp/restore-db.sh ~/backups/threatintel-<stamp>.dump
 ```
+
+Tested on 2026-11-30: a throwaway PostgreSQL 17 on the VM, restored from that day's dump, matched production row for row in all 14 tables, and the replay check gave the same result on the copy as on production: the 20 investigations with hashed evidence verified, 17 older ones predate evidence hashing, and 2 have no evidence rows.
 
 Off-site copies to Cloud Storage need the VM's storage access widened from read-only, which means stopping the VM; see the audit's TI-04.
 

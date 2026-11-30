@@ -9,8 +9,8 @@
 # contents, keeps 14 days of dumps but always the newest 3, and logs one line
 # per run to ~/backups/backup.log. Exits non-zero on any failure.
 #
-# Restore into a scratch database (never production) to test:
-#   pg_restore --no-owner --no-privileges -d <scratch database url> <dump>
+# Restore into a scratch database (never production) with restore-db.sh, which
+# skips the public schema's creation and refuses the production host.
 set -euo pipefail
 umask 077
 
