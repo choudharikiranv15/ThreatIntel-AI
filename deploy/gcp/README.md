@@ -163,16 +163,51 @@ bash ~/ThreatIntel-AI/deploy/gcp/concurrency.sh <guild id> <channel id> [<channe
 
 It turns on Discord auto-threads in the listed channels (which become the only ones the bot answers in), sets the queue to `followup` with room for 50 messages per session, and allows 6 turns at once. The privacy gateway then paces the model calls per provider and model (`privacyGatewayLimits`), so a burst waits its turn or moves to the next model instead of failing.
 
+## Accounts
+
+Two Linux accounts, so the bot never has administrator rights:
+
+- **`info_dokguru`** runs the gateway (a systemd user service, kept running by lingering). It has no sudo (`/etc/sudoers.d/zz-threatintel-bot-no-sudo` denies it, even if Google's guest agent adds it to `google-sudoers` again), is in no administrative group (`lxd`, `adm`, `docker`), and has no SSH key, so nobody logs in as it.
+- **`tiadmin`** is for people: SSH and sudo. Always connect as it, by name:
+
+```bash
+gcloud compute ssh tiadmin@threatintel-gateway --zone=us-central1-a --tunnel-through-iap
+```
+
+A plain `gcloud compute ssh threatintel-gateway` would add your key for the bot account again; the sudo deny rule still holds, but remove the key from the project metadata afterwards. Run the bot's commands from `tiadmin` with `sudo -u info_dokguru`, for example:
+
+```bash
+B=info_dokguru; U=$(id -u $B)
+sudo -u $B XDG_RUNTIME_DIR=/run/user/$U systemctl --user status openclaw-gateway.service
+```
+
 ## Everyday operations
 
-| Task | Command (on the VM) |
+Commands run as the bot account (`sudo -u info_dokguru -H bash -l` from `tiadmin`):
+
+| Task | Command (on the VM, as the bot account) |
 |---|---|
 | Logs | `journalctl --user -u openclaw-gateway.service -f` |
 | Restart | `openclaw gateway restart` |
 | Deploy a new version of the plugin | `cd ~/ThreatIntel-AI && git pull --ff-only && npm ci && npm run build && openclaw gateway restart` |
 | Change plugin config | `openclaw config set plugins.entries.threatintel-ai-engine.config.<field> <value>`, then restart |
+| Back up the database now | `bash ~/ThreatIntel-AI/deploy/gcp/backup-db.sh && tail -1 ~/backups/backup.log` |
+
+The repository is private: the VM pulls it over SSH with a read-only deploy key (`~/.ssh/threatintel_deploy` of the bot account, listed under the repository's Settings, Deploy keys as "threatintel-gateway (read-only)"). It can fetch, never push. On a 1 GB VM, `npm ci` needs `NODE_OPTIONS=--max-old-space-size=1800`, and a build takes several minutes.
 
 Run `npm test` before deploying a version that changes the OpenClaw version: its delivery contract test must pass first.
+
+## Backups
+
+`deploy/gcp/backup-db.sh` runs nightly at 02:30 UTC from the bot account's crontab. It dumps the database with the plugin's own least-privilege role over verified TLS into `~/backups` (mode 600), checks each dump by listing it, and keeps 14 days of dumps but always the newest 3. One line per run goes to `~/backups/backup.log`. It needs the PostgreSQL 17 client (`postgresql-client-17` from apt.postgresql.org), because the database runs PostgreSQL 17.
+
+The dumps live on the VM's disk, which is a different failure domain from the database. Restore one into a scratch database, never into production, to test it:
+
+```bash
+pg_restore --no-owner --no-privileges -d "<scratch database url>" ~/backups/threatintel-<stamp>.dump
+```
+
+Off-site copies to Cloud Storage need the VM's storage access widened from read-only, which means stopping the VM; see the audit's TI-04.
 
 ## Moving back to the PC
 

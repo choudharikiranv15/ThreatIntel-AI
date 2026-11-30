@@ -75,6 +75,11 @@ async function main(): Promise<void> {
         await app.query("DELETE FROM public.answer_checks WHERE id = $1", [probe.id]);
         const { rows: [health] } = await app.query("INSERT INTO public.service_events (kind, outcome, duration_ms) VALUES ('answer', 'answered', 1) RETURNING id");
         await app.query("DELETE FROM public.service_events WHERE id = $1", [health.id]);
+        // The nightly backup runs pg_dump as this role, which reads every sequence's value.
+        for (const sequence of ["answer_checks_id_seq", "service_events_id_seq"]) {
+            await app.query(`SELECT last_value, is_called FROM public.${sequence}`);
+        }
+
         // Feedback is an audit trail: the app may add and withdraw marks, never delete them.
         await app.query("SELECT count(*) FROM public.analyst_feedback");
         const deleted = await app.query("DELETE FROM public.analyst_feedback WHERE false").then(() => true, () => false);
