@@ -226,7 +226,7 @@ const entry = defineToolPlugin({
   name: "ThreatIntel AI Engine",
 
   description:
-    "Evidence-first threat intelligence investigation engine. Supports CVE investigations using NVD, CISA KEV, Red Hat Security Data API, and OSV, with source correlation and comparison over time. Provides vendor-specific product impact assessments and retrieval of previously persisted investigation context.",
+    "Evidence-first threat intelligence for a SOC: CVE investigations (NVD, CISA KEV, Red Hat, OSV, FIRST EPSS) with history and comparison, indicator lookups with network details, alert triage, email header analysis, a prioritised threat feed, a CVE watchlist, KQL hunting queries from fixed templates, analyst feedback, ATT&CK techniques as sources state them, activity and health reports, and answer checks against the evidence.",
 
   configSchema: Type.Object({
     nvdApiKey: Type.Optional(

@@ -23,15 +23,21 @@ It is tuned for a SOC protecting a **Bio/Pharma** organisation: lab systems, man
 
 **Watchlist.** Choose the vulnerabilities that matter to your environment. The assistant keeps checking them and alerts the team when something meaningful changes, such as a new exploitation report, a severity change, a newly released fix, or a jump in its predicted likelihood of exploitation. It stays quiet otherwise.
 
-**Threat feed.** Every three hours, the assistant reviews new advisories and research and posts only what is relevant and worth acting on, prioritised for the organisation. Each post names the threat, the affected products and platforms, a link to the original article, and any indicators of compromise to hunt for. When a post names a product the team runs, it says so, with the version the team runs, so the analyst knows to compare it with the affected versions. When nothing new is worth posting, it says so and shares a short security concept instead.
+**Threat feed.** Every three hours, the assistant reviews new advisories and research and posts only what is relevant and worth acting on, prioritised for the organisation. Each post names the threat, the affected products and platforms, a link to the original article, any indicators of compromise to hunt for, and the MITRE ATT&CK techniques the article itself names. Every advisory and attack-detection release from the organisation's SIEM vendor is posted. Exploited vulnerabilities outside the organisation's scope are listed together in one digest instead of separate posts. When a post names a product the team runs, it says so, with the version the team runs, so the analyst knows to compare it with the affected versions. When nothing new is worth posting, it says so and shares a short security concept instead.
 
 **Alert triage.** Paste a whole alert, log excerpt, or email and every IP address, domain, URL, and file hash in it is checked at once, defanged or not. Results come back ranked by what the sources reported, with the ones to look at first on top, links to each record, and a clear list of what was not checked and why. Internal hostnames and private addresses are never sent outside.
 
-**Indicator checks.** Paste an IP address, domain, URL, or file hash, defanged or not, and get its reputation from established threat intelligence services: whether it has been reported as malicious, whether it is a known benign service, and what is exposed on it. "No reports" is always reported as no reports, never as "safe".
+**Indicator checks.** Paste an IP address, domain, URL, or file hash, defanged or not, and get its reputation from established threat intelligence services: whether it has been reported as malicious, whether it is a known benign service, what is exposed on it, and when each service last saw activity, with reports older than 90 days marked as historical. For an IP address, the network details come first, one per line: ASN, ISP, country, usage type, network range, hostnames, and whether it is a Tor exit node, each with its source. "No reports" is always reported as no reports, never as "safe". Ask to re-check an indicator to get fresh answers instead of recent ones.
+
+**Hunting queries.** Ask for a KQL query and get one for Microsoft Defender XDR advanced hunting or Microsoft Sentinel, either for the indicators you give or for common sign-in hunts (most sign-ins, failed sign-ins, sign-ins by country). Queries come from fixed templates, are never written or edited by AI, and are never run by the assistant. If your tables or columns are named differently, give their names and the query is written for them.
+
+**False-positive feedback.** Mark an indicator or a feed post as a false positive, with a reason, or confirm it as malicious. The team sees the marks as counts and dates the next time the indicator comes up; who marked it and why stay private, and only the project owner can review the reasons. A mark never changes what the sources report.
+
+**Activity report.** Ask for a weekly or management report: feed posts by priority with links to the main ones, watchlist changes, the vulnerabilities investigated most, indicator lookups, and analyst feedback, written from the records without AI.
 
 **Case notes.** Ask for a "case note" in a conversation or thread and get a ready-to-paste summary for the ticket: every indicator, vulnerability and email checked there, each with its source, time and links, written from the evidence without AI, so the same investigation always gives the same note.
 
-**Team memory.** Every check also says what the team already knows: whether the indicator was looked up before (how often and when, never by whom) and whether a threat report in the feed listed it. When a new report names an indicator the team checked in the last 90 days, the feed posts a retro-hunt alert, so earlier investigations get a second look.
+**Team memory.** Every check also says what the team already knows: whether the indicator was looked up before (how often and when, never by whom), whether a threat report in the feed listed it, and how analysts marked it. A vulnerability question also says which feed articles named the vulnerability, which of their indicators the team has checked, and whether it is on the watchlist. When a new report names an indicator the team checked in the last 90 days, the feed posts a retro-hunt alert, so earlier investigations get a second look.
 
 **Email header analysis.** Paste the headers of a suspicious email to see whether it passed sender authentication, whether the sender, reply address, and display name are consistent, which server it came from, and what the sender's domain publishes. Attach the whole message as an .eml file and every link and attachment in it is checked too: links are unwrapped from Safe Links, attachments are fingerprinted (SHA-256) and looked up, and the reply points out risky file types, such as a .pdf.exe, and links whose text names one site but leads to another. This is useful for phishing and business email compromise triage.
 
@@ -47,6 +53,11 @@ Mention the assistant in your team's channel and ask in plain language:
 - `@ThreatIntel AI case note` (in the same thread, when you are done)
 - `@ThreatIntel AI analyse these email headers` (paste them or attach them as a text file)
 - `@ThreatIntel AI analyse this email` (attach the .eml file saved from your mail client)
+- `@ThreatIntel AI write a kql query to fetch top logins`
+- `@ThreatIntel AI mark 8.8.8.8 as a false positive: our DNS resolver`
+- `@ThreatIntel AI weekly report`
+
+In the triage channel, no mention is needed: paste an alert or indicators and they are triaged at once; other conversation there is left alone.
 
 A message that only asks to check indicators (one or several IPs, domains, URLs or hashes) is answered within seconds straight from the sources, without the AI model, so it works even when the model is busy. Ask a question to get discussion and interpretation.
 
