@@ -45,7 +45,9 @@ export PGCONNECT_TIMEOUT=15
 [ -n "$PGHOST" ] && [ -n "$PGUSER" ] && [ -n "$PGPASSWORD" ] || fail "database settings missing"
 [ -r "$PGSSLROOTCERT" ] || fail "database CA certificate missing"
 
-"$PG_BIN/pg_dump" --format=custom --compress=6 --schema=public --no-owner --no-privileges --file="$out" 2>>"$LOG" \
+# Every table has row-level security on; the role's policies let it read all
+# rows, and pg_dump refuses to dump under row-level security unless told to.
+"$PG_BIN/pg_dump" --format=custom --compress=6 --schema=public --no-owner --no-privileges --enable-row-security --file="$out" 2>>"$LOG" \
     || fail "pg_dump failed"
 
 # A dump that cannot be listed, or holds fewer tables than expected, is not a backup.
