@@ -4,6 +4,8 @@
  * database socket are replaced, so the service, engine, persistence SQL path,
  * and tool-result formatting all run for real. Offline and deterministic.
  */
+import { buildHuntingQueries } from "./hunting/kql.js";
+import { createHookHost } from "./test-host.js";
 import entry from "./index.js";
 import { db } from "./persistence/db.js";
 import { MAX_TOOL_RESULT_CHARS } from "./tool-result.js";
@@ -255,75 +257,9 @@ type RegisteredTool = {
 
 const tools = new Map<string, RegisteredTool>();
 
-type HookHandler = (event: Row, context: Row) => unknown;
-
-const registered = new Map<string, { handler: HookHandler; priority: number }[]>();
-
-/*
- * Composes every handler for a hook the way OpenClaw's runner does: descending
- * priority; message_sending handlers all see the original event and the last
- * rewrite wins; reply_payload_sending handlers each see the latest payload.
- */
-function composed(name: string): HookHandler | undefined {
-    const list = registered.get(name);
-
-    if (!list?.length) {
-        return undefined;
-    }
-
-    const ordered = [...list].sort((a, b) => b.priority - a.priority);
-
-    if (name === "message_sending") {
-        return (event, context) => {
-            let result: Row | undefined;
-
-            for (const { handler } of ordered) {
-                const next = handler(event, context) as Row | undefined;
-
-                if (next) {
-                    result = { ...result, ...Object.fromEntries(Object.entries(next).filter(([, v]) => v !== undefined)) };
-                }
-            }
-
-            return result;
-        };
-    }
-
-    if (name === "reply_payload_sending") {
-        return (event, context) => {
-            let payload = event.payload;
-            let result: Row | undefined;
-
-            for (const { handler } of ordered) {
-                const next = handler({ ...event, payload }, context) as Row | undefined;
-
-                if (next) {
-                    payload = next.payload ?? payload;
-                    result = { ...result, ...next, payload };
-
-                    if (next.cancel === true) {
-                        break;
-                    }
-                }
-            }
-
-            return result;
-        };
-    }
-
-    // Observation hooks: OpenClaw runs every plugin's handler.
-    if (name === "after_tool_call" || name === "model_call_ended" || name === "agent_end") {
-        return (event, context) => {
-            for (const { handler } of ordered) handler(event, context);
-
-            return undefined;
-        };
-    }
-
-    return ordered[ordered.length - 1].handler;
-}
-
-const hooks = { get: composed };
+// OpenClaw's hook composition, shared by every suite that registers the plugin.
+const host = createHookHost();
+const hooks = { get: host.get };
 
 entry.register({
     pluginConfig: {},
@@ -336,8 +272,8 @@ entry.register({
     },
     // The watch service stays idle here: monitoring is off by default.
     registerService: () => undefined,
-    on: (name: string, handler: HookHandler, options?: { priority?: number }) => {
-        registered.set(name, [...(registered.get(name) ?? []), { handler, priority: options?.priority ?? 0 }]);
+    on: (name: string, handler: (event: Row, context: Row) => unknown, options?: { priority?: number }) => {
+        host.on(name, handler, options);
     },
 } as unknown as Parameters<typeof entry.register>[0]);
 
@@ -1054,6 +990,32 @@ async function main(): Promise<void> {
     );
 
     console.log("✓ Gate rejects false claims of a fresh retrieval");
+
+    /* Every guard registered together, in production order: none masks another (audit TI-09). */
+    {
+        const send = hooks.get("message_sending")!;
+        const after = hooks.get("after_tool_call")!;
+        const where = { sessionKey: "agent:main:discord:channel:1573706616367358113" };
+        const out = buildHuntingQueries({ indicators: ["185.220.101.47"] }) as { queries: { query: string }[] };
+        const query = out.queries[0]!.query;
+
+        after({ toolName: "threatintel_hunting_query", result: { content: [{ type: "text", text: JSON.stringify(out) }] }, runId: "hunt" }, where);
+
+        const altered = "```kql\n" + query.replace("Account = AccountUpn", "Account = AccountName") + "\n```";
+        const fixed = send({ content: `Here it is:\n${altered}` }, where) as Row | undefined;
+        assert(String(fixed?.content).includes(query) && !String(fixed?.content).includes("Account = AccountName"), "the hunting guard still corrects a changed query with every guard registered");
+
+        const model = send({ content: "This answer came from google/gemini-3.5-flash." }, where) as Row | undefined;
+        assert(String(model?.content).startsWith("🔒"), "the disclosure guard still withholds a model name");
+
+        const notice = send({ content: "↪️ Model Fallback: openrouter/x/y-2 (selected z; 503)" }, where) as Row | undefined;
+        assert(notice?.cancel === true, "a model fallback notice is still dropped");
+
+        const tool = send({ content: "The `threatintel_hunting_query` tool only covers indicators." }, where) as Row | undefined;
+        assert(String(tool?.content).startsWith("This feature only covers indicators."), "a reply that only names a tool is still rewritten, not withheld");
+
+        console.log("✓ With every guard registered, the hunting guard, the disclosure guard and the fallback filter each still work");
+    }
 
     console.log("Plugin contract tests PASSED");
 }

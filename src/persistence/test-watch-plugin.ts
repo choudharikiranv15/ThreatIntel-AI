@@ -4,6 +4,7 @@
  * and the answer-gate hooks. Real PostgreSQL. Only the network (fetch) and the
  * Discord send are replaced.
  */
+import { createHookHost } from "../test-host.js";
 import entry from "../index.js";
 import { setWatchDelivererForTesting } from "../watch/runtime.js";
 import type { Deliverer } from "../watch/delivery.js";
@@ -81,33 +82,8 @@ type Factory = (context: Record<string, unknown>) => AgentTool | AgentTool[] | n
 
 const staticTools = new Map<string, AgentTool>();
 const factories: Factory[] = [];
-type HookHandler = (event: Record<string, unknown>, context: Record<string, unknown>) => unknown;
-const registered = new Map<string, HookHandler[]>();
-
-/*
- * Every handler a plugin registers for a hook runs, as in OpenClaw: several
- * parts of the plugin listen to after_tool_call (the answer gate, the
- * hunting guard). The first result a handler returns is the hook's result.
- */
-const hooks = {
-    get(name: string): HookHandler | undefined {
-        const list = registered.get(name);
-
-        if (!list?.length) return undefined;
-
-        return (event, context) => {
-            let result: unknown;
-
-            for (const handler of list) {
-                const value = handler(event, context);
-
-                if (result === undefined && value !== undefined) result = value;
-            }
-
-            return result;
-        };
-    },
-};
+// OpenClaw's hook composition, shared by every suite that registers the plugin.
+const hooks = createHookHost();
 const services: { id: string; start: (ctx: unknown) => Promise<void>; stop: () => Promise<void>; tick: () => Promise<void> }[] = [];
 
 entry.register({
@@ -127,7 +103,7 @@ entry.register({
         }
     },
     on: (name: string, handler: (event: Record<string, unknown>, context: Record<string, unknown>) => unknown) => {
-        registered.set(name, [...(registered.get(name) ?? []), handler]);
+        hooks.on(name, handler);
     },
     registerService: (service: (typeof services)[number]) => {
         services.push(service);

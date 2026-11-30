@@ -2,6 +2,7 @@
  * The lookup fast path, offline: which messages it answers and which go to the
  * model, the replies it writes, and that a failure falls back to the model.
  */
+import { createHookHost } from "./test-host.js";
 import { mentionsBot, routeTriageMessage, triageChannelIds } from "./fastpath/triage-channel.js";
 import { detectFastPath, stripMentions } from "./fastpath/intent.js";
 import { registerFastPath } from "./fastpath/index.js";
@@ -90,16 +91,16 @@ function fakeDeps(options: { throws?: boolean } = {}) {
 type Handler = (event: Record<string, unknown>, context: Record<string, unknown>) => Promise<{ handled: boolean; text: string } | undefined>;
 
 function register(deps: ReturnType<typeof fakeDeps>["deps"], config: Record<string, unknown> = {}) {
-    const hooks = new Map<string, Handler>();
+    const hooks = createHookHost();
     const logs: string[] = [];
 
     registerFastPath(
-        { on: (name: string, handler: Handler) => hooks.set(name, handler), logger: { info: (m: string) => logs.push(m), warn: (m: string) => logs.push(m) } } as never,
+        { on: (name: string, handler: Handler) => hooks.on(name, handler as never), logger: { info: (m: string) => logs.push(m), warn: (m: string) => logs.push(m) } } as never,
         { abuseipdbApiKey: "k", virustotalApiKey: "k", ...config },
         deps,
     );
 
-    return { hook: hooks.get("before_dispatch"), received: hooks.get("message_received"), logs };
+    return { hook: hooks.get("before_dispatch") as Handler | undefined, received: hooks.get("message_received"), logs };
 }
 
 async function testReplies(): Promise<void> {
