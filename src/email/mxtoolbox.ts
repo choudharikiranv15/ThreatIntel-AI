@@ -1,3 +1,4 @@
+import { readJsonLimited } from "../sources/request-signal.js";
 import { Semaphore } from "../limits.js";
 import { fetchWithRetry, INTERACTIVE_RETRY, type RetryPolicy } from "../sources/request-signal.js";
 
@@ -123,7 +124,7 @@ async function fetchMailRecord(command: MailCheckCommand, argument: string, opti
             return { ...base, status: "error", error: `MXToolbox answered HTTP ${response.status}.` };
         }
 
-        const body = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+        const body = (await readJsonLimited(response, 2_000_000)).body as Record<string, unknown> | null;
 
         if (!body || body.IsError === true) {
             return { ...base, status: "error", error: "MXToolbox could not complete the lookup." };

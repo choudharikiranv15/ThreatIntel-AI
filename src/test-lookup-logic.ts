@@ -307,6 +307,13 @@ async function testNetwork(): Promise<void> {
         reply = () => new Response("not json", { status: 200 });
         assert((await lookupSource("otx", ip, options)).status === "error", "an unreadable answer is an error, never a clean result");
 
+        // An oversized answer is refused while downloading and stated as too large (audit TI-15).
+        reply = () => new Response(new ReadableStream({ start(c) { for (let i = 0; i < 6; i++) c.enqueue(new Uint8Array(1_000_000).fill(32)); c.close(); } }), { status: 200 });
+        const huge = await lookupSource("otx", ip, options);
+        assert(huge.status === "error" && /larger than 5 MB/.test(huge.error ?? "") && huge.facts === null, `an oversized answer is refused: ${huge.error}`);
+        reply = () => new Response("{}", { status: 200, headers: { "content-length": "9000000" } });
+        assert(/larger than 5 MB/.test((await lookupSource("otx", ip, options)).error ?? ""), "a declared oversized body is refused before reading");
+
         requests.length = 0;
         assert((await lookupSource("abuseipdb", ip, { ...options, keys: {} })).status === "not_configured" && requests.length === 0, "without a key, AbuseIPDB is not called");
 

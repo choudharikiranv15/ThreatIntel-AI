@@ -188,6 +188,24 @@ export async function fetchWithRetry(
  * is cut off instead of filling the gateway's memory. Throws when the limit
  * is passed, so a truncated page is never parsed as if it were whole.
  */
+/**
+ * A JSON body read within maxBytes. An answer over the limit is reported as
+ * too large rather than as unreadable, so it is stated as such, never as data.
+ */
+export async function readJsonLimited(response: Response, maxBytes: number): Promise<{ body: unknown; tooLarge: boolean }> {
+  try {
+    const text = await readTextLimited(response, maxBytes);
+
+    try {
+      return { body: JSON.parse(text) as unknown, tooLarge: false };
+    } catch {
+      return { body: null, tooLarge: false };
+    }
+  } catch (error) {
+    return { body: null, tooLarge: /larger than/.test(String((error as Error)?.message)) };
+  }
+}
+
 export async function readTextLimited(response: Response, maxBytes: number): Promise<string> {
   const declared = Number(response.headers.get("content-length"));
 

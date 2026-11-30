@@ -1,3 +1,4 @@
+import { readJsonLimited } from "../sources/request-signal.js";
 import { createHash } from "node:crypto";
 
 import { Semaphore } from "../limits.js";
@@ -342,6 +343,9 @@ export const SERVICE_SLOTS: Record<LookupSourceId, Semaphore> = {
 
 const SLOT_WAIT_MS = 30_000;
 
+/** No reputation answer needs more; larger bodies are refused while downloading. */
+export const LOOKUP_MAX_BYTES = 5_000_000;
+
 export async function lookupSource(
     source: LookupSourceId,
     indicator: Indicator,
@@ -434,7 +438,12 @@ async function fetchFromSource(
             return { ...base, status: "error", error: `The service answered HTTP ${response.status}.` };
         }
 
-        const body = await response.json().catch(() => null);
+        // Capped: a service's answer is never read past LOOKUP_MAX_BYTES.
+        const { body, tooLarge } = await readJsonLimited(response, LOOKUP_MAX_BYTES);
+
+        if (tooLarge) {
+            return { ...base, status: "error", error: `The service's answer was larger than ${LOOKUP_MAX_BYTES / 1_000_000} MB and was not read.` };
+        }
 
         if (body === null && !absentOk) {
             return { ...base, status: "error", error: "The service returned an unreadable answer." };
