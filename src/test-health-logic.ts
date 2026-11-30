@@ -80,8 +80,17 @@ const CHAIN = ["openrouter/google/gemini-3.5-flash", "openrouter/google/gemini-3
     assert(answerRow?.[0] === "answer" && answerRow?.[5] === 1234 && answerRow?.[6] === 1 && answerRow?.[7] === false, `answer row: ${JSON.stringify(answerRow)}`);
 
     const failing = databaseHealthRecorder({ warn: (m) => warnings.push(m) }, async () => { throw new Error("password authentication failed for user admin at db.internal.example"); });
-    failing({ kind: "answer", provider: null, model: null, outcome: "failed", durationMs: 1, modelCalls: 0, fallback: false });
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    // The expected database error is captured, so a passing run prints only results.
+    const errorLines: string[] = [];
+    const realError = console.error;
+    console.error = (...args: unknown[]) => void errorLines.push(args.map(String).join(" "));
+    try {
+        failing({ kind: "answer", provider: null, model: null, outcome: "failed", durationMs: 1, modelCalls: 0, fallback: false });
+        await new Promise((resolve) => setTimeout(resolve, 10));
+    } finally {
+        console.error = realError;
+    }
+    assert(errorLines.length === 1 && !errorLines[0]!.includes("db.internal.example") && !errorLines[0]!.includes("admin"), `the system log line has no connection details: ${errorLines[0]}`);
     assert(warnings.length === 1 && !warnings[0]!.includes("db.internal.example"), `failure is logged safely: ${warnings[0]}`);
     console.log("✓ the recorder clips names, prunes once a day, and logs failures without details");
 }

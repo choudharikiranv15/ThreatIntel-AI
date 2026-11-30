@@ -1,4 +1,5 @@
 
+import type { compareWithBaseline } from "./investigation-diff.js";
 import {
     investigateWithPriorPolicy,
 } from "./investigation-service.js";
@@ -54,6 +55,9 @@ function makePrior(
     };
 }
 
+/** A comparison stand-in: these cases test orchestration, not the comparison itself. */
+const noComparison = async () => null as unknown as Awaited<ReturnType<typeof compareWithBaseline>>;
+
 function makeInvestigation(): InvestigationResult {
     return {
         target: "CVE-2024-3094",
@@ -90,6 +94,7 @@ async function runTests(): Promise<void> {
                     receivedTarget = target;
                     return makePrior();
                 },
+                compare: noComparison,
                 investigate: async () => {
                     investigateCalls++;
                     return makeInvestigation();
@@ -126,6 +131,8 @@ async function runTests(): Promise<void> {
             { forceRefresh: true },
             {
                 getPrior: async () => makePrior(),
+                // The stand-in prior has no stored evidence to compare.
+                compare: noComparison,
                 investigate: async (target, options) => {
                     investigateCalls++;
 
@@ -180,6 +187,7 @@ async function runTests(): Promise<void> {
                         },
                         context: null,
                     }),
+                compare: noComparison,
                 investigate: async () => {
                     investigateCalls++;
                     return makeInvestigation();
@@ -217,6 +225,7 @@ async function runTests(): Promise<void> {
                             ageHours: 52,
                         },
                     }),
+                compare: noComparison,
                 investigate: async () => {
                     investigateCalls++;
                     return makeInvestigation();
@@ -254,6 +263,7 @@ async function runTests(): Promise<void> {
                         },
                         context: null,
                     }),
+                compare: noComparison,
                 investigate: async () => makeInvestigation(),
                 persist: async () =>
                     makePersistence({
@@ -294,6 +304,7 @@ async function runTests(): Promise<void> {
                         dependencyCalls++;
                         return makePrior();
                     },
+                    compare: noComparison,
                     investigate: async () => {
                         dependencyCalls++;
                         return makeInvestigation();
@@ -335,6 +346,7 @@ async function runTests(): Promise<void> {
                 getPrior: async () => {
                     throw new Error("tenant/user postgres.secret not found");
                 },
+                compare: noComparison,
                 investigate: async () => makeInvestigation(),
                 persist: async () => makePersistence(),
             },
@@ -370,6 +382,8 @@ async function runTests(): Promise<void> {
                 { forceRefresh: true, signal: controller.signal },
                 {
                     getPrior: async () => makePrior(),
+                    // The stand-in prior has no stored evidence to compare.
+                    compare: noComparison,
                     investigate: async (_target, options) => {
                         assert(
                             options.signal === controller.signal,

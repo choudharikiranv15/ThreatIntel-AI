@@ -70,9 +70,18 @@ async function testRecorder(): Promise<void> {
     assert(inserts() - before === 3, "the same warning later is a new answer");
 
     fail = true;
-    record({ stage: "finalize", outcome: "clean", findings: [] });
-    await tick();
+    // The expected database error is captured, so a passing run prints only results.
+    const errorLines: string[] = [];
+    const realError = console.error;
+    console.error = (...args: unknown[]) => void errorLines.push(args.map(String).join(" "));
+    try {
+        record({ stage: "finalize", outcome: "clean", findings: [] });
+        await tick();
+    } finally {
+        console.error = realError;
+    }
     assert(warnings.length === 1 && !/db\.internal|admin|5432/.test(warnings[0]), `a failure is logged without connection details: ${warnings[0]}`);
+    assert(errorLines.length === 1 && !/db\.internal|admin|5432/.test(errorLines[0]!), `the system log line has no connection details either: ${errorLines[0]}`);
 
     /* Through the gate: a throwing recorder never affects the answer. */
     const hooks = new Map<string, (event: unknown, context: unknown) => unknown>();
