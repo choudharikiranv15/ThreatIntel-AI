@@ -1,0 +1,387 @@
+{
+  "agents": {
+    "defaults": {
+      "workspace": "/home/info_dokguru/.openclaw/workspace",
+      "models": {
+        "openrouter/auto": {
+          "alias": "OpenRouter"
+        },
+        "openrouter/free": {},
+        "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free": {},
+        "openrouter/nvidia/nemotron-3.5-lightning:free": {},
+        "openrouter/cohere/north-mini-code:free": {},
+        "openrouter-private/nvidia/nemotron-3-ultra-550b-a55b:free": {},
+        "openrouter-private/nvidia/nemotron-3.5-lightning:free": {},
+        "gemini-private/gemini-3.5-flash": {},
+        "gemini-private/gemini-3.5-flash-lite": {},
+        "mistral-private/mistral-medium-latest": {}
+      },
+      "model": {
+        "primary": "gemini-private/gemini-3.5-flash-lite",
+        "fallbacks": [
+          "gemini-private/gemini-3.5-flash",
+          "openrouter-private/nvidia/nemotron-3-ultra-550b-a55b:free",
+          "openrouter-private/nvidia/nemotron-3.5-lightning:free",
+          "mistral-private/mistral-medium-latest"
+        ]
+      },
+      "maxConcurrent": 6
+    }
+  },
+  "gateway": {
+    "mode": "local",
+    "auth": "<redacted>",
+    "port": 18789,
+    "bind": "loopback",
+    "tailscale": {
+      "mode": "off",
+      "resetOnExit": "<redacted>"
+    },
+    "controlUi": {
+      "allowInsecureAuth": "<redacted>"
+    },
+    "nodes": {
+      "denyCommands": [
+        "camera.snap",
+        "camera.clip",
+        "screen.record",
+        "contacts.add",
+        "calendar.add",
+        "reminders.add",
+        "sms.send",
+        "sms.search"
+      ]
+    }
+  },
+  "session": {
+    "dmScope": "per-channel-peer"
+  },
+  "tools": {
+    "profile": "minimal",
+    "alsoAllow": [
+      "threatintel-ai-engine",
+      "web_fetch",
+      "web_search"
+    ],
+    "deny": [
+      "group:runtime",
+      "group:fs",
+      "group:sessions",
+      "group:automation",
+      "group:nodes",
+      "group:ui",
+      "skill_workshop",
+      "cron"
+    ],
+    "exec": {
+      "security": "deny",
+      "ask": "off"
+    }
+  },
+  "wizard": {
+    "securityAcknowledgedAt": "<redacted>",
+    "lastRunAt": "<redacted>",
+    "lastRunVersion": "<redacted>",
+    "lastRunCommand": "<redacted>",
+    "lastRunMode": "<redacted>"
+  },
+  "meta": {
+    "lastTouchedVersion": "<redacted>",
+    "lastTouchedAt": "<redacted>"
+  },
+  "plugins": {
+    "entries": {
+      "openrouter": {
+        "enabled": true
+      },
+      "discord": {
+        "enabled": true
+      },
+      "threatintel-ai-engine": {
+        "enabled": true,
+        "hooks": {
+          "allowConversationAccess": "<redacted>"
+        },
+        "config": {
+          "nvdApiKey": "<redacted>",
+          "watchEnabled": true,
+          "watchNotifyTarget": "channel:1538206438483165267",
+          "watchTickMinutes": 5,
+          "feedEnabled": true,
+          "feedNotifyTarget": "channel:1571058524073631814",
+          "requestTimeoutMs": 30000,
+          "abuseipdbApiKey": "<redacted>",
+          "virustotalApiKey": "<redacted>",
+          "mxtoolboxApiKey": "<redacted>",
+          "feedSecurityProducts": [
+            "Microsoft Defender",
+            "Defender for Endpoint",
+            "Defender for Office 365",
+            "Defender for Identity",
+            "Defender for Cloud",
+            "Defender XDR",
+            "Microsoft Entra",
+            "Entra ID",
+            "Azure AD",
+            "Azure Active Directory",
+            "Microsoft Sentinel",
+            "Azure Sentinel",
+            "Fluency SIEM",
+            "Fluency Security",
+            "SentinelOne Singularity",
+            "SentinelOne agent",
+            "SentinelOne Windows Agent",
+            "SentinelOne Linux Agent",
+            "CrowdStrike Falcon",
+            "Falcon sensor",
+            "TheHive",
+            "StrangeBee",
+            "PAN-OS",
+            "GlobalProtect"
+          ],
+          "feedLogSources": [
+            "Microsoft 365",
+            "Office 365",
+            "O365",
+            "Exchange Online",
+            "SharePoint Online",
+            "AWS",
+            "CloudTrail",
+            "GuardDuty",
+            "Azure"
+          ],
+          "privacyGatewayEnabled": true,
+          "piiTerms": "<1 terms>",
+          "triageChannels": [
+            "1573706616367358113"
+          ],
+          "triageBotUserId": "1538204745137655858"
+        }
+      }
+    },
+    "load": {
+      "paths": [
+        "/home/info_dokguru/ThreatIntel-AI"
+      ]
+    },
+    "allow": [
+      "threatintel-ai-engine",
+      "openrouter",
+      "discord",
+      "memory-core"
+    ],
+    "bundledDiscovery": "<redacted>"
+  },
+  "auth": "<redacted>",
+  "channels": {
+    "discord": {
+      "enabled": true,
+      "token": "<redacted>",
+      "guilds": {
+        "1538206438483165264": {
+          "requireMention": true,
+          "channels": {
+            "1538206438483165267": {
+              "enabled": true,
+              "autoThread": true,
+              "autoThreadName": "message",
+              "autoArchiveDuration": "1440"
+            },
+            "1573706616367358113": {
+              "enabled": true,
+              "autoThread": false,
+              "requireMention": false
+            },
+            "1571058524073631814": {
+              "enabled": true,
+              "autoThread": true,
+              "autoThreadName": "message",
+              "autoArchiveDuration": "1440"
+            }
+          }
+        }
+      },
+      "streaming": {
+        "mode": "off",
+        "progress": {
+          "toolProgress": false
+        }
+      }
+    }
+  },
+  "commands": {
+    "ownerAllowFrom": [
+      "discord:1068526780845146223"
+    ],
+    "allowFrom": {
+      "discord": [
+        "user:1068526780845146223"
+      ]
+    },
+    "restart": false
+  },
+  "skills": {
+    "entries": {
+      "1password": "<redacted>",
+      "blogwatcher": {
+        "enabled": false
+      },
+      "blucli": {
+        "enabled": false
+      },
+      "camsnap": {
+        "enabled": false
+      },
+      "coding-agent": {
+        "enabled": false
+      },
+      "eightctl": {
+        "enabled": false
+      },
+      "gemini": {
+        "enabled": false
+      },
+      "gh-issues": {
+        "enabled": false
+      },
+      "gifgrep": {
+        "enabled": false
+      },
+      "github": {
+        "enabled": false
+      },
+      "gog": {
+        "enabled": false
+      },
+      "goplaces": {
+        "enabled": false
+      },
+      "himalaya": {
+        "enabled": false
+      },
+      "mcporter": {
+        "enabled": false
+      },
+      "nano-pdf": {
+        "enabled": false
+      },
+      "obsidian": {
+        "enabled": false
+      },
+      "openai-whisper": {
+        "enabled": false
+      },
+      "openai-whisper-api": {
+        "enabled": false
+      },
+      "openhue": {
+        "enabled": false
+      },
+      "oracle": {
+        "enabled": false
+      },
+      "ordercli": {
+        "enabled": false
+      },
+      "sag": {
+        "enabled": false
+      },
+      "session-logs": {
+        "enabled": false
+      },
+      "sherpa-onnx-tts": {
+        "enabled": false
+      },
+      "songsee": {
+        "enabled": false
+      },
+      "sonoscli": {
+        "enabled": false
+      },
+      "spotify-player": {
+        "enabled": false
+      },
+      "summarize": {
+        "enabled": false
+      },
+      "trello": {
+        "enabled": false
+      },
+      "video-frames": {
+        "enabled": false
+      },
+      "xurl": {
+        "enabled": false
+      }
+    }
+  },
+  "models": {
+    "providers": {
+      "openrouter-private": {
+        "baseUrl": "http://127.0.0.1:18790/openrouter",
+        "apiKey": "<redacted>",
+        "api": "openai-completions",
+        "timeoutSeconds": "<redacted>",
+        "models": [
+          {
+            "id": "nvidia/nemotron-3-ultra-550b-a55b:free",
+            "name": "Nemotron 3 Ultra (private)",
+            "contextWindow": 1000000,
+            "maxTokens": 65536
+          },
+          {
+            "id": "nvidia/nemotron-3.5-lightning:free",
+            "name": "Nemotron 3.5 Lightning (private)",
+            "contextWindow": 1000000,
+            "maxTokens": 65536
+          }
+        ]
+      },
+      "gemini-private": {
+        "baseUrl": "http://127.0.0.1:18790/gemini",
+        "apiKey": "<redacted>",
+        "api": "openai-completions",
+        "timeoutSeconds": "<redacted>",
+        "models": [
+          {
+            "id": "gemini-3.5-flash",
+            "name": "Gemini 3.5 Flash (private)",
+            "contextWindow": 1048576,
+            "maxTokens": 65536
+          },
+          {
+            "id": "gemini-3.5-flash-lite",
+            "name": "Gemini 3.5 Flash Lite (private)",
+            "contextWindow": 1048576,
+            "maxTokens": 65536
+          }
+        ]
+      },
+      "mistral-private": {
+        "baseUrl": "http://127.0.0.1:18790/mistral",
+        "apiKey": "<redacted>",
+        "api": "openai-completions",
+        "timeoutSeconds": "<redacted>",
+        "models": [
+          {
+            "id": "mistral-medium-latest",
+            "name": "Mistral Medium (private)",
+            "contextWindow": 131072,
+            "maxTokens": 32768
+          }
+        ]
+      }
+    }
+  },
+  "messages": {
+    "queue": {
+      "mode": "followup",
+      "byChannel": {
+        "discord": "followup"
+      },
+      "cap": 50,
+      "drop": "summarize",
+      "debounceMs": 500
+    }
+  }
+}
