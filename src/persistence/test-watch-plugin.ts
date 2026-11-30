@@ -81,7 +81,33 @@ type Factory = (context: Record<string, unknown>) => AgentTool | AgentTool[] | n
 
 const staticTools = new Map<string, AgentTool>();
 const factories: Factory[] = [];
-const hooks = new Map<string, (event: Record<string, unknown>, context: Record<string, unknown>) => unknown>();
+type HookHandler = (event: Record<string, unknown>, context: Record<string, unknown>) => unknown;
+const registered = new Map<string, HookHandler[]>();
+
+/*
+ * Every handler a plugin registers for a hook runs, as in OpenClaw: several
+ * parts of the plugin listen to after_tool_call (the answer gate, the
+ * hunting guard). The first result a handler returns is the hook's result.
+ */
+const hooks = {
+    get(name: string): HookHandler | undefined {
+        const list = registered.get(name);
+
+        if (!list?.length) return undefined;
+
+        return (event, context) => {
+            let result: unknown;
+
+            for (const handler of list) {
+                const value = handler(event, context);
+
+                if (result === undefined && value !== undefined) result = value;
+            }
+
+            return result;
+        };
+    },
+};
 const services: { id: string; start: (ctx: unknown) => Promise<void>; stop: () => Promise<void>; tick: () => Promise<void> }[] = [];
 
 entry.register({
@@ -101,7 +127,7 @@ entry.register({
         }
     },
     on: (name: string, handler: (event: Record<string, unknown>, context: Record<string, unknown>) => unknown) => {
-        hooks.set(name, handler);
+        registered.set(name, [...(registered.get(name) ?? []), handler]);
     },
     registerService: (service: (typeof services)[number]) => {
         services.push(service);
