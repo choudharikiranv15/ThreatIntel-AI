@@ -3,6 +3,7 @@
  * restarts, deduplication, updates, limits, provider failures, leases, and
  * delivery through the shared outbox. Sources are replaced by fixed items.
  */
+import "./test-database-guard.js";
 import type { ScopeConfig } from "../feed/classify.js";
 import { runFeedCycleIfDue, type FeedCycleDeps } from "../feed/cycle.js";
 import type { FeedSettings } from "../feed/runtime.js";

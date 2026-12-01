@@ -1,3 +1,4 @@
+import "./test-database-guard.js";
 import { checkDatabaseConnection, closeDatabase } from "./db.js";
 
 async function main(): Promise<void> {

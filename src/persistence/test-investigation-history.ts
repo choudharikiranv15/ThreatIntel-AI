@@ -1,3 +1,4 @@
+import "./test-database-guard.js";
 import {
   findInvestigationHistory,
 } from "./investigation-history.js";

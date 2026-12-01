@@ -3,6 +3,7 @@
  * trips, and the same re-derivation the plugin uses. Each change category has a
  * case that must produce it, and a near miss that must not.
  */
+import "./test-database-guard.js";
 import { investigateCve } from "../engine.js";
 import { viewFromContext } from "../tool-result.js";
 import type { ProviderResult, SourceId } from "../types.js";

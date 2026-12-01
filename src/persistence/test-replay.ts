@@ -2,6 +2,7 @@
  * Runs against real Postgres. Checks the migrated schema's guarantees, and that
  * replay reproduces an investigation and notices tampering.
  */
+import "./test-database-guard.js";
 import { randomUUID } from "node:crypto";
 
 import { investigateCve } from "../engine.js";

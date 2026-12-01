@@ -3,6 +3,7 @@
  * found for an indicator, the current lookup is excluded, defanged article
  * indicators match, and a retro-hunt alert is queued once.
  */
+import "./test-database-guard.js";
 import { randomUUID } from "node:crypto";
 
 import { insertRetroAlert } from "../feed/store.js";

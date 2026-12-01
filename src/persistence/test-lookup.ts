@@ -2,6 +2,7 @@
  * Indicator lookups against real PostgreSQL: the cache, daily budgets, the
  * per-person hourly limit, recording, and pruning.
  */
+import "./test-database-guard.js";
 import { randomUUID } from "node:crypto";
 
 import type { Indicator } from "../lookup/indicator.js";

@@ -3,6 +3,7 @@
  * change detection through Phase 4, deduplication, and delivery recovery.
  * Providers and Discord are faked; everything else is the production code.
  */
+import "./test-database-guard.js";
 import { investigateCve } from "../engine.js";
 import type { ProviderResult, SourceId } from "../types.js";
 import type { Deliverer, DeliveryResult } from "../watch/delivery.js";

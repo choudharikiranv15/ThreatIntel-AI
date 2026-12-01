@@ -1,3 +1,4 @@
+import "./test-database-guard.js";
 import { investigateCve } from "../engine.js";
 import type { ProviderResult } from "../types.js";
 import { db } from "./db.js";

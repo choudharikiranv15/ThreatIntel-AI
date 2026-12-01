@@ -2,6 +2,7 @@
  * The accuracy log against real PostgreSQL: checks are recorded in the
  * background, the constraints hold, and the owner's report counts them.
  */
+import "./test-database-guard.js";
 import { accuracyReport, databaseRecorder } from "../verification/accuracy-log.js";
 import { db } from "./db.js";
 

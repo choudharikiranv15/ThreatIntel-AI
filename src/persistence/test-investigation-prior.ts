@@ -1,3 +1,4 @@
+import "./test-database-guard.js";
 import {
     getPriorInvestigation,
 } from "./investigation-prior.js";

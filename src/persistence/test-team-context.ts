@@ -2,6 +2,7 @@
  * Correlation against real PostgreSQL: the queries read the team's records
  * for a CVE and for a host's listed CVEs, and count exactly what was written.
  */
+import "./test-database-guard.js";
 import { randomUUID } from "node:crypto";
 
 import { cveTeamContext, relatedCves } from "../correlation/team-context.js";

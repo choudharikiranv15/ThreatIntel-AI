@@ -2,6 +2,7 @@
  * The activity report against real PostgreSQL: every number in it changes by
  * exactly the records written, and owner-only sections stay with the owner.
  */
+import "./test-database-guard.js";
 import { randomUUID } from "node:crypto";
 
 import { activityReport, type ActivityReport } from "../report/weekly.js";

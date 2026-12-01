@@ -1,4 +1,5 @@
 
+import "./test-database-guard.js";
 import { randomUUID } from "node:crypto";
 import { db, closeDatabase } from "./db.js";
 import { persistInvestigation } from "./persist-investigation.js";

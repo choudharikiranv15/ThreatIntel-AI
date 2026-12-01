@@ -3,6 +3,7 @@
  * background, the constraints hold, and every number in the owner's report
  * matches the rows written.
  */
+import "./test-database-guard.js";
 import { databaseHealthRecorder, healthReport, setModelChain } from "../health/health.js";
 import { db } from "./db.js";
 

@@ -2,6 +2,7 @@
  * MXToolbox checks against real PostgreSQL: the cache, the daily budget, the
  * per-person hourly limit, recording, and pruning. Headers are never stored.
  */
+import "./test-database-guard.js";
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";

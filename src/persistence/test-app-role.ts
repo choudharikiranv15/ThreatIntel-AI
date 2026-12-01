@@ -2,6 +2,7 @@
  * The least-privilege database role from migration 004, on real PostgreSQL:
  * it can do everything the plugin does, and nothing else.
  */
+import "./test-database-guard.js";
 import pg from "pg";
 
 import { db } from "./db.js";

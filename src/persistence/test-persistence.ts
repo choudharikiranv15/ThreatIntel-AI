@@ -1,3 +1,4 @@
+import "./test-database-guard.js";
 import { db, closeDatabase } from "./db.js";
 import { persistInvestigation } from "./persist-investigation.js";
 import type { InvestigationResult } from "../types.js";

@@ -4,6 +4,7 @@
  * and the answer-gate hooks. Real PostgreSQL. Only the network (fetch) and the
  * Discord send are replaced.
  */
+import "./test-database-guard.js";
 import { createHookHost } from "../test-host.js";
 import entry from "../index.js";
 import { setWatchDelivererForTesting } from "../watch/runtime.js";

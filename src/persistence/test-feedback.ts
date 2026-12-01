@@ -2,6 +2,7 @@
  * Analyst feedback against real PostgreSQL: one active mark per analyst per
  * target, withdrawal, counts for team memory, and the owner's review.
  */
+import "./test-database-guard.js";
 import { databaseFeedbackStore as store, feedbackCounts } from "../feedback/feedback.js";
 import { db } from "./db.js";
 

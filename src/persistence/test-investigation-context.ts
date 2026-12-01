@@ -1,3 +1,4 @@
+import "./test-database-guard.js";
 import {
     getInvestigationContext,
 } from "./investigation-context.js";
