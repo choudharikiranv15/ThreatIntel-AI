@@ -6,3 +6,4 @@ dist/
 
 threatintel-data.sql
 __pycache__/
+.test-build/
