@@ -4,7 +4,7 @@
  * user, query values or stack.
  */
 
-import { cleanDatabaseMessage, safeDatabaseError } from "../src/persistence/db.js";
+import { cleanDatabaseMessage, db, DB_CONNECT_TIMEOUT_MS, safeDatabaseError } from "../src/persistence/db.js";
 
 const failures: string[] = [];
 const assert = (condition: boolean, message: string) => { if (!condition) failures.push(message); };
@@ -50,6 +50,11 @@ try {
 } finally {
     console.error = original;
 }
+
+// A busy VM reaching a database on another continent needs more than 5 s to connect (no connection is made here).
+const poolOptions = (db as unknown as { options: { connectionTimeoutMillis?: number } }).options;
+assert(DB_CONNECT_TIMEOUT_MS >= 15_000 && poolOptions.connectionTimeoutMillis === DB_CONNECT_TIMEOUT_MS, `the pool waits ${DB_CONNECT_TIMEOUT_MS} ms to connect: ${poolOptions.connectionTimeoutMillis}`);
+await db.end();
 
 if (failures.length > 0) {
     console.error("\n❌ Database logging tests FAILED\n");

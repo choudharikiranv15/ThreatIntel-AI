@@ -41,6 +41,14 @@ export function resolveSsl(
 
 const host = process.env.THREATINTEL_DB_HOST ?? "localhost";
 
+/**
+ * The database is on another continent and the gateway VM is small: when its
+ * CPU is busy (a build, a restart) the TLS handshake alone can pass 5 seconds,
+ * and a whole feed or watch cycle was lost to "connection timeout". 15 seconds
+ * still fails a dead database quickly.
+ */
+export const DB_CONNECT_TIMEOUT_MS = 15_000;
+
 const poolConfig: PoolConfig = {
     host,
     ssl: resolveSsl(host, process.env),
@@ -52,7 +60,7 @@ const poolConfig: PoolConfig = {
     max: Number(process.env.THREATINTEL_DB_POOL_SIZE ?? 10),
 
     idleTimeoutMillis: 30_000,
-    connectionTimeoutMillis: 5_000,
+    connectionTimeoutMillis: DB_CONNECT_TIMEOUT_MS,
 };
 
 export const db = new Pool(poolConfig);
