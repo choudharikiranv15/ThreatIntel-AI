@@ -1,12 +1,26 @@
 name: CI
 
+# Every push and pull request is tested. A push to main that passes is also
+# packaged: the gateway VM deploys that package itself (deploy/gcp/auto-deploy.sh)
+# once it sees this run succeed, so GitHub needs no access to Google Cloud.
+
 on:
   push:
   pull_request:
 
+# Read-only: no job can write to the repository, its releases or its settings.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # Never cancel a run on main: the VM deploys only commits whose run succeeded.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
 
     services:
       postgres:
@@ -22,6 +36,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
 
+    # A throwaway database in this job's container: the only place the database suites run.
     env:
       THREATINTEL_DB_HOST: localhost
       THREATINTEL_DB_PORT: 5432
@@ -31,20 +46,32 @@ jobs:
       PGPASSWORD: postgres
 
     steps:
-      - uses: actions/checkout@v4
+      # Actions are pinned to the exact commit of a release at least two weeks old.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           cache: npm
 
+      - name: Secret scan
+        run: bash deploy/ci/secret-scan.sh
+
       - run: npm ci
+
+      - name: Runtime dependency audit
+        run: npm audit --omit=dev --audit-level=high
 
       - name: Offline tests
         run: npm test
 
       - name: Plugin manifest
         run: npm run validate
+
+      - name: Deployment script tests
+        run: bash tests/deploy/test-auto-deploy.sh
 
       - name: Apply schema and migrations
         run: |
@@ -55,3 +82,18 @@ jobs:
 
       - name: Database tests
         run: npm run test:database
+
+      # Only a push to main is deployed; the package is the build every step above tested.
+      - name: Package for the gateway VM
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: bash deploy/ci/package.sh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: plugin-${{ github.sha }}
+          path: |
+            release/plugin-${{ github.sha }}.tar.gz
+            release/plugin-${{ github.sha }}.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 30
