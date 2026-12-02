@@ -43,9 +43,32 @@ In Discord, the owner can ask the bot for its health report (model failures, fal
 4. **Plugin failed to load** (`threatintel-ai-engine failed during load`): the bot runs without its tools and its privacy gateway, so it cannot answer. Roll back the last deploy (below).
 5. **Slow answers** (over 90 seconds): check the owner health report; Flash-Lite answers first, and the VM's CPU is the usual limit.
 
-## Deploy a new version (2026-11-30)
+## How a release reaches production
 
-Only from main, after CI is green.
+A merge to main is a release. Nothing else deploys.
+
+1. **CI** (GitHub Actions, `.github/workflows/ci.yml`) runs on every push: secret scan, runtime dependency audit, all offline tests, plugin manifest, deployment-script tests, then the database suites in a throwaway PostgreSQL. On main, it then packages the tested build (`deploy/ci/package.sh`) as the artifact `plugin-<commit>`.
+2. **The VM pulls it** (`deploy/gcp/auto-deploy.sh`, every 5 minutes from a systemd user timer). It deploys the head of main only if CI passed for exactly that commit, the package's checksum, commit and version match, and it is a fast-forward of what runs. It never builds on the VM.
+3. **Health check and rollback:** after the restart it waits up to 6 minutes for Discord, the privacy gateway and a clean plugin load. If any is missing, it puts the previous build and commit back, restarts, and never retries that commit.
+
+GitHub has no access to Google Cloud; the VM reads GitHub with a read-only token (Actions: read, this repository only). GitHub's free plan cannot require CI before a merge on a private repository, so the VM enforces it: a commit whose CI failed is never deployed.
+
+## Automatic deploys: status, on, off
+
+```bash
+bash ~/ThreatIntel-AI/deploy/gcp/install-auto-deploy.sh status   # timer, what runs, last log lines
+bash ~/ThreatIntel-AI/deploy/gcp/install-auto-deploy.sh off      # before any manual work on the VM
+bash ~/ThreatIntel-AI/deploy/gcp/install-auto-deploy.sh on       # asks for the token the first time
+bash ~/ThreatIntel-AI/deploy/gcp/install-auto-deploy.sh token    # a new token (they expire)
+bash ~/ThreatIntel-AI/deploy/gcp/auto-deploy.sh --dry-run        # check CI and the package now, change nothing
+tail -20 ~/.local/state/threatintel-deploy/deploy.log
+```
+
+A commit that failed is listed in `~/.local/state/threatintel-deploy/failed` and skipped. Fix it with a new commit on main; to retry the same commit, delete its line. With the optional `~/.config/threatintel/deploy-notify` holding `channel:<id>`, each deploy posts one line to that channel.
+
+## Deploy by hand (fallback, 2026-11-30)
+
+Only when the pipeline cannot run (no token, GitHub down). Turn automatic deploys off first, and run nothing else on the VM meanwhile.
 
 ```bash
 cd ~/ThreatIntel-AI
@@ -57,9 +80,13 @@ install -m 600 deploy/workspace/AGENTS.md ~/.openclaw/workspace/AGENTS.md
 systemctl --user restart openclaw-gateway.service
 ```
 
-Then check health. Changes that touch only `deploy/` or tests need the pull only, no build or restart.
+Then check health.
 
-## Roll back a deploy (2026-11-28)
+## Roll back a deploy
+
+The pipeline rolls back by itself when the new version is not healthy. To go back to an earlier version that was healthy but wrong, **revert the bad commit on main** (a normal commit by the repository owner): CI tests it and the VM deploys it like any release. The build the pipeline replaced last is kept in `~/ThreatIntel-AI/dist.previous`.
+
+By hand, when the pipeline is off (2026-11-28):
 
 ```bash
 cd ~/ThreatIntel-AI
@@ -70,7 +97,7 @@ NODE_OPTIONS=--max-old-space-size=1800 npm run build
 systemctl --user restart openclaw-gateway.service
 ```
 
-Then revert the bad commit on main (as the repository owner, with a normal commit), and return the VM to main with `git checkout main && git pull --ff-only`.
+Then revert the bad commit on main and return the VM to main with `git checkout main && git pull --ff-only`.
 
 ## Roll back an OpenClaw upgrade (2026-11-28)
 

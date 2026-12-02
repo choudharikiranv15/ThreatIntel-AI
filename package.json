@@ -75,7 +75,8 @@
     "test:health": "node ./.test-build/tests/persistence/test-health.js",
     "test:feedback": "node ./.test-build/tests/persistence/test-feedback.js",
     "test:activity-report": "node ./.test-build/tests/persistence/test-activity-report.js",
-    "test:team-context": "node ./.test-build/tests/persistence/test-team-context.js"
+    "test:team-context": "node ./.test-build/tests/persistence/test-team-context.js",
+    "test:deploy": "bash tests/deploy/test-auto-deploy.sh"
   },
   "dependencies": {
     "pg": "^8.23.0",
