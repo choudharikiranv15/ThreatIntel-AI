@@ -17,6 +17,11 @@ export XDG_RUNTIME_DIR=/run/user/$(id -u) PATH="$HOME/.npm-global/bin:$PATH"
 
 The VM is an e2-micro (1 GB). After any restart the CPU is starved for 2 to 5 minutes: Discord can time out once, model answers are slow, then it settles. Do not restart again during that time.
 
+**Two rules learned the hard way:**
+
+- **Never run the database test suites anywhere but CI.** They delete rows and change the app role's password. On 2026-11-30 they ran against production from a PC whose shell held the admin login (see `production-changes.md`). They now refuse any non-local host; never rely on that.
+- **Nothing else runs on the VM during a build.** A build needs most of the memory; on 2026-12-01 a build plus an evaluation made the VM swap and the bot froze for an hour. Run long jobs detached (`setsid nohup ... &`) so a dropped SSH session cannot stop them half way.
+
 ## Is it healthy?
 
 ```bash
