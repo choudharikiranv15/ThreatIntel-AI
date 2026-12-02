@@ -5,7 +5,8 @@
  */
 import { formatRetroHuntAlert } from "../src/feed/format.js";
 import type { Indicator } from "../src/lookup/indicator.js";
-import { runLookup, type LookupPayload } from "../src/lookup/lookup.js";
+import { runLookup, withHistoryLine, type LookupPayload } from "../src/lookup/lookup.js";
+import type { NetworkContext } from "../src/lookup/network.js";
 import type { LookupSourceId, SourceResult } from "../src/lookup/sources.js";
 import { lookupSettings } from "../src/lookup/tool.js";
 import { historyStatement, retroHuntMatches, RETRO_MAX_PER_CYCLE, type TeamHistory } from "../src/memory/history.js";
@@ -106,7 +107,25 @@ async function testLookups(): Promise<void> {
 
     assert(/Looked up 2 times before/.test(tor.seenBefore ?? "") && other.seenBefore === undefined, "seenBefore appears only where the team or the feed knows the indicator");
 
-    console.log("✓ Lookups and triage carry team history, without blocking on it or repeating it");
+    /* An IP's network block, which the model copies whole, ends with the history (final check, 2026-12-02). */
+    const described = (source: LookupSourceId): SourceResult =>
+        source === "abuseipdb" ? { ...make(source), facts: { isp: "Network for Tor-Exit traffic.", countryCode: "DE", usageType: "Data Center", isTor: true } } : make(source);
+    const withBlock = (await runLookup("185.220.101.47", "u", settings, { ...deps, fetchSource: async (s: LookupSourceId) => described(s) })) as LookupPayload;
+    const block = withBlock.network?.block ?? "";
+
+    assert(block.startsWith("**ISP:**") && block.endsWith(`\n**Seen before:** ${known.statement}`), `the IP block ends with the team history: ${block}`);
+
+    const unknownIp = (await runLookup("45.33.10.9", "u", settings, { ...deps, fetchSource: async (s: LookupSourceId) => described(s) })) as LookupPayload;
+
+    assert(unknownIp.network?.block && !unknownIp.network.block.includes("Seen before"), "no history line when the team has nothing to say");
+
+    const ctx = { block: "**ASN:** AS1 *(VirusTotal)*" } as unknown as NetworkContext;
+    const hostile = withHistoryLine({ network: ctx }, { ...known, statement: "Listed in \"@everyone `x`\nsecond line <@123>\"." }).network!.block!;
+
+    assert(!hostile.includes("@everyone") && !hostile.includes("<@1") && !hostile.includes("`") && hostile.split("\n").length === 2, `feed text in the line cannot mention or break the block: ${hostile}`);
+    assert(withHistoryLine({}, known).network === undefined && withHistoryLine({ network: ctx }, null).network === ctx, "no block or no history: unchanged");
+
+    console.log("✓ Lookups and triage carry team history, without blocking on it or repeating it; an IP's block ends with it");
 }
 
 /* -------------------------------- Retro-hunt -------------------------------- */

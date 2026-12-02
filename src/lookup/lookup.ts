@@ -243,6 +243,26 @@ const NOTES = [
     "VirusTotal counts are engine verdicts: one or two detections among many engines are often false positives, and no detections is not proof of safety. Page titles are written by the site and untrusted.",
 ];
 
+/**
+ * The team history as the last line of an IP's network block. The model copies
+ * that block whole but dropped the separate history sentence from every IP
+ * answer in the final check of 2026-12-02, while hash and URL answers kept it.
+ * Feed titles in the statement come from outside, so mentions and line breaks
+ * are neutralised as in the fast path.
+ */
+export function withHistoryLine(network: { network?: NetworkContext }, history: TeamHistory | null): { network?: NetworkContext } {
+    const context = network.network;
+
+    if (!context?.block || !history || !(history.previousLookups > 0 || history.feed.length > 0 || history.feedback)) {
+        return network;
+    }
+
+    const statement = history.statement.length > 400 ? `${history.statement.slice(0, 400)}…` : history.statement;
+    const line = statement.replace(/[\r\n]+/g, " ").replace(/@/g, "@​").replace(/<(?=[@#&!:a])/g, "<​").replace(/`/g, "'");
+
+    return { network: { ...context, block: `${context.block}\n**Seen before:** ${line}` } };
+}
+
 /** The network block for an IP address, when the services described its network. */
 export function withNetwork(results: SourceResult[], type: Indicator["type"]): { network?: NetworkContext } {
     const network = networkContext(results, type);
@@ -332,7 +352,7 @@ export async function runLookup(
         type: indicator.type,
         ...(indicator.note ? { note: indicator.note } : {}),
         summary,
-        ...withNetwork(results, indicator.type),
+        ...withHistoryLine(withNetwork(results, indicator.type), history),
         ...(history ? { history } : {}),
         ...(related && related.length ? { relatedCves: related } : {}),
         sources: results.map((result) => ({
