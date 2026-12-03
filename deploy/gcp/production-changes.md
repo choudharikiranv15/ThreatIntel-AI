@@ -4,6 +4,9 @@ Changes made to the production server outside the code, newest first. The settin
 
 | Date (UTC) | Change | Why |
 |---|---|---|
+| 2026-12-03 | `feedLogSources`: "AWS" replaced by CloudTrail, GuardDuty, AWS IAM, IAM Identity Center, AWS credentials, AWS access keys, AWS keys; `feedSecurityProducts`: "Windows Defender" added | Feed audit: "AWS" matched every AWS developer-tool bulletin (17 headlines, 2 relevant); news calls Microsoft Defender Antivirus "Windows Defender" |
+| 2026-12-03 | Deployed 1.1.0 from CI's package (no build on the VM): news reporting an attack on our tools (P2) or log sources (P3) is posted without a CVE | Feed audit: attacks on Microsoft 365, Entra and Defender were dropped (7 stories since 2026-11-18) |
+| 2026-12-03 | Deployed 1.0.0 from CI's package (no build on the VM), tagged `v1.0.0` | The stable baseline; automatic deploys stay off until the read-only GitHub token is installed |
 | 2026-12-02 | Deployed 0.36.6 (an IP's network block ends with the team history) | Every IP answer written by the model dropped the history (final check) |
 | 2026-12-02 | Deployed 0.36.5 (database connect timeout 15 s, not 5) | 26 feed and watch cycles in 48 hours failed to connect while the CPU was busy |
 | 2026-12-01 | **Incident, about 04:52 to 05:50:** the bot froze (event loop blocked up to 104 s, Discord dropped twice, no model calls) | A build (1.8 GB heap) ran together with the live evaluation on the 1 GB VM and it swapped. Rule since: nothing else runs on the VM during a build |

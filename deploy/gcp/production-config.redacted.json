@@ -137,7 +137,8 @@
             "TheHive",
             "StrangeBee",
             "PAN-OS",
-            "GlobalProtect"
+            "GlobalProtect",
+            "Windows Defender"
           ],
           "feedLogSources": [
             "Microsoft 365",
@@ -145,10 +146,14 @@
             "O365",
             "Exchange Online",
             "SharePoint Online",
-            "AWS",
             "CloudTrail",
             "GuardDuty",
-            "Azure"
+            "Azure",
+            "AWS IAM",
+            "IAM Identity Center",
+            "AWS credentials",
+            "AWS access keys",
+            "AWS keys"
           ],
           "privacyGatewayEnabled": true,
           "piiTerms": "<1 terms>",
