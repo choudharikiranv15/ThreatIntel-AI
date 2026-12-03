@@ -252,7 +252,12 @@ function testPriorities(): void {
 
     assert(unstated.priority === "P3" && unstated.reasons.some((r) => /the source states no severity/.test(r)), "an advisory with no stated severity for an in-scope security product is P3, and says so");
     assert(evaluated({ title: "FortiGate cosmetic issue", severity: "low" }).priority === "ignore", "a low-severity advisory stays filtered");
-    assert(evaluated({ source: "cybersecuritynews", title: "Attackers disable FortiGate logging", severity: "unknown", news: true }).priority === "ignore", "a news article that only mentions the tool does not qualify");
+    assert(evaluated({ source: "cybersecuritynews", title: "FortiGate logging explained for new admins", severity: "unknown", news: true }).priority === "ignore", "a news article that only mentions the tool does not qualify");
+
+    // The advisory rule never applies to news; since 2026-12-03 an attack on the tool in a headline is posted by its own rule.
+    const disabled = evaluated({ source: "cybersecuritynews", title: "Attackers disable FortiGate logging", severity: "unknown", news: true });
+
+    assert(disabled.priority === "P2" && !disabled.reasons.some((r) => /advisory for an in-scope security product/.test(r)) && disabled.reasons.some((r) => /describes an attack on or through FortiGate/.test(r)), `a reported attack on our tool, not an advisory: ${disabled.reasons.join("; ")}`);
     assert(evaluated({ source: "unit42", title: "Loader abuses FortiGate", severity: "unknown", research: true }).priority === "ignore", "nor does a research article without indicators");
     assert(evaluated({ source: "aws", title: "Issue in an AWS SDK", severity: "unknown", platforms: ["AWS"] }).priority === "ignore", "a log-source match with no severity stays filtered");
 
@@ -311,13 +316,80 @@ function testNewsAboutOurTools(): void {
 
     assert(confirmed.priority === "P2" && confirmed.reasons.some((r) => /vendor confirmed or fixed a flaw in an in-scope security product/.test(r)), `a confirmed flaw in our tool is P2: ${confirmed.reasons.join("; ")}`);
 
-    for (const title of ["FortiGate Vulnerability Lets Attackers Bypass Login", "FortiGate Hardening Tips for Admins", "Hackers Test Malware Against FortiGate Until It Runs", "Weekly roundup: patches released for many products"]) {
-        assert(evaluated({ source: "cybersecuritynews", news: true, title, text: "FortiGate fixes a vulnerability." }).priority === "ignore", `no vendor confirmation or fix in the headline: ${title}`);
+    for (const title of ["FortiGate Vulnerability Lets Attackers Bypass Login", "FortiGate Hardening Tips for Admins", "Weekly roundup: patches released for many products"]) {
+        assert(evaluated({ source: "cybersecuritynews", news: true, title, text: "FortiGate fixes a vulnerability." }).priority === "ignore", `no vendor confirmation or fix, and no attack, in the headline: ${title}`);
     }
+
+    /* Since 2026-12-03 an attack on one of our tools is posted without a CVE (see testReportedAttacks). */
+    const tested = evaluated({ source: "cybersecuritynews", news: true, title: "Hackers Test Malware Against FortiGate Until It Runs", text: "FortiGate fixes a vulnerability." });
+
+    assert(tested.priority === "P2" && !tested.reasons.some((r) => /vendor confirmed/.test(r)), "an attack on our tool is P2, not a vendor-confirmed flaw");
 
     assert(!evaluated({ title: "Fortinet Confirms FortiGate Vulnerability" }).reasons.some((r) => /news report says/.test(r)), "the headline rule is for news only; vendor advisories keep their own rules");
 
     console.log("✓ News that our tools are exploited, or have a confirmed flaw, is posted as P2");
+}
+
+/* ---------------------- Reported attacks on our stack ---------------------- */
+
+function testReportedAttacks(): void {
+    // The production lists of 2026-12-03, AWS narrowed to the services we log.
+    const ours: ScopeConfig = {
+        ...EMPTY,
+        securityProducts: ["Microsoft Defender", "Defender for Endpoint", "Windows Defender", "Microsoft Entra", "Entra ID", "PAN-OS", "GlobalProtect"],
+        logSources: ["Microsoft 365", "Exchange Online", "SharePoint Online", "CloudTrail", "GuardDuty", "AWS IAM", "IAM Identity Center", "AWS credentials", "AWS access keys", "AWS keys", "Azure"],
+    };
+    const news = (title: string, text = "") => evaluated({ source: "cybersecuritynews", news: true, title, text, exploitationClaim: exploitationClaimIn(`${title}\n${text}`) === "reported" ? "reported" : null }, ours);
+
+    /* Headlines from the feed audit of 2026-12-03 that were dropped and should be posted. */
+    for (const [title, priority] of [
+        ["Hackers Continue EvilTokens Phishing After Microsoft Takedown to Hijack Microsoft 365 Accounts", "P3"],
+        ["Hackers Bypass MFA Through Phone Scams to Access Microsoft 365, OneDrive and SharePoint Data", "P3"],
+        ["Hackers Test Malware Against Microsoft Defender Until It Runs Without Triggering an Alert", "P2"],
+        ["Hackers Hide Malware in 4 Microsoft Store Apps, Then Disable Windows Defender and Infect PCs", "P2"],
+        ["Hackers Steal Exposed AWS Credentials From Docker Hub Images in Just 8 Seconds", "P3"],
+        ["Hackers Exploit Microsoft Entra Connect Health Flaw to Access Admin Emails and Organization Data", "P2"],
+        ["Hackers Exploit Microsoft 365 Device Code Authentication to Hijack Accounts and Bypass MFA", "P3"],
+    ] as const) {
+        const item = news(title);
+        assert(item.priority === priority, `${priority} for: ${title} (got ${item.priority}: ${item.reasons.join("; ")})`);
+        assert(item.reasons.some((r) => /unverified/.test(r)), `marked unverified: ${title}`);
+        assert(item.exploitation !== "confirmed", `never presented as confirmed: ${title}`);
+    }
+
+    const attack = news("Hackers Bypass MFA Through Phone Scams to Access Microsoft 365, OneDrive and SharePoint Data");
+
+    assert(attack.exploitation === "none" && attack.reasons.some((r) => /news report describes an attack on or through Microsoft 365 \(unverified/.test(r)), `an attack is not called exploitation, and names what it hit: ${attack.reasons.join("; ")}`);
+
+    /* Stories about our products that are not attacks, or attacks that are not about them, stay out. */
+    for (const [title, text] of [
+        ["Microsoft to Add Extra Validation Step for Entra ID Users Using SMS or Voice MFA", ""],
+        ["Microsoft Revamps Azure and Entra ID Bug Bounty Programs, Offers Up to $100,000 for Critical Flaws", ""],
+        ["Microsoft 365 Bug Blocked Users From Opening Word, Excel, and Outlook With Blank White Screen", ""],
+        ["Top 10 Best Cloud Email Security Solutions (Microsoft 365 & Google) in 2026 [Ranked & Scored]", ""],
+        ["Microsoft Declares Code Red After Historic 24-Hour Outage Disrupts Outlook, Teams and Copilot", ""],
+        ["Hackers Advertise One-Click Google Account Hijacks and Windows Zero-Days on Dark Web", "Microsoft Defender detects some of the samples."],
+        ["Microsoft Defender Vulnerability Lets Attackers Bypass Tamper Protection", ""],
+        ["Researchers Show How Attackers Could Disable Microsoft Defender", ""],
+        ["Hackers Use Stolen AI Prompt Data to Search AWS Cloud Storage and Secret Management Services", ""],
+        ["easyDNS Data Breach Exposes Customer AWS Keys and Password Hashes", ""],
+    ]) {
+        const item = news(title, text);
+        assert(!item.reasons.some((r) => /describes an attack/.test(r)), `not a reported attack on our stack: ${title}`);
+    }
+
+    /* Narrowed AWS: developer-tool bulletins no longer match a log source. */
+    for (const title of [
+        "CVE-2026-142134 - Uncontrolled search path element in the workflow linting tools in AWS HealthOmics MCP Server",
+        "CVE-2026-134068 - Stack-based buffer overflow in replication origin name parsing in AWS pgactive",
+    ]) {
+        assert(!evaluated({ source: "aws", title }, ours).reasons.some((r) => /log sources in scope/.test(r)), `an AWS developer tool is not a log source we collect: ${title}`);
+    }
+
+    /* The rule is for news; advisories keep their own rules. */
+    assert(!evaluated({ source: "msrc", title: "Attackers Target Microsoft Defender" }, ours).reasons.some((r) => /describes an attack/.test(r)), "advisories are not judged by headline");
+
+    console.log("✓ Reported attacks on our tools and log sources are posted without a CVE, marked unverified; capability, outages and passing mentions are not");
 }
 
 /* --------------------------- The CISA KEV digest --------------------------- */
@@ -967,6 +1039,7 @@ async function main(): Promise<void> {
     testSelection();
     testKevDigest();
     testNewsAboutOurTools();
+    testReportedAttacks();
     testIocs();
     testFormat();
 

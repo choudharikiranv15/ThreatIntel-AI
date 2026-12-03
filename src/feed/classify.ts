@@ -87,6 +87,25 @@ export function inDigest(item: { reasons: readonly string[] }): boolean {
 const FLAW = /\b(?:vulnerabilit(?:y|ies)|flaws?|bugs?|zero-days?|CVE-\d{4}-\d+)\b/i;
 const VENDOR_ACTION = /\b(?:confirms?|confirmed|patch(?:es|ed)?|fix(?:es|ed)?|workarounds?|security updates?|advisor(?:y|ies)|mitigations?)\b/i;
 
+/*
+ * A news headline reporting an attack on or through one of our tools or log
+ * sources: an attacker doing something to it (hijacking accounts, bypassing
+ * MFA, disabling or evading the EDR), with no CVE or severity needed. "Lets
+ * attackers", "attackers could" and the like describe capability, not an
+ * attack, and do not count. Asked for on 2026-12-03 after the feed audit
+ * showed such stories about Microsoft 365, Entra and Defender being dropped.
+ */
+const ATTACKER = String.raw`(?:hackers?|attackers?|threat actors?|cybercriminals?|scammers?|phishers?|ransomware(?: gangs?| groups?| operators?)?|state-sponsored hackers?|APT ?\d+|(?:phishing|malware) campaigns?|malware)`;
+const ATTACK_HEADLINE = new RegExp(
+    String.raw`\b${ATTACKER}\b(?!\s+(?:could|can|may|might|would)\b)(?:\s+\S+){0,8}?\s+(?:exploit|hijack|bypass|abus|target|compromis|breach|steal|stole|disabl|evad|attack|phish|test|weaponi[sz]|infiltrat|spoof|impersonat|take over|takes over|taking over)\w*`,
+    "i",
+);
+const CAPABILITY = new RegExp(String.raw`\b(?:lets?|allows?|allowing|enables?|enabling|could|can|may|might|would)\s+(?:\w+\s+){0,2}${ATTACKER}\b`, "i");
+
+export function headlineReportsAttack(title: string): boolean {
+    return ATTACK_HEADLINE.test(title) && !CAPABILITY.test(title);
+}
+
 /** More CVEs than this in one item make it a bundle of third-party fixes. */
 export const BUNDLE_LIMIT = 10;
 
@@ -156,6 +175,16 @@ export function evaluate(item: RawItem, scope: ScopeConfig, kevCves: ReadonlySet
         // Named in the headline, not just mentioned: the story is about our tool.
         priority = "P2";
         reasons.push("a news report says the vendor confirmed or fixed a flaw in an in-scope security product (secondary reporting)");
+    } else if (
+        item.news &&
+        headlineReportsAttack(item.title) &&
+        (matchTerms(item.title, scope.securityProducts).length > 0 || matchTerms(item.title, scope.logSources).length > 0)
+    ) {
+        // An attack on or through our tool or log source, named in the headline: worth seeing without a CVE.
+        const named = [...matchTerms(item.title, scope.securityProducts), ...matchTerms(item.title, scope.logSources)];
+
+        priority = matchTerms(item.title, scope.securityProducts).length > 0 ? "P2" : "P3";
+        reasons.push(`a news report describes an attack on or through ${named.join(", ")} (unverified: secondary reporting, no CVE or severity)`);
     } else if (bioPharma) {
         // Industry relevance alone is not enough for P1.
         priority = "P2";
