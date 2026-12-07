@@ -94,8 +94,8 @@ async function makeDue(): Promise<void> {
 }
 
 async function posts(): Promise<Array<{ target: string; message: string; delivery_status: string; message_ids: string[] }>> {
-    // Posts only: hunting queries (field 'feed_hunt') and notices have their own tests.
-    const { rows } = await db.query("SELECT target, message, delivery_status, message_ids FROM public.watch_events WHERE channel = 'feed' AND field = 'feed' ORDER BY observed_at");
+    // Everything the feed channel posts except hunting queries, which have their own test.
+    const { rows } = await db.query("SELECT target, message, delivery_status, message_ids FROM public.watch_events WHERE channel = 'feed' AND field <> 'feed_hunt' ORDER BY observed_at");
 
     return rows;
 }
