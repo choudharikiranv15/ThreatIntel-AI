@@ -548,6 +548,14 @@ const entry = defineToolPlugin({
       }),
     ),
 
+    feedHuntingQueries: Type.Optional(
+      Type.Union([Type.Literal("both"), Type.Literal("defender"), Type.Literal("sentinel"), Type.Literal("off")], {
+        description:
+          "Ready KQL hunting queries sent after each P1/P2 post that names CVEs or indicators: Defender XDR, Sentinel, both, or off. Both by default.",
+        default: "both",
+      }),
+    ),
+
     feedQuietNotice: Type.Optional(
       Type.Boolean({
         description:

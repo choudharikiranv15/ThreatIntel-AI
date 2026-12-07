@@ -419,6 +419,8 @@ export async function applyDecisions(
     items: Map<string, EvaluatedItem & { contentHash: string }>,
     messages: Map<string, string>,
     digest?: DigestPost,
+    /** Hunting queries to send after each post, in order. */
+    hunts: Map<string, string[]> = new Map(),
 ): Promise<void> {
     const inDigestPost = new Set(digest?.itemKeys ?? []);
 
@@ -487,6 +489,19 @@ export async function applyDecisions(
                     message,
                 ],
             );
+
+            // After the post: now() is the transaction's start, clock_timestamp() is later, so these are delivered after every post of the cycle.
+            for (const [index, hunt] of (hunts.get(itemKey) ?? []).entries()) {
+                await client.query(
+                    `INSERT INTO public.watch_events (
+                         target, check_id, kind, fingerprint, field, scope, explanation, deliverable, delivery_status,
+                         observed_at, next_attempt_at, channel, message
+                     )
+                     VALUES ($1, $2, 'threat_feed', $3, 'feed_hunt', $4, $5, true, 'pending', clock_timestamp(), now(), 'feed', $6)
+                     ON CONFLICT (fingerprint) DO NOTHING`,
+                    [itemKey, randomUUID(), `hunt:${itemKey}:${item.contentHash}:${index}`, item.priority, `Hunting queries for ${itemKey}`, hunt],
+                );
+            }
 
             await client.query(
                 `UPDATE public.feed_items

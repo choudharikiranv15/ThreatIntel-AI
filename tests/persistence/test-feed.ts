@@ -94,7 +94,8 @@ async function makeDue(): Promise<void> {
 }
 
 async function posts(): Promise<Array<{ target: string; message: string; delivery_status: string; message_ids: string[] }>> {
-    const { rows } = await db.query("SELECT target, message, delivery_status, message_ids FROM public.watch_events WHERE channel = 'feed' ORDER BY observed_at");
+    // Posts only: hunting queries (field 'feed_hunt') and notices have their own tests.
+    const { rows } = await db.query("SELECT target, message, delivery_status, message_ids FROM public.watch_events WHERE channel = 'feed' AND field = 'feed' ORDER BY observed_at");
 
     return rows;
 }
@@ -528,8 +529,48 @@ async function testDelivery(): Promise<void> {
     console.log("✓ Feed posts are delivered only to the feed channel, once, with message ids and retries");
 }
 
+/* Hunting queries follow their post, after every post of the cycle, and only for P1/P2. */
+async function testHuntingQueries(): Promise<void> {
+    await reset();
+
+    const state = world();
+
+    state.kev.add("CVE-2026-7101");
+    state.items["cisa-kev"] = [raw({ source: "cisa-kev", itemKey: "kev:CVE-2026-7101", title: "CVE-2026-7101 FortiGate SSL-VPN overflow", cves: ["CVE-2026-7101"], kevListed: true, products: ["Fortinet FortiGate"] })];
+    state.items.aws = [raw({ source: "aws", itemKey: "aws:2026-002-aws", title: "Printer driver note", severity: "low" })];
+
+    const result = await runFeedCycleIfDue(deps(state, { hunting: "both" }));
+
+    assert(result?.status === "success" && result.counts.selected === 1, `one post: ${JSON.stringify(result?.counts)}`);
+
+    const { rows } = await db.query("SELECT target, field, message, delivery_status, observed_at FROM public.watch_events WHERE channel = 'feed' ORDER BY observed_at");
+    const [post, hunt] = rows;
+
+    assert(rows.length === 2 && post.field === "feed" && hunt.field === "feed_hunt", `the post, then its hunting query: ${rows.map((r) => r.field).join(", ")}`);
+    assert(hunt.target === post.target && new Date(hunt.observed_at) > new Date(post.observed_at), "the query belongs to the post and is delivered after it");
+    assert(hunt.delivery_status === "pending" && hunt.message.includes("```kql") && hunt.message.includes('"CVE-2026-7101"') && hunt.message.includes("DeviceTvmSoftwareVulnerabilities"), "it waits in the outbox, a Defender exposure query for the CVE");
+
+    /* The same cycle again: nothing new, no second query. */
+    await makeDue();
+    await runFeedCycleIfDue(deps(state, { hunting: "both" }));
+
+    const { rows: [{ n }] } = await db.query("SELECT count(*)::int AS n FROM public.watch_events WHERE channel = 'feed' AND field = 'feed_hunt'");
+
+    assert(n === 1, `no repeat on the next cycle: ${n}`);
+
+    /* Off: posts as before, no queries. */
+    await reset();
+    await runFeedCycleIfDue(deps(state, { hunting: "off" }));
+
+    const { rows: [{ off }] } = await db.query("SELECT count(*)::int AS off FROM public.watch_events WHERE channel = 'feed' AND field = 'feed_hunt'");
+
+    assert(off === 0, "switched off, no queries are queued");
+
+    console.log("✓ Hunting queries are queued after their P1/P2 post, once, and not when switched off");
+}
+
 async function testTools(): Promise<void> {
-    const settings = { enabled: true, notifyTarget: "channel:1", intervalHours: 3, sources: ["fortinet"], unknownSources: [], scope: SCOPE, inventory: [], selection: DEFAULT_SELECTION, requestTimeoutMs: 1000, deliveryMode: "direct", quietNotice: true } as FeedSettings;
+    const settings = { enabled: true, notifyTarget: "channel:1", intervalHours: 3, sources: ["fortinet"], unknownSources: [], scope: SCOPE, inventory: [], selection: DEFAULT_SELECTION, requestTimeoutMs: 1000, deliveryMode: "direct", quietNotice: true, hunting: "both" } as FeedSettings;
 
     const stranger = buildFeedTools({ senderIsOwner: false }, settings);
     const denied = JSON.parse((await stranger.status.execute("x", {})).content[0].text);
@@ -573,6 +614,7 @@ async function main(): Promise<void> {
         await testProviderFailures();
         await testLeasesAndRecovery();
         await testDelivery();
+        await testHuntingQueries();
         await testTools();
 
         console.log("Threat feed database tests PASSED");

@@ -1,6 +1,7 @@
 import type { InventoryEntry } from "./inventory.js";
 import { statedTechniques } from "../attack/attack.js";
 import { evaluate, type ScopeConfig } from "./classify.js";
+import { huntingMessages, type HuntPlatforms } from "./hunt.js";
 import { withInventory } from "./inventory.js";
 import { CONCEPTS } from "./concepts.js";
 import { retroHuntMatches, RETRO_DAYS, type RetroMatch } from "../memory/history.js";
@@ -30,6 +31,8 @@ export type FeedCycleDeps = {
     intervalHours: number;
     /** Post a short notice, with a security concept, when a cycle has nothing to post. */
     quietNotice?: boolean;
+    /** Ready KQL queries after each P1/P2 post; off unless set. */
+    hunting?: HuntPlatforms;
     log?: (message: string) => void;
     /** Indicators in new articles that the team looked up recently; defaults to the database. */
     retroHunt?: (items: Array<{ itemKey: string; iocs: Array<{ value: string; type?: string }> }>) => Promise<RetroMatch[]>;
@@ -210,6 +213,7 @@ ${item.text}`).known.map((t) => t.id);
         );
 
         const messages = new Map<string, string>();
+        const hunts = new Map<string, string[]>();
         const digested: EvaluatedItem[] = [];
 
         for (const [itemKey, decision] of decisions) {
@@ -220,6 +224,7 @@ ${item.text}`).known.map((t) => t.id);
                 counts.selected += 1;
             } else if (item && decision.kind === "publish") {
                 messages.set(itemKey, formatFeedPost(item, { updated: decision.updated, inventory: deps.inventory }));
+                hunts.set(itemKey, huntingMessages(item, deps.hunting ?? "off"));
                 counts.selected += 1;
             } else if (decision.kind === "ignore" || decision.kind === "expire") {
                 counts.filtered += 1;
@@ -235,6 +240,7 @@ ${item.text}`).known.map((t) => t.id);
             evaluated,
             messages,
             digested.length > 0 ? { runId, message: formatKevDigest(digested), itemKeys: digested.map((item) => item.itemKey) } : undefined,
+            hunts,
         );
         await store.pruneItems();
 

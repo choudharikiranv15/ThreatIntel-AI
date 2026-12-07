@@ -1,3 +1,4 @@
+import type { HuntPlatforms } from "./hunt.js";
 import { parseInventory, type InventoryEntry } from "./inventory.js";
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
 
@@ -41,6 +42,7 @@ export type FeedPluginConfig = {
     feedUrgentBypass?: boolean;
     feedUrgentMaxPerCycle?: number;
     feedQuietNotice?: boolean;
+    feedHuntingQueries?: HuntPlatforms;
 };
 
 export type FeedSettings = {
@@ -55,6 +57,7 @@ export type FeedSettings = {
     requestTimeoutMs: number;
     deliveryMode: DeliveryMode;
     quietNotice: boolean;
+    hunting: HuntPlatforms;
 };
 
 const clean = (values: string[] | undefined): string[] =>
@@ -88,6 +91,7 @@ export function feedSettings(config: FeedPluginConfig): FeedSettings {
         requestTimeoutMs: config.requestTimeoutMs ?? 15000,
         deliveryMode: config.watchDeliveryMode ?? "direct",
         quietNotice: config.feedQuietNotice ?? true,
+        hunting: (["both", "defender", "sentinel", "off"] as const).find((p) => p === config.feedHuntingQueries) ?? "both",
     };
 }
 
@@ -151,6 +155,7 @@ export function createFeedHooks(
                 selection: settings.selection,
                 intervalHours: settings.intervalHours,
                 quietNotice: settings.quietNotice,
+                hunting: settings.hunting,
                 log,
             }),
     };
