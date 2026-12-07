@@ -209,6 +209,7 @@ ${item.text}`).known.map((t) => t.id);
             deps.selection,
             new Date(),
             await store.recentPostedItems(deps.selection.dedupeDays),
+            [...evaluated.values()].map((item) => item.title),
         );
 
         const messages = new Map<string, string>();

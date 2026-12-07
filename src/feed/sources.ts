@@ -286,13 +286,30 @@ function parseResearch(source: "dfir-report" | "unit42", entries: FeedEntry[]): 
 }
 
 /*
+ * Roundups, webinars and ranked product lists are not news of one threat: a
+ * weekly recap names a dozen products and would duplicate the stories it
+ * summarises (The Hacker News publishes "Recap" and "ThreatsDay" every week).
+ */
+const NOT_A_STORY = [
+    /^\W*(?:weekly\s+)?recap\b/i,
+    /^\W*threatsday\b/i,
+    /\+\s*\d+\s+more stories\b/i,
+    /\bwebinar\b/i,
+    /^\W*top\s+\d+\s+best\b/i,
+];
+
+export function isNewsStory(title: string): boolean {
+    return !NOT_A_STORY.some((pattern) => pattern.test(title));
+}
+
+/*
  * News reports. Title and summary only, as for research, and the article page
  * is never read: a news site retells others' findings, so its indicators would
  * be second-hand. The "The post … appeared first on …" footer is dropped.
  */
-function parseNews(source: "cybersecuritynews", entries: FeedEntry[]): RawItem[] {
+function parseNews(source: "cybersecuritynews" | "thehackernews", entries: FeedEntry[]): RawItem[] {
     return entries
-        .filter((entry) => /^https:\/\//.test(entry.link))
+        .filter((entry) => /^https:\/\//.test(entry.link) && isNewsStory(entry.title))
         .map((entry) => {
             const url = canonicalUrl(entry.link);
             const text = htmlToText(entry.html.replace(/<p>\s*The post[\s\S]*?appeared first on[\s\S]*?<\/p>/gi, ""));
@@ -422,6 +439,7 @@ export const FEED_URLS: Record<Exclude<FeedSourceId, "cisa-kev">, string> = {
     "dfir-report": "https://thedfirreport.com/feed/",
     unit42: "https://unit42.paloaltonetworks.com/feed/",
     cybersecuritynews: "https://cybersecuritynews.com/feed/",
+    thehackernews: "https://thehackernews.com/feeds/posts/default",
     fluency: "https://manual.ingext.io/splash/feed.json",
 };
 
@@ -441,6 +459,7 @@ export function parseSource(source: Exclude<FeedSourceId, "cisa-kev">, xml: stri
         case "unit42":
             return parseResearch(source, entries);
         case "cybersecuritynews":
+        case "thehackernews":
             return parseNews(source, entries);
         default:
             return parseVendor(source, entries);

@@ -2,7 +2,7 @@
   "id": "threatintel-ai-engine",
   "name": "ThreatIntel AI Engine",
   "description": "Evidence-first threat intelligence for a SOC: CVE investigations (NVD, CISA KEV, Red Hat, OSV, FIRST EPSS) with history and comparison, indicator lookups with network details, alert triage, email header analysis, a prioritised threat feed, a CVE watchlist, KQL hunting queries from fixed templates, analyst feedback, ATT&CK techniques as sources state them, activity and health reports, and answer checks against the evidence.",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "configSchema": {
     "type": "object",
     "properties": {
@@ -162,7 +162,10 @@
       },
       "triageChannels": {
         "type": "array",
-        "items": { "type": "string", "maxLength": 40 },
+        "items": {
+          "type": "string",
+          "maxLength": 40
+        },
         "maxItems": 10,
         "description": "Discord channel ids (or channel:<id>) where pasted indicators are triaged without an @mention and other chat is ignored. Set requireMention false for these channels in the Discord settings."
       },
@@ -302,7 +305,7 @@
         "items": {
           "type": "string"
         },
-        "description": "Enabled feed sources: cisa-kev, cisa-advisories, cisa-ics, msrc, paloalto, fortinet, cisco, aws, gcp, dfir-report, unit42, cybersecuritynews, fluency. All by default."
+        "description": "Enabled feed sources: cisa-kev, cisa-advisories, cisa-ics, msrc, paloalto, fortinet, cisco, aws, gcp, dfir-report, unit42, cybersecuritynews, thehackernews, fluency. All by default."
       },
       "feedBioPharmaTerms": {
         "type": "array",

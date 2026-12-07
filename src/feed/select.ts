@@ -1,5 +1,5 @@
 import { inDigest, PRIORITY_RANK } from "./classify.js";
-import type { EvaluatedItem, Exploitation, Priority, Severity } from "./types.js";
+import { NEWS_SOURCES, type EvaluatedItem, type Exploitation, type FeedSourceId, type Priority, type Severity } from "./types.js";
 
 /*
  * Decides what one cycle posts. Pure, so every rule is tested without a
@@ -57,6 +57,8 @@ export type RecentPost = {
     title: string;
     publishedAt: string;
     iocValues: ReadonlySet<string>;
+    /** The CVEs the post named, to keep two different flaws of one product apart. */
+    cves?: readonly string[];
 };
 
 const TITLE_STOPWORDS = new Set([
@@ -88,6 +90,80 @@ export function titleSimilarity(a: string, b: string): number {
 const IOC_OVERLAP = 0.8;
 const TITLE_MATCH = 0.7;
 
+/*
+ * Two news sites reporting one story word it differently: "USB2Shell Linux
+ * Kernel Flaw Lets Malicious USB Devices Gain Root Access" and "New USB2shell
+ * Attack Lets Hackers Gain Root Access with a Malicious USB" share half their
+ * words, not the 70% that marks a repeat from one source. Across news sites a
+ * story is the same when the headlines share at least 30% of their words and
+ * a name that is rare among this cycle's headlines (USB2Shell, TeamCity,
+ * 80,409), they are no more than 72 hours apart, and they do not name
+ * different CVEs. Calibrated on a week of The Hacker News and Cyber Security
+ * News (2026-12-01 to 12-07): it joined 10 of the same stories and no two
+ * different ones; a few retold in very different words still pass as two.
+ */
+export const NEWS_STORY_HOURS = 72;
+const STORY_TITLE_MATCH = 0.3;
+const RARE_IN_CYCLE = 3;
+const STORY_STOPWORDS = new Set([
+    "critical", "flaw", "flaws", "hackers", "hacker", "attackers", "attacker", "exploit", "exploits", "exploited",
+    "exploiting", "actively", "active", "access", "remote", "code", "execution", "data", "users", "user", "could",
+    "allow", "allows", "lets", "target", "targets", "targeting", "warns", "warn", "after", "over", "without", "their",
+    "your", "more", "than", "steal", "steals", "stealing", "fake", "patch", "patches", "patched", "fixes", "fixed",
+    "update", "updates", "zero", "zero-day", "0-day", "high", "severity", "researchers", "says", "found",
+]);
+
+/** A headline's distinctive words: numbers kept whole ("80,409" is "80409"), hyphenated names kept ("21-year-old"). */
+export function storyWords(title: string): Set<string> {
+    return new Set(
+        (title.toLowerCase().match(/[a-z0-9][a-z0-9,.-]*[a-z0-9]|[a-z0-9]/g) ?? [])
+            .map((word) => word.replace(/[,.]/g, ""))
+            .filter((word) => (word.length >= 4 && !TITLE_STOPWORDS.has(word) && !STORY_STOPWORDS.has(word)) || (/\d/.test(word) && word.length >= 3)),
+    );
+}
+
+/** How many headlines each distinctive word appears in. */
+export function headlineFrequencies(titles: Iterable<string>): Map<string, number> {
+    const counts = new Map<string, number>();
+
+    for (const title of new Set(titles)) {
+        for (const word of storyWords(title)) counts.set(word, (counts.get(word) ?? 0) + 1);
+    }
+
+    return counts;
+}
+
+const sourceOf = (itemKey: string) => itemKey.slice(0, itemKey.indexOf(":")) as FeedSourceId;
+
+/** True when two news sites report the same story (see NEWS_STORY_HOURS). */
+export function sameStory(
+    item: { itemKey: string; title: string; cves: readonly string[] },
+    post: { itemKey: string; title: string; cves?: readonly string[] },
+    frequencies: ReadonlyMap<string, number>,
+): boolean {
+    const from = sourceOf(item.itemKey);
+    const other = sourceOf(post.itemKey);
+
+    if (from === other || !NEWS_SOURCES.includes(from) || !NEWS_SOURCES.includes(other)) {
+        return false;
+    }
+
+    const postCves = post.cves ?? [];
+
+    // Two different flaws in one product are two stories.
+    if (item.cves.length > 0 && postCves.length > 0 && !item.cves.some((cve) => postCves.includes(cve))) {
+        return false;
+    }
+
+    if (titleSimilarity(item.title, post.title) < STORY_TITLE_MATCH) {
+        return false;
+    }
+
+    const theirs = storyWords(post.title);
+
+    return [...storyWords(item.title)].some((word) => theirs.has(word) && (frequencies.get(word) ?? 0) <= RARE_IN_CYCLE);
+}
+
 /**
  * The recent post that already covers this threat, if any. An item whose
  * indicators were nearly all posted adds nothing to hunt; an item with no CVE
@@ -99,10 +175,15 @@ export function sameThreat(
     posts: readonly RecentPost[],
     now: Date,
     config: SelectionConfig,
+    frequencies: ReadonlyMap<string, number> = new Map(),
 ): RecentPost | null {
     for (const post of posts) {
         if (post.itemKey === item.itemKey || hoursBetween(post.publishedAt, now) > config.dedupeDays * 24) {
             continue;
+        }
+
+        if (hoursBetween(post.publishedAt, now) <= NEWS_STORY_HOURS && sameStory(item, post, frequencies)) {
+            return post;
         }
 
         if (item.iocs.length > 0) {
@@ -190,9 +271,12 @@ export function selectForPublication(
     config: SelectionConfig,
     now: Date,
     recentPosts: readonly RecentPost[] = [],
+    /** Every headline seen this cycle, to tell rare names from common words. */
+    headlines: readonly string[] = [],
 ): Map<string, Decision> {
     const decisions = new Map<string, Decision>();
     const posts = [...recentPosts];
+    const frequencies = headlineFrequencies([...headlines, ...candidates.map((c) => c.item.title), ...recentPosts.map((p) => p.title)]);
     const eligible: Array<Candidate & { updated: boolean; urgent: boolean }> = [];
 
     for (const candidate of candidates) {
@@ -249,7 +333,7 @@ export function selectForPublication(
             continue;
         }
 
-        const repeat = candidate.updated ? null : sameThreat(item, posts, now, config);
+        const repeat = candidate.updated ? null : sameThreat(item, posts, now, config, frequencies);
 
         if (repeat) {
             decisions.set(item.itemKey, { kind: "suppress", reason: `same threat as ${repeat.itemKey}, with nothing new to hunt` });
@@ -286,6 +370,7 @@ export function selectForPublication(
             title: item.title,
             publishedAt: now.toISOString(),
             iocValues: new Set(item.iocs.map((ioc) => ioc.value.toLowerCase())),
+            cves: item.cves,
         });
 
         for (const cve of item.cves) {

@@ -16,6 +16,7 @@ export type FeedSourceId =
     | "dfir-report"
     | "unit42"
     | "cybersecuritynews"
+    | "thehackernews"
     | "fluency";
 
 export const ALL_FEED_SOURCES: FeedSourceId[] = [
@@ -31,6 +32,7 @@ export const ALL_FEED_SOURCES: FeedSourceId[] = [
     "dfir-report",
     "unit42",
     "cybersecuritynews",
+    "thehackernews",
     "fluency",
 ];
 
@@ -41,7 +43,7 @@ export const RESEARCH_SOURCES: FeedSourceId[] = ["dfir-report", "unit42"];
 export const SUBSCRIBED_SOURCES: FeedSourceId[] = ["fluency"];
 
 /** News sites: secondary reporting of other people's findings. Never read for indicators. */
-export const NEWS_SOURCES: FeedSourceId[] = ["cybersecuritynews"];
+export const NEWS_SOURCES: FeedSourceId[] = ["cybersecuritynews", "thehackernews"];
 
 /** How each source is named to analysts. */
 export const SOURCE_LABELS: Record<FeedSourceId, string> = {
@@ -57,6 +59,7 @@ export const SOURCE_LABELS: Record<FeedSourceId, string> = {
     "dfir-report": "The DFIR Report",
     unit42: "Unit 42",
     cybersecuritynews: "Cyber Security News",
+    thehackernews: "The Hacker News",
     fluency: "Fluency Security",
 };
 

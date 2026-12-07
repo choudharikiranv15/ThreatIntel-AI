@@ -383,8 +383,8 @@ export async function recentCves(days: number): Promise<Map<string, RecentCve>> 
 
 /** Items posted within the window, with their indicators, for same-threat detection. */
 export async function recentPostedItems(days: number): Promise<RecentPost[]> {
-    const { rows } = await db.query<{ item_key: string; title: string; last_published_at: Date; iocs: Ioc[] }>(
-        `SELECT item_key, title, last_published_at, iocs
+    const { rows } = await db.query<{ item_key: string; title: string; last_published_at: Date; iocs: Ioc[]; cves: string[] | null }>(
+        `SELECT item_key, title, last_published_at, iocs, cves
          FROM public.feed_items
          WHERE last_published_at > now() - make_interval(days => $1::int)`,
         [days],
@@ -395,6 +395,7 @@ export async function recentPostedItems(days: number): Promise<RecentPost[]> {
         title: row.title,
         publishedAt: row.last_published_at.toISOString(),
         iocValues: new Set((row.iocs ?? []).map((ioc) => String(ioc.value).toLowerCase())),
+        cves: row.cves ?? [],
     }));
 }
 

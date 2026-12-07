@@ -16,7 +16,9 @@ import { HOW_TO_READ, summarizeFeed } from "../src/feed/tools.js";
 import { parseFeed } from "../src/feed/rss.js";
 import {
     DEFAULT_SELECTION,
+    headlineFrequencies,
     MAX_DIGEST_ITEMS,
+    sameStory,
     sameThreat,
     selectForPublication,
     titleSimilarity,
@@ -25,7 +27,7 @@ import {
     type RecentCve,
     type SelectionConfig,
 } from "../src/feed/select.js";
-import { createSourceFetcher, enrichResearchItem, exploitationClaimIn, parseKev, parseSource, severityIn, withinWindow } from "../src/feed/sources.js";
+import { createSourceFetcher, enrichResearchItem, exploitationClaimIn, isNewsStory, parseKev, parseSource, severityIn, withinWindow } from "../src/feed/sources.js";
 import type { EvaluatedItem, RawItem } from "../src/feed/types.js";
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -924,6 +926,68 @@ async function testResearch(): Promise<void> {
     console.log("✓ Research articles add real indicators, keep source cautions, and are posted once per threat");
 }
 
+/* --------------------- The Hacker News, and one story twice --------------------- */
+
+function testTheHackerNews(): void {
+    const items = parseSource("thehackernews", fixture("thehackernews.xml"));
+
+    // The recorded feed has 7 entries: a weekly recap, a ThreatsDay roundup and a webinar are not stories.
+    assert(items.length === 4, `roundups and webinars are left out: ${items.map((i) => i.title).join(" | ")}`);
+    assert(items.every((item) => item.news && item.source === "thehackernews" && item.itemKey.startsWith("thehackernews:") && item.url.startsWith("https://thehackernews.com/") && item.publishedAt && item.iocs.length === 0 && item.text.length > 40), "stories are news, keyed by article, dated, with their summary and no indicators");
+    for (const title of ["⚡ Recap: Exchange 0-Day, iPhone Exploit Kits", "ThreatsDay: AI Attacks Hit 100+ Firms + 17 More Stories", "How Hackers Exploit MFA: Webinar Reveals Lessons", "Top 10 Best Fraud Detection Software in 2026"]) {
+        assert(!isNewsStory(title), `not a story: ${title}`);
+    }
+    assert(isNewsStory("TeamViewer Warns of Critical CVSS 10.0 Flaw That Could Allow Remote Code Execution"), "a story is a story");
+
+    /* The same story from two news sites: real headline pairs from 2026-12-01 to 12-07. */
+    const pairs: Array<[string, string]> = [
+        ["USB2Shell Linux Kernel Flaw Lets Malicious USB Devices Gain Root Access Without Login", "New USB2shell Attack Lets Hackers Gain Root Access with a Malicious USB"],
+        ["GitHub Commit History Exposes 80,409 Espionage Commands From Chinese-Speaking Hackers", "80,409 Espionage Commands by Chinese-Speaking Hackers Exposed on GitHub"],
+        ["Docker Sandboxes Flaw Lets Malicious AI Agent Kit Updates Steal Developers' API Keys", "Docker Sandboxes Flaw Could Let Malicious AI Agents Steal OpenAI, Claude, and GitHub Keys"],
+        ["NSA Urges Immediate Post-Quantum Migration After Undisclosed AI Cryptography Discoveries", "NSA Urges Immediate Shift to Post-Quantum Cryptography to Protect National Security Systems"],
+        ["Critical JetBrains TeamCity Flaw Lets Attackers Hijack Build Agents Without Authentication", "Hackers Actively Exploit Critical JetBrains TeamCity Flaw to Hijack Build Agents"],
+    ];
+    const different: Array<[string, string]> = [
+        ["Hackers Flood Hugging Face and GitHub With 5,000+ Fake Game Cheat Malware Lures", "Hackers Hide Password-Stealing Malware in Hugging Face AI Models, Then Trick Users Into Running It"],
+        ["Google Chrome to Distrust P-256 CA Keys in March 2027 Amid Growing Cryptography Concerns", "Google Chrome to Issue Security Warnings for Websites Using Certain HTTPS Certificates Starting 2027"],
+        ["Hackers Target Critical WP Rocket Flaw Allowing Unauthenticated Remote Code Execution", "Critical ManageEngine Applications Manager Flaw Allows Remote Command Execution Without Login"],
+    ];
+    const headlines = [...pairs.flat(), ...different.flat(), "Hackers Exploit Microsoft Entra Connect Health Flaw", "Critical Telnet Flaw Lets Hackers Gain Root Access"];
+    const frequencies = headlineFrequencies(headlines);
+    const thn = (title: string, cves: string[] = []) => ({ itemKey: `thehackernews:${title.length}`, title, cves });
+    const csn = (title: string, cves: string[] = []) => ({ itemKey: `cybersecuritynews:${title.length}`, title, cves });
+
+    for (const [a, b] of pairs) assert(sameStory(thn(a), csn(b), frequencies), `the same story from two sites: ${a}`);
+    for (const [a, b] of different) assert(!sameStory(thn(a), csn(b), frequencies), `different stories stay apart: ${a}`);
+
+    const [usbA, usbB] = pairs[0];
+
+    assert(!sameStory(csn(usbA), { ...csn(usbB), itemKey: "cybersecuritynews:other" }, frequencies), "one site's own repeats keep the 70% rule");
+    assert(!sameStory(thn(usbA, ["CVE-2026-1"]), csn(usbB, ["CVE-2026-2"]), frequencies), "different CVEs are different stories, whatever the words");
+    assert(sameStory(thn(usbA, ["CVE-2026-1"]), csn(usbB, []), frequencies), "one side naming no CVE is no conflict");
+    assert(!sameStory({ ...thn(usbA), itemKey: "unit42:x" }, csn(usbB), frequencies), "research and advisories are not news: their duplicates go by CVE and indicators");
+    assert(!sameStory(thn(usbA), csn(usbB), headlineFrequencies([...headlines, usbA, usbB, "USB2Shell part 2", "USB2Shell part 3", "USB2Shell part 4"].map((t, i) => `${t} ${i}`))), "a name in many headlines is not distinctive");
+
+    /* Selection: the second site's report of a posted story is suppressed, within 72 hours only. */
+    const story = (source: "thehackernews" | "cybersecuritynews", title: string) =>
+        evaluated({ source, itemKey: `${source}:${title.length}`, news: true, title, kevListed: true, cves: [] }, { ...SCOPE, securityProducts: ["TeamCity", "Docker"] });
+    const posted = story("cybersecuritynews", pairs[4][1]);
+    const later = story("thehackernews", pairs[4][0]);
+    const post = (hoursAgo: number): RecentPost => ({ itemKey: posted.itemKey, title: posted.title, publishedAt: new Date(NOW.getTime() - hoursAgo * 3_600_000).toISOString(), iocValues: new Set(), cves: [] });
+
+    const fresh = selectForPublication([candidate(later)], new Map(), DEFAULT_SELECTION, NOW, [post(6)], headlines);
+
+    assert(fresh.get(later.itemKey)?.kind === "suppress", `the same story six hours later from another site is not posted again: ${JSON.stringify(fresh.get(later.itemKey))}`);
+    assert(selectForPublication([candidate(later)], new Map(), DEFAULT_SELECTION, NOW, [post(80)], headlines).get(later.itemKey)?.kind === "publish", "after 72 hours it is news again");
+
+    /* Both sites' reports arrive in one cycle: one post. */
+    const both = selectForPublication([candidate(story("thehackernews", pairs[3][0])), candidate(story("cybersecuritynews", pairs[3][1]))], new Map(), { ...DEFAULT_SELECTION, maxPostsPerCycle: 5 }, NOW, [], headlines);
+
+    assert([...both.values()].filter((d) => d.kind === "publish").length === 1 && [...both.values()].some((d) => d.kind === "suppress"), `one story in one cycle from two sites is posted once: ${JSON.stringify([...both.values()])}`);
+
+    console.log("✓ The Hacker News: stories only, no roundups; one story from two news sites is posted once, different stories are not merged");
+}
+
 /* ------------------------------ News reports ------------------------------ */
 
 async function testNews(): Promise<void> {
@@ -1031,6 +1095,7 @@ async function main(): Promise<void> {
     testFluency();
     await testResearch();
     await testNews();
+    testTheHackerNews();
     testQuietNotice();
     testStatusSummary();
     testParsing();
