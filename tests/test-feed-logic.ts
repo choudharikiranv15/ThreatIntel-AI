@@ -10,7 +10,7 @@ import path from "node:path";
 import { BUNDLE_LIMIT, DIGEST_REASON, evaluate, inDigest, type ScopeConfig } from "../src/feed/classify.js";
 import { CONCEPTS } from "../src/feed/concepts.js";
 import { formatFeedPost, formatKevDigest, formatQuietNotice, NO_IOCS, POST_DIVIDER } from "../src/feed/format.js";
-import { parseInventory } from "../src/feed/inventory.js";
+import { parseInventory, VENDOR_EXPLOITED_REASON, withInventory } from "../src/feed/inventory.js";
 import { extractIocs, extractIocsFromIndicatorFile, indicatorFileLinks, MAX_IOCS } from "../src/feed/iocs.js";
 import { HOW_TO_READ, summarizeFeed } from "../src/feed/tools.js";
 import { parseFeed } from "../src/feed/rss.js";
@@ -27,7 +27,7 @@ import {
     type RecentCve,
     type SelectionConfig,
 } from "../src/feed/select.js";
-import { createSourceFetcher, enrichResearchItem, exploitationClaimIn, isNewsStory, parseKev, parseSource, severityIn, withinWindow } from "../src/feed/sources.js";
+import { createSourceFetcher, enrichResearchItem, exploitationClaimIn, highestCvssScore, isNewsStory, parseKev, parseSource, severityFromScore, severityIn, withinWindow } from "../src/feed/sources.js";
 import type { EvaluatedItem, RawItem } from "../src/feed/types.js";
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -926,6 +926,74 @@ async function testResearch(): Promise<void> {
     console.log("✓ Research articles add real indicators, keep source cautions, and are posted once per threat");
 }
 
+/* --------------------- Our vendors' own advisories (2026-12-08) --------------------- */
+
+function testVendorSources(): void {
+    const ours: ScopeConfig = { ...EMPTY, securityProducts: ["Splunk", "Okta", "ConnectWise", "ScreenConnect"], logSources: [] };
+
+    /* Splunk: keyed by advisory id, attributed to Splunk, CVEs from the title. */
+    const splunk = parseSource("splunk", fixture("splunk.xml"));
+
+    assert(splunk.length === 3 && splunk.every((i) => i.source === "splunk" && /^splunk:SVD-2026-\d{4}$/.test(i.itemKey) && i.products[0] === "Splunk" && i.url.startsWith("https://advisory.splunk.com/advisories/") && i.publishedAt), `Splunk advisories parse: ${splunk.map((i) => i.itemKey).join(", ")}`);
+    assert(splunk.some((i) => i.cves.includes("CVE-2026-132825")), "a CVE in a Splunk title is read");
+
+    /* Okta: own advisories kept, developer SDK and library advisories left out. */
+    const okta = parseSource("okta", fixture("okta.xml"));
+
+    assert(okta.length === 2 && okta.every((i) => i.products[0] === "Okta" && i.url.startsWith("https://trust.okta.com/security-advisories/") && !/\bSDK\b|librar/i.test(i.title)), `Okta advisories parse without developer SDKs: ${okta.map((i) => i.title.slice(0, 50)).join(" | ")}`);
+
+    /* ConnectWise: ScreenConnect bulletins, attributed to ConnectWise. */
+    const connectwise = parseSource("connectwise", fixture("connectwise.xml"));
+
+    assert(connectwise.length === 3 && connectwise.every((i) => i.products[0] === "ConnectWise") && connectwise.some((i) => /ScreenConnect 25\.2\.4/.test(i.title)), "ConnectWise bulletins parse");
+
+    /* Chrome: only the desktop Stable and Extended Stable releases, which list security fixes. */
+    const chrome = parseSource("chrome", fixture("chrome.xml"));
+
+    assert(chrome.length === 2 && chrome.every((i) => /^(Stable Channel|Extended Stable) Update for Desktop$/.test(i.title) && i.products[0] === "Google Chrome" && i.url.startsWith("https://chromereleases.googleblog.com/")), `only desktop stable releases: ${chrome.map((i) => i.title).join(" | ")}`);
+    assert(chrome.every((i) => /^chrome:\d{4}\/\d{2}\/[a-z0-9_-]+\.html$/.test(i.itemKey)) && new Set(chrome.map((i) => i.itemKey)).size === 2, `Chrome posts are keyed by their dated path, since the slug repeats every month: ${chrome.map((i) => i.itemKey).join(", ")}`);
+
+    /* Google's own words for a Chrome zero-day are a report of exploitation. */
+    for (const said of [
+        "Google is aware that an exploit for CVE-2026-1234 exists in the wild.",
+        "Google is aware that exploits for CVE-2026-1234 and CVE-2026-1235 exist in the wild.",
+    ]) assert(exploitationClaimIn(said) === "reported", `Google's zero-day wording: ${said}`);
+    assert(exploitationClaimIn("Access to bug details may be kept restricted until a majority of users are updated.") === null, "a routine release note reports nothing");
+
+    /* Severity from the advisory page, as each vendor writes it. */
+    assert(highestCvssScore("<p>Advisory ID: SVD-2026-1110 Published: 2026-11-18 Highest CVSSv3.1 Score:  7.5, High Last Updated</p>") === 7.5, "Splunk's 'Highest CVSSv3.1 Score'");
+    assert(highestCvssScore("<dt>CVSS v3 Score:</dt><dd>8.7</dd><dt>Vector string:</dt><dd>CVSS:3.1/AV:N/AC:H</dd>") === 8.7, "Okta's 'CVSS v3 Score'");
+    assert(highestCvssScore("CVSS Base Score: 6.1 ... CVSS Base Score: 9.8") === 9.8, "the highest of several scores");
+    assert(highestCvssScore("No score stated. Severity is assessed separately.") === null, "a page with no score");
+    assert(severityFromScore(9.8) === "critical" && severityFromScore(7.5) === "high" && severityFromScore(6.5) === "medium" && severityFromScore(3.1) === "low", "scores map to CVSS severities");
+
+    /* Splunk and Okta: High and Critical posted, others not, unless exploited. */
+    const advisory = (severity: RawItem["severity"], extra: Partial<RawItem> = {}) => evaluated({ ...splunk[0], severity, ...extra }, ours);
+
+    assert(advisory("high").priority === "P2" && advisory("critical").priority === "P2", "a High or Critical Splunk advisory is P2");
+    for (const severity of ["medium", "unknown"] as const) {
+        const item = advisory(severity);
+        assert(item.priority === "ignore" && item.reasons.some((r) => /posted at High or Critical, or when exploited/.test(r)), `a ${severity} Splunk advisory is not posted, and says why: ${item.reasons.join("; ")}`);
+    }
+    assert(advisory("low").priority === "ignore", "a low Splunk advisory is not posted (as for every source)");
+    assert(advisory("medium", { exploitationClaim: "reported" }).priority !== "ignore", "an exploited Splunk advisory is posted whatever its rating");
+    assert(evaluated({ ...connectwise[0], severity: "unknown" }, ours).priority === "P3", "ConnectWise keeps the usual rule: an unrated advisory for a tool we run is P3");
+
+    /* The vendor's word on an inventory product: a Chrome zero-day posts at once. */
+    const inventory = parseInventory(["Google Chrome|Chrome"]);
+    const release = (claim: RawItem["exploitationClaim"], extra: Partial<RawItem> = {}) =>
+        withInventory(evaluated({ ...chrome[0], exploitationClaim: claim, ...extra }, ours), inventory);
+
+    const zeroDay = release("reported");
+
+    assert(zeroDay.priority === "P2" && zeroDay.reasons.includes(VENDOR_EXPLOITED_REASON) && !zeroDay.reasons.some((r) => r.startsWith("not in scope")), `Google says exploited: P2 at once: ${zeroDay.reasons.join("; ")}`);
+    assert(release(null).priority === "ignore", "a routine Chrome release is not posted");
+    assert(withInventory(evaluated({ ...chrome[0], exploitationClaim: "reported" }, ours), []).priority === "ignore", "without Chrome in the inventory, nothing changes");
+    assert(release("reported", { news: true, source: "thehackernews" }).priority === "ignore", "news saying it is exploited is not the vendor's word");
+
+    console.log("✓ Our vendors' advisories: Splunk and Okta at High/Critical (no developer SDKs), ConnectWise, and Chrome zero-days at once");
+}
+
 /* --------------------- The Hacker News, and one story twice --------------------- */
 
 function testTheHackerNews(): void {
@@ -1096,6 +1164,7 @@ async function main(): Promise<void> {
     await testResearch();
     await testNews();
     testTheHackerNews();
+    testVendorSources();
     testQuietNotice();
     testStatusSummary();
     testParsing();

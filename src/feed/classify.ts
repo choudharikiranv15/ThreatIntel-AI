@@ -1,4 +1,4 @@
-import type { Confidence, Evaluation, Exploitation, Priority, RawItem, Severity } from "./types.js";
+import { SEVERE_ONLY_SOURCES, type Confidence, type Evaluation, type Exploitation, type Priority, type RawItem, type Severity } from "./types.js";
 
 /*
  * Deterministic priority rules. Every result carries the reasons it was given,
@@ -217,6 +217,11 @@ export function evaluate(item: RawItem, scope: ScopeConfig, kevCves: ReadonlySet
                 ? "advisory for an in-scope security product; the source states no severity"
                 : "medium-severity advisory for an in-scope security product",
         );
+    }
+
+    if (priority !== "ignore" && SEVERE_ONLY_SOURCES.includes(item.source) && !severe && !exploited) {
+        priority = "ignore";
+        reasons.push(`${item.severity === "unknown" ? "no severity stated" : `${item.severity} severity`}: this vendor's advisories are posted at High or Critical, or when exploited`);
     }
 
     if (priority === "ignore" && item.subscribed) {

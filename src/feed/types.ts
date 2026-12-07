@@ -13,6 +13,10 @@ export type FeedSourceId =
     | "cisco"
     | "aws"
     | "gcp"
+    | "splunk"
+    | "okta"
+    | "connectwise"
+    | "chrome"
     | "dfir-report"
     | "unit42"
     | "cybersecuritynews"
@@ -29,6 +33,10 @@ export const ALL_FEED_SOURCES: FeedSourceId[] = [
     "cisco",
     "aws",
     "gcp",
+    "splunk",
+    "okta",
+    "connectwise",
+    "chrome",
     "dfir-report",
     "unit42",
     "cybersecuritynews",
@@ -41,6 +49,14 @@ export const RESEARCH_SOURCES: FeedSourceId[] = ["dfir-report", "unit42"];
 
 /** Sources whose every advisory and attack announcement is posted, whatever the scope lists say. */
 export const SUBSCRIBED_SOURCES: FeedSourceId[] = ["fluency"];
+
+/*
+ * Vendors whose every advisory names one of our tools by the vendor's name, so
+ * the "advisory for an in-scope security product" rule would post them all
+ * (about 28 a month from Splunk and Okta). Only High and Critical ones are
+ * posted, and any the vendor says are exploited (owner's choice, 2026-12-08).
+ */
+export const SEVERE_ONLY_SOURCES: FeedSourceId[] = ["splunk", "okta"];
 
 /** News sites: secondary reporting of other people's findings. Never read for indicators. */
 export const NEWS_SOURCES: FeedSourceId[] = ["cybersecuritynews", "thehackernews"];
@@ -56,6 +72,10 @@ export const SOURCE_LABELS: Record<FeedSourceId, string> = {
     cisco: "Cisco",
     aws: "AWS",
     gcp: "Google Cloud",
+    splunk: "Splunk",
+    okta: "Okta",
+    connectwise: "ConnectWise",
+    chrome: "Google Chrome",
     "dfir-report": "The DFIR Report",
     unit42: "Unit 42",
     cybersecuritynews: "Cyber Security News",

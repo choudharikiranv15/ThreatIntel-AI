@@ -69,6 +69,8 @@ const DENIED = [
 
 const REPORTED = [
     /\bexploited in the wild\b/i,
+    // Google, in Chrome releases: "Google is aware that an exploit for CVE-2026-1234 exists in the wild."
+    /\bexploits? for CVE-\d{4}-\d{4,7}(?:\s+and\s+CVE-\d{4}-\d{4,7})? exists? in the wild\b/i,
     /\bknown to be exploited\b/i,
     /\b(?:is|are|has been|have been) (?:actively )?exploited\b/i,
     /\bactive(?:ly)? exploit(?:ed|ation)\b/i,
@@ -211,16 +213,31 @@ function parseMsrc(entries: FeedEntry[]): RawItem[] {
         );
 }
 
-const VENDOR_NAMES: Record<"paloalto" | "fortinet" | "cisco" | "aws" | "gcp", string> = {
+type VendorSource = "paloalto" | "fortinet" | "cisco" | "aws" | "gcp" | "splunk" | "okta" | "connectwise" | "chrome";
+
+const VENDOR_NAMES: Record<VendorSource, string> = {
     paloalto: "Palo Alto Networks",
     fortinet: "Fortinet",
     cisco: "Cisco",
     aws: "AWS",
     gcp: "Google Cloud",
+    splunk: "Splunk",
+    okta: "Okta",
+    connectwise: "ConnectWise",
+    chrome: "Google Chrome",
 };
 
+/*
+ * Chrome Releases also announces Dev, Beta, Android and ChromeOS builds. The
+ * desktop Stable and Extended Stable updates are the ones that list security
+ * fixes, and say when "an exploit … exists in the wild".
+ */
+const OKTA_DEVELOPER_LIBRARY = /\bSDKs?\b|\blibrar(?:y|ies)\b/i;
+
+const CHROME_SECURITY_RELEASE = /^\s*(?:Stable Channel Update for Desktop|Extended Stable Update for Desktop)\s*$/i;
+
 function parseVendor(
-    source: "paloalto" | "fortinet" | "cisco" | "aws" | "gcp",
+    source: VendorSource,
     entries: FeedEntry[],
 ): RawItem[] {
     return entries.map((entry) => {
@@ -236,7 +253,13 @@ function parseVendor(
             url = canonicalUrl(entry.id.startsWith("http") ? entry.id : url);
         }
 
-        const key = source === "gcp" ? entry.title : lastPathSegment(url);
+        if (source === "chrome") {
+            // The feed links its posts over http; the blog serves them over https.
+            url = url.replace(/^http:\/\/chromereleases\.googleblog\.com\//i, "https://chromereleases.googleblog.com/");
+        }
+
+        // Chrome Releases reuses a slug every month ("stable-channel-update-for-desktop.html"): keep the date path.
+        const key = source === "gcp" ? entry.title : source === "chrome" ? new URL(url).pathname.replace(/^\/+/, "") : lastPathSegment(url);
 
         // Palo Alto titles are "CVE-… PAN-OS: Title (Severity: X)".
         const product = source === "paloalto"
@@ -425,6 +448,43 @@ export async function enrichResearchItem(raw: RawItem, fetchText: TextFetcher): 
     return { ...raw, iocs: finalizeIocs(iocs) };
 }
 
+/*
+ * Splunk's and Okta's feeds state no severity, so every advisory would look
+ * the same. Their advisory pages do: "Highest CVSSv3.1 Score: 7.5, High"
+ * (Splunk), "CVSS v3 Score: 8.7" (Okta). The highest score stated becomes the
+ * item's severity, and the CVEs the page lists are added. A page that states
+ * no score leaves the severity unknown, as the feed had it.
+ */
+export const SCORED_PAGE_SOURCES: FeedSourceId[] = ["splunk", "okta"];
+
+const CVSS_SCORE = /\bCVSS\s*(?:v?\s*[234](?:\.\d)?\s*)?(?:Base\s+)?Score\s*:?\s*(\d{1,2}(?:\.\d)?)/gi;
+const MAX_PAGE_CVES = 50;
+
+export function severityFromScore(score: number): Severity {
+    return score >= 9 ? "critical" : score >= 7 ? "high" : score >= 4 ? "medium" : score > 0 ? "low" : "unknown";
+}
+
+/** The highest CVSS score an advisory page states, or null. */
+export function highestCvssScore(html: string): number | null {
+    let best: number | null = null;
+
+    for (const match of htmlToText(html).matchAll(CVSS_SCORE)) {
+        const score = Number(match[1]);
+
+        if (score >= 0 && score <= 10 && (best === null || score > best)) best = score;
+    }
+
+    return best;
+}
+
+export async function enrichAdvisoryItem(raw: RawItem, fetchText: TextFetcher): Promise<RawItem> {
+    const html = (await fetchText(raw.url, "article")).slice(0, ARTICLE_LIMIT);
+    const score = highestCvssScore(html);
+    const cves = [...new Set([...raw.cves, ...cvesIn(htmlToText(html))])].slice(0, MAX_PAGE_CVES);
+
+    return { ...raw, cves, ...(score !== null && severityFromScore(score) !== "unknown" ? { severity: severityFromScore(score) } : {}) };
+}
+
 /* ------------------------------- Registry -------------------------------- */
 
 export const FEED_URLS: Record<Exclude<FeedSourceId, "cisa-kev">, string> = {
@@ -438,6 +498,10 @@ export const FEED_URLS: Record<Exclude<FeedSourceId, "cisa-kev">, string> = {
     gcp: "https://cloud.google.com/feeds/google-cloud-security-bulletins.xml",
     "dfir-report": "https://thedfirreport.com/feed/",
     unit42: "https://unit42.paloaltonetworks.com/feed/",
+    splunk: "https://advisory.splunk.com/feed.xml",
+    okta: "https://trust.okta.com/security-advisories.xml",
+    connectwise: "https://www.connectwise.com/company/trust/security-bulletins/rss",
+    chrome: "https://chromereleases.googleblog.com/feeds/posts/default",
     cybersecuritynews: "https://cybersecuritynews.com/feed/",
     thehackernews: "https://thehackernews.com/feeds/posts/default",
     fluency: "https://manual.ingext.io/splash/feed.json",
@@ -461,6 +525,11 @@ export function parseSource(source: Exclude<FeedSourceId, "cisa-kev">, xml: stri
         case "cybersecuritynews":
         case "thehackernews":
             return parseNews(source, entries);
+        case "chrome":
+            return parseVendor(source, entries.filter((entry) => CHROME_SECURITY_RELEASE.test(entry.title)));
+        case "okta":
+            // Developer SDKs and libraries are for teams building apps, not the Okta services the SOC runs (owner's choice).
+            return parseVendor(source, entries.filter((entry) => !OKTA_DEVELOPER_LIBRARY.test(entry.title)));
         default:
             return parseVendor(source, entries);
     }
@@ -521,9 +590,13 @@ export function createSourceFetcher(options: {
     };
 
     // Each article page is read at most once a day, not on every cycle.
-    const articles = new Map<string, { at: number; iocs: Ioc[] }>();
+    const articles = new Map<string, { at: number; item: RawItem }>();
 
-    const withIndicators = async (source: FeedSourceId, items: RawItem[]): Promise<RawItem[]> => {
+    const withPages = async (
+        source: FeedSourceId,
+        items: RawItem[],
+        enrich: (raw: RawItem, fetchText: TextFetcher) => Promise<RawItem>,
+    ): Promise<RawItem[]> => {
         const enriched: RawItem[] = [];
         let failures = 0;
 
@@ -531,19 +604,19 @@ export function createSourceFetcher(options: {
             const cached = articles.get(raw.itemKey);
 
             if (cached && Date.now() - cached.at < ARTICLE_CACHE_MS) {
-                enriched.push({ ...raw, iocs: cached.iocs });
+                enriched.push({ ...raw, iocs: cached.item.iocs, cves: cached.item.cves, severity: cached.item.severity });
                 continue;
             }
 
             try {
-                const result = await enrichResearchItem(raw, (url, kind) =>
+                const result = await enrich(raw, (url, kind) =>
                     get(url, "text/html, text/plain, */*", kind === "indicator-file" ? indicatorFileAllowed : (target) => articleAllowed(source, target)));
 
-                articles.set(raw.itemKey, { at: Date.now(), iocs: result.iocs });
+                articles.set(raw.itemKey, { at: Date.now(), item: result });
                 enriched.push(result);
             } catch {
                 // Left out this cycle and retried next: posting it without its
-                // indicators would wrongly say the source published none.
+                // indicators or its severity would misstate what the source published.
                 failures += 1;
             }
         }
@@ -575,6 +648,9 @@ export function createSourceFetcher(options: {
         // Some feeds hold years of history (MSRC lists every CVE); only recent items matter.
         const recent = withinWindow(parseSource(source, body), options.since());
 
-        return RESEARCH_SOURCES.includes(source) ? withIndicators(source, recent) : recent;
+        if (RESEARCH_SOURCES.includes(source)) return withPages(source, recent, enrichResearchItem);
+        if (SCORED_PAGE_SOURCES.includes(source)) return withPages(source, recent, enrichAdvisoryItem);
+
+        return recent;
     };
 }

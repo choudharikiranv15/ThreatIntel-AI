@@ -60,8 +60,8 @@ function element(block: string, name: string): { content: string; attributes: st
 function attributesOf(text: string): Record<string, string> {
     const attributes: Record<string, string> = {};
 
-    for (const match of text.matchAll(/([\w:-]+)\s*=\s*"([^"]*)"/g)) {
-        attributes[match[1]] = decodeEntities(match[2]);
+    for (const match of text.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
+        attributes[match[1]] = decodeEntities(match[2] ?? match[3] ?? "");
     }
 
     return attributes;
@@ -101,7 +101,12 @@ export function parseFeed(xml: string): FeedEntry[] {
         let link = contentOf(linkElement?.content ?? "").trim();
 
         if (!link && linkElement) {
-            link = attributesOf(linkElement.attributes).href ?? "";
+            // An Atom entry can carry several links (comments feeds, edit, self). The
+            // article is rel="alternate", which is also what a link without rel means.
+            const links = [...block.matchAll(/<link(\s[^<>]*?)\/?>/gi)].map((m) => attributesOf(m[1]));
+            const article = links.find((a) => a.href && (a.rel === undefined || a.rel === "alternate"));
+
+            link = (article ?? links.find((a) => a.href))?.href ?? attributesOf(linkElement.attributes).href ?? "";
         }
 
         const id = contentOf(element(block, "guid")?.content ?? element(block, "id")?.content ?? "").trim() || link;

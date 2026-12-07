@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0">
+  <channel xmlns:atom="http://www.w3.org/2005/Atom">
+    <title>Security Bulletins</title>
+    <link>https://www.connectwise.com/company/trust/security-bulletins</link>
+    <description />
+    <language>en-US</language>
+    <copyright>Ⓒ ConnectWise 2026, LLC. All rights reserved.</copyright>
+    <lastBuildDate>Mon, 07 Dec 2026 18:23:24 Z</lastBuildDate>
+    <atom:link href="https://www.connectwise.com/company/trust/security-bulletins" rel="self" type="application/rss+xml" />
+    <item>
+      <guid isPermaLink="false">3092a40a-81c5-47d6-a6db-e8f96ca84744</guid>
+      <link>https://www.connectwise.com/company/trust/security-bulletins/connectwise-control-host-header-injection</link>
+      <title>ConnectWise Control Host Header Injection</title>
+      <pubDate>Tue, 15 Dec 2020 16:00:00 Z</pubDate>
+    </item>
+<item>
+      <guid isPermaLink="false">d630bd75-03cb-4635-afd6-3efc98f7aee6</guid>
+      <link>https://www.connectwise.com/company/trust/security-bulletins/connectwise-screenconnect-23.8-security-fix</link>
+      <title>ConnectWise ScreenConnect 23.8 Security Fix</title>
+      <description>&lt;p&gt;ConnectWise ScreenConnect, ConnectWise Automate (cloud instances only where ScreenConnect is installed)&lt;/p&gt;</description>
+      <pubDate>Sun, 19 Nov 2023 16:00:00 Z</pubDate>
+    </item>
+<item>
+      <guid isPermaLink="false">65f1e96a-1b87-41e0-b80a-3e79f6113bcf</guid>
+      <link>https://www.connectwise.com/company/trust/security-bulletins/screenconnect-security-patch-2025.4</link>
+      <title>ScreenConnect 25.2.4 Security Patch</title>
+      <description>&lt;p&gt;ScreenConnect versions 25.2.3 and earlier are impacted. Please see the following bulletin for more information.&lt;/p&gt;</description>
+      <pubDate>Thu, 24 Apr 2025 04:00:00 Z</pubDate>
+    </item>
+</channel></rss>

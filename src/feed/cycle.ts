@@ -1,7 +1,7 @@
 import type { InventoryEntry } from "./inventory.js";
 import { statedTechniques } from "../attack/attack.js";
-import { DIGEST_REASON, evaluate, inDigest, type ScopeConfig } from "./classify.js";
-import { inventoryMatches } from "./inventory.js";
+import { evaluate, type ScopeConfig } from "./classify.js";
+import { withInventory } from "./inventory.js";
 import { CONCEPTS } from "./concepts.js";
 import { retroHuntMatches, RETRO_DAYS, type RetroMatch } from "../memory/history.js";
 import { formatFeedPost, formatKevDigest, formatQuietNotice, formatRetroHuntAlert } from "./format.js";
@@ -120,11 +120,8 @@ export async function runFeedCycleIfDue(deps: FeedCycleDeps): Promise<FeedCycleR
 
         const evaluated = new Map<string, EvaluatedItem & { contentHash: string }>();
 
-        // A product the team runs is never left to the digest, even when no scope list names it.
-        const ours = <T extends EvaluatedItem>(item: T): T =>
-            inDigest(item) && inventoryMatches(item, deps.inventory ?? []).length > 0
-                ? { ...item, reasons: [...item.reasons.filter((r) => r !== DIGEST_REASON), "names a product in our inventory"] }
-                : item;
+        // A product the team runs: never left to the digest, and its vendor's report of exploitation is posted.
+        const ours = <T extends EvaluatedItem>(item: T): T => withInventory(item, deps.inventory ?? []);
 
         for (const item of raw.values()) {
             // Techniques only as the article states them, checked against MITRE's data.

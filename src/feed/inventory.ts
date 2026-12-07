@@ -1,4 +1,4 @@
-import { matchTerms } from "./classify.js";
+import { DIGEST_REASON, inDigest, matchTerms } from "./classify.js";
 import type { EvaluatedItem } from "./types.js";
 
 /*
@@ -44,4 +44,26 @@ export function inventoryMatches(item: Pick<EvaluatedItem, "title" | "products" 
     const text = [item.title, ...item.products, ...item.platforms].join("\n");
 
     return inventory.filter((entry) => matchTerms(text, entry.names).length > 0).slice(0, MAX_MATCHES);
+}
+
+/*
+ * A product the team runs is never left to the digest. And when the vendor's
+ * own advisory says that product is exploited in the wild (Google on a Chrome
+ * zero-day), it is posted at once as P2, without waiting for CISA KEV: the
+ * vendor's word is first-hand. News and research claims do not count here.
+ */
+export const VENDOR_EXPLOITED_REASON = "the vendor's own advisory reports exploitation in the wild of a product in our inventory";
+
+export function withInventory<T extends EvaluatedItem>(item: T, inventory: InventoryEntry[]): T {
+    if (inventory.length === 0 || inventoryMatches(item, inventory).length === 0) return item;
+
+    if (inDigest(item)) {
+        return { ...item, reasons: [...item.reasons.filter((r) => r !== DIGEST_REASON), "names a product in our inventory"] };
+    }
+
+    if (item.priority === "ignore" && item.exploitation === "reported" && !item.news && !item.research) {
+        return { ...item, priority: "P2", reasons: [...item.reasons.filter((r) => !r.startsWith("not in scope")), VENDOR_EXPLOITED_REASON] };
+    }
+
+    return item;
 }

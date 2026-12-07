@@ -1,0 +1,49 @@
+<rss version="2.0">  
+	<channel>  
+		<title>Splunk Security Announcements</title>  
+		<link>https://advisory.splunk.com/feed.xml</link>  
+		<description>Splunk Security Announcements</description>  
+		<language>en</language>  
+		<copyright>2023 Splunk</copyright>  
+		
+		
+			<item>  
+				<title>  
+					<![CDATA[SVD-2026-1201: Vulnerability in Ruby (CVE-2026-132825) on Splunk Products - December 2026]]>  
+				</title>  
+				<description>  
+					<![CDATA[<p>Splunk has investigated to determine which products are affected by CVE-2026-132825.</p>
+]]>  
+				</description> 
+				<pubDate>Wed, 02 Dec 2026 00:00:00 +0000</pubDate>  
+				   
+				<link>https://advisory.splunk.com/advisories/SVD-2026-1201</link>
+				<category>Security Advisory</category>  
+			</item>
+<item>  
+				<title>  
+					<![CDATA[SVD-2026-1110: Security Vulnerabilities in Splunk App for Stream - November 2026]]>  
+				</title>  
+				<description>  
+					<![CDATA[<p>Splunk addressed multiple vulnerabilities in Splunk App for Stream. See CVE Details for vulnerability-specific and product-specific information.</p>
+]]>  
+				</description> 
+				<pubDate>Wed, 18 Nov 2026 00:00:00 +0000</pubDate>  
+				   
+				<link>https://advisory.splunk.com/advisories/SVD-2026-1110</link>
+				<category>Security Advisory</category>  
+			</item>
+<item>  
+				<title>  
+					<![CDATA[SVD-2026-1108: Security Vulnerabilities in Splunk SOAR - November 2026]]>  
+				</title>  
+				<description>  
+					<![CDATA[<p>Splunk addressed multiple vulnerabilities in Splunk SOAR. See CVE Details for vulnerability-specific and product-specific information.</p>
+]]>  
+				</description> 
+				<pubDate>Wed, 18 Nov 2026 00:00:00 +0000</pubDate>  
+				   
+				<link>https://advisory.splunk.com/advisories/SVD-2026-1108</link>
+				<category>Security Advisory</category>  
+			</item>
+</channel></rss>
