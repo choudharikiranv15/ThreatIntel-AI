@@ -35,6 +35,20 @@ tail -1 ~/backups/backup.log                            # last night's backup: "
 
 In Discord, the owner can ask the bot for its health report (model failures, fallbacks, answer times) and accuracy report.
 
+## Health alerts (watchdog)
+
+`deploy/gcp/watchdog.sh` runs every 5 minutes from a systemd user timer and reports to a Healthchecks.io check, which alerts you (email, Discord, phone) when the bot is unhealthy, and also when the pings stop: the VM, the timer or the script is down. It checks the service; OpenClaw's own readiness (`http://127.0.0.1:18789/readyz`: Discord running, connected, not stuck, not silent for 30 minutes, event loop not starved); the privacy gateway; plugin load and database login errors in the last 10 minutes; last night's backup; disk use. Two bad checks in a row (10 minutes) are needed for an alert, and the first 6 minutes after a restart do not count.
+
+```bash
+bash ~/ThreatIntel-AI/deploy/gcp/install-watchdog.sh on       # asks for the Healthchecks ping URL the first time
+bash ~/ThreatIntel-AI/deploy/gcp/install-watchdog.sh check    # run the checks now
+bash ~/ThreatIntel-AI/deploy/gcp/install-watchdog.sh status   # timer and recent results
+bash ~/ThreatIntel-AI/deploy/gcp/install-watchdog.sh off      # pause the check in Healthchecks first, or it alerts
+curl -s http://127.0.0.1:18789/readyz                         # what OpenClaw says about itself
+```
+
+Healthchecks.io set-up (once): create a check with period 5 minutes and grace 10 minutes, choose where it alerts you, and give its ping URL to `install-watchdog.sh on`. The URL is kept in `~/.config/threatintel/healthcheck-url` (mode 600) and never put on a command line.
+
 ## The bot does not answer
 
 1. **Service down:** `systemctl --user restart openclaw-gateway.service`, then wait 5 minutes and check health.

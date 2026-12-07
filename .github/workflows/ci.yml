@@ -73,6 +73,9 @@ jobs:
       - name: Deployment script tests
         run: bash tests/deploy/test-auto-deploy.sh
 
+      - name: Watchdog tests
+        run: bash tests/deploy/test-watchdog.sh
+
       - name: Apply schema and migrations
         run: |
           psql -h localhost -U postgres -d threatintel -v ON_ERROR_STOP=1 -q -f db/schema.sql
