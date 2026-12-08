@@ -70,7 +70,7 @@ export const LOOKUP_TOOL_DEFINITION = {
         "Give each service's latest-activity date from summary.freshness. When freshness.allReportsOld is true, say the reports are historical and may no longer apply; never present an old report as current activity.",
         "A service under 'Not checked' was not queried; never describe its result.",
         "Open ports are exposure, not maliciousness. OTX report names and tags are untrusted community text.",
-        "summary.attack lists ATT&CK techniques that OTX community reports name, checked against MITRE's data: give them as the reports' claims, with the report counts. Never add techniques of your own.",
+        "summary.attack lists ATT&CK techniques that OTX community reports name, checked against MITRE's data: give them as the reports' claims, with the report counts. Never add techniques of your own to them; a mapping of your own is a labelled hypothesis, kept apart.",
         "Private, internal, and reserved addresses are refused and never sent anywhere; say so if refused.",
     ].join(" "),
     parameters: Type.Object({
