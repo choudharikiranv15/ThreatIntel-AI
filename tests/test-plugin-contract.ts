@@ -761,11 +761,13 @@ async function main(): Promise<void> {
         session,
     );
 
+    /* The draft is checked and logged at finalize, never sent back to the model (QA F1/F3): what it found is read from the log. */
     const gate = (
         lastAssistantMessage: string,
         extra: Row = {},
-    ) =>
-        beforeFinalize(
+    ): { flagged: true; reason: string } | undefined => {
+        const before = tables.answerChecks.length;
+        const decision = beforeFinalize(
             {
                 sessionId: "s",
                 sessionKey: "session-1",
@@ -774,7 +776,14 @@ async function main(): Promise<void> {
                 ...extra,
             },
             session,
-        ) as { action?: string; reason?: string } | undefined;
+        );
+
+        assert(decision === undefined, `finalize must never ask the model to revise: ${JSON.stringify(decision)}`);
+
+        const row = tables.answerChecks.length > before ? tables.answerChecks[tables.answerChecks.length - 1] : undefined;
+
+        return row?.outcome === "revision_requested" ? { flagged: true, reason: (row.findings as string[]).join(" ") } : undefined;
+    };
 
     const contradicted = [
         [`${CVE} has a CVSS base score of 9.8.`, "CVSS base score 9.8"],
@@ -789,8 +798,8 @@ async function main(): Promise<void> {
         const decision = gate(answer);
 
         assert(
-            decision?.action === "revise" &&
-            decision.reason?.includes(expected),
+            decision?.flagged === true &&
+            decision.reason.includes(expected),
             `gate should catch: ${answer}`,
         );
     }
@@ -867,18 +876,29 @@ async function main(): Promise<void> {
         "delivery hooks should be registered",
     );
 
-    const wrong = `${CVE} has a CVSS base score of 9.8 and is listed in CISA KEV.`;
+    /* A wrong figure is corrected from the evidence and an unsupported claim removed, with a note; never a silent or empty reply. */
+    const wrong = `${CVE} has a CVSS base score of 9.8 and is listed in CISA KEV.
+Upgrade to a fixed release.`;
 
     const sent = messageSending({ to: "x", content: wrong }, session) as
         | { content?: string }
         | undefined;
 
     assert(
-        sent?.content?.startsWith("⚠️") &&
-        sent.content.includes("CVSS base score 9.8") &&
-        sent.content.includes("KEV listed") &&
-        sent.content.endsWith(wrong),
-        "a wrong message must carry a warning and keep its text",
+        sent?.content !== undefined &&
+        !sent.content.includes("listed in CISA KEV") &&
+        !sent.content.includes("9.8") &&
+        sent.content.includes("Upgrade to a fixed release.") &&
+        sent.content.includes("🔎 ThreatIntel evidence check changed this answer") &&
+        sent.content.includes("Removed:"),
+        `a wrong message is repaired, keeps its correct text, and says what changed: ${sent?.content}`,
+    );
+
+    const scoreOnly = messageSending({ to: "x", content: `${CVE} has a CVSS base score of 9.8.` }, session) as { content?: string } | undefined;
+
+    assert(
+        scoreOnly?.content?.startsWith(`${CVE} has a CVSS base score of 10`) && scoreOnly.content.includes("Corrected:") && /9\.8 → 10/.test(scoreOnly.content),
+        `a wrong score is replaced with the investigation's: ${scoreOnly?.content}`,
     );
 
     const replied = replyPayloadSending(
@@ -887,16 +907,20 @@ async function main(): Promise<void> {
     ) as { payload?: { text?: string; isError?: boolean } } | undefined;
 
     assert(
-        replied?.payload?.text?.startsWith("⚠️") &&
+        replied?.payload?.text === sent.content &&
         replied.payload.isError === false,
-        "a wrong reply payload must carry a warning and keep its fields",
+        "a wrong reply payload is repaired the same way and keeps its fields",
     );
 
+    const checksBefore = tables.answerChecks.length;
+
     assert(
-        messageSending({ to: "x", content: sent?.content }, session) ===
-        undefined,
-        "a message must not be warned twice across delivery paths",
+        messageSending({ to: "x", content: replied.payload.text }, session) ===
+        undefined &&
+        messageSending({ to: "x", content: replied.payload.text }, {}) === undefined,
+        "a repaired reply passes the second delivery hook unchanged, in any session",
     );
+    assert(tables.answerChecks.length === checksBefore, "and is not recorded twice");
 
     assert(
         messageSending(
@@ -965,8 +989,8 @@ async function main(): Promise<void> {
     const laterTurn = gate(freshClaim, { runId: "later-run" });
 
     assert(
-        laterTurn?.action === "revise" &&
-        laterTurn.reason?.includes("checkedAt"),
+        laterTurn?.flagged === true &&
+        laterTurn.reason.includes("checkedAt"),
         "a later turn must not claim a fresh retrieval",
     );
 
@@ -985,7 +1009,7 @@ async function main(): Promise<void> {
     );
 
     assert(
-        gate(freshClaim, { runId: "run-with-reuse" })?.action === "revise",
+        gate(freshClaim, { runId: "run-with-reuse" })?.flagged === true,
         "a reused result is not a fresh retrieval",
     );
 

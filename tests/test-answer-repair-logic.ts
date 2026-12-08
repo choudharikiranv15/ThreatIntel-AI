@@ -1,0 +1,324 @@
+/*
+ * QA suite 01 (2026-12-07) regressions: the evidence check repairs an answer
+ * at delivery instead of asking the model to revise it.
+ *
+ *   Q1  an unsupported version stayed in after the revision request (F1)
+ *   Q6  AbuseIPDB's 57 distinct reporters given as "57% confidence" (F1)
+ *   Q8  the MD5 the user gave came back one character changed (F2)
+ *   Q9  analytical ATT&CK mappings were blocked outright (F4)
+ *   Q10 the revision request came back as the silent NO_REPLY token (F3)
+ *
+ * Q1 and Q8 are the bot's real answers from that run (tests/fixtures/qa).
+ */
+import fs from "node:fs";
+import path from "node:path";
+
+import { summarise, type LookupPayload } from "../src/lookup/lookup.js";
+import type { LookupSourceId, SourceResult } from "../src/lookup/sources.js";
+import type { InvestigationView } from "../src/tool-result.js";
+import type { AccuracyEvent } from "../src/verification/accuracy-log.js";
+import { registerAnswerGate, unsupportedTechniques } from "../src/verification/answer-gate.js";
+import { addKnownIndicators, checkIndicatorIntegrity, repairAnswer, UNVERIFIED_MARK, type Evidence, type KnownIndicators } from "../src/verification/repair.js";
+
+const failures: string[] = [];
+const assert = (condition: unknown, message: string) => { if (!condition) failures.push(message); };
+const fixture = (name: string) => fs.readFileSync(path.join(process.cwd(), "tests/fixtures/qa", name), "utf8");
+
+const result = (source: LookupSourceId, facts: Record<string, unknown>, status: SourceResult["status"] = "success"): SourceResult => ({
+    source, status, checkedAt: "2026-12-07T19:00:00.000Z", reference: null, error: null, facts,
+});
+
+function lookup(indicator: string, type: LookupPayload["type"], sources: SourceResult[]): LookupPayload {
+    return { indicator, type, summary: summarise(sources, type), sources, notes: [] };
+}
+
+const evidence = (overrides: Partial<Evidence>): Evidence => ({ views: [], lookups: [], emails: [], ...overrides });
+
+/* The Log4Shell investigation as the tool returned it, reduced to what the checks read. */
+const log4shell = {
+    target: "CVE-2021-44228",
+    mode: "refreshed",
+    summary: {
+        cvss: { version: "3.1", baseScore: 10, vector: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H", severity: "CRITICAL", source: "nvd@nist.gov" },
+        kevStatus: "listed",
+        correlations: { items: [{ id: "cvss", topic: "cvss", classification: "explained_difference", values: [{ source: "nvd", value: 10, evidenceId: null }, { source: "redhat", value: 9.8, evidenceId: null }] }], omitted: 0 },
+        vendorImpact: { statusCounts: { fixed: 43, affected: 1, not_affected: 17, unknown: 1 }, total: 62, items: [{ product: "Red Hat Integration Camel Quarkus 1", package: "log4j-core", status: "affected" }], omitted: 61 },
+    },
+    facts: [
+        { claim: "Affected ranges: 2.0-beta9 to 2.15.0; >= 2.0.1, < 2.3.1; >= 2.4.0, < 2.12.2; >= 2.13.0, < 2.15.0. Fixed: 2.15.0, 2.3.1, 2.12.2. Mitigation for 2.10 to 2.14.1. KEV catalog version 2026.12.07." },
+    ],
+    inferences: [],
+} as unknown as InvestigationView;
+
+/* ---------------- Q1: an unsupported version is removed with its sentence, nothing else changes ---------------- */
+{
+    const answer = fixture("q1-log4shell-answer.md");
+    const repaired = repairAnswer(answer, evidence({ views: [log4shell] }));
+
+    assert(!repaired.text.includes("2.12.3"), "Q1: the unsupported version 2.12.3 is gone");
+    assert(repaired.changes.length === 1 && repaired.changes[0].kind === "removed" && /Version 2\.12\.3/.test(repaired.changes[0].text), `Q1: one change, a removal naming the version: ${JSON.stringify(repaired.changes)}`);
+    assert(repaired.text.includes("JNDI features used in configuration") && repaired.text.includes("CVSS v3.1 base score **10.0 (CRITICAL)**") && repaired.text.includes("**Red Hat Assessment:** CVSS v3 base score **9.8**"), "Q1: every supported statement is kept word for word, the Red Hat score included");
+    assert(repaired.text.split("\n").length >= answer.trim().split("\n").length - 1, "Q1: the answer keeps its structure");
+}
+
+/* ---------------- Q6: a figure is replaced from the provider's own result, for that indicator only ---------------- */
+const google = lookup("8.8.8.8", "ipv4", [
+    result("abuseipdb", { abuseConfidenceScore: 0, totalReports: 120, distinctReporters: 57, isWhitelisted: true }),
+    result("otx", { pulseCount: 0 }),
+]);
+{
+    const answer = "**Abuse reports:** AbuseIPDB lists 8.8.8.8 with **57% confidence** from 120 reports. Shodan InternetDB shows the hostname arabesque.ru.";
+    const repaired = repairAnswer(answer, evidence({ lookups: [google] }));
+
+    assert(repaired.text.includes("**0% confidence** from 120 reports") && repaired.text.includes("arabesque.ru"), `Q6: 57% becomes AbuseIPDB's 0%, the correct report count and the rest stay: ${repaired.text}`);
+    assert(repaired.changes.length === 1 && /AbuseIPDB confidence 57% → 0%, from the AbuseIPDB result/.test(repaired.changes[0].text), `Q6: the change names the provider: ${JSON.stringify(repaired.changes)}`);
+}
+
+/* Two indicators: only the sentence about the wrong one changes. */
+{
+    const other = lookup("185.220.101.47", "ipv4", [result("abuseipdb", { abuseConfidenceScore: 57, totalReports: 300 })]);
+    const answer = "185.220.101.47 has an AbuseIPDB confidence of 57%. 8.8.8.8 has an AbuseIPDB confidence of 57%.";
+    const repaired = repairAnswer(answer, evidence({ lookups: [google, other] }));
+
+    assert(repaired.text === "185.220.101.47 has an AbuseIPDB confidence of 57%. 8.8.8.8 has an AbuseIPDB confidence of 0%.", `each figure is checked against its own indicator's result: ${repaired.text}`);
+}
+
+/* Lookups that disagree: no value is chosen; the statement is removed and the disagreement shown. */
+{
+    const earlier = lookup("8.8.8.8", "ipv4", [result("abuseipdb", { abuseConfidenceScore: 40, totalReports: 120 })]);
+    const history = new Map([["8.8.8.8", [earlier, google]]]);
+    const answer = "AbuseIPDB gives 8.8.8.8 a confidence of 57%. It belongs to Google.";
+    const repaired = repairAnswer(answer, evidence({ lookups: [google], history }));
+
+    assert(repaired.text === "It belongs to Google.", `a disputed figure is removed, not replaced: ${repaired.text}`);
+    assert(repaired.changes.length === 1 && repaired.changes[0].kind === "flagged" && /different AbuseIPDB confidence values \(40%, 0%\)/.test(repaired.changes[0].text), `the disagreement is shown with both values: ${JSON.stringify(repaired.changes)}`);
+}
+
+/* CVSS: replaced from the investigation, with its source; disputed between sources, removed and shown. */
+{
+    const fixed = repairAnswer("CVE-2021-44228 has a CVSS base score of 9.1. Patch now.", evidence({ views: [log4shell] }));
+
+    assert(fixed.text === "CVE-2021-44228 has a CVSS base score of 10 (nvd@nist.gov). Patch now.", `a wrong score takes the investigation's, attributed: ${fixed.text}`);
+
+    const disputed = { ...log4shell, summary: { ...log4shell.summary, correlations: { items: [{ id: "cvss", topic: "cvss", classification: "conflict", values: [{ source: "nvd", value: 10 }, { source: "vendor", value: 7.5 }] }], omitted: 0 } } } as unknown as InvestigationView;
+    const removed = repairAnswer("CVE-2021-44228 has a CVSS base score of 9.1. Patch now.", evidence({ views: [disputed] }));
+
+    assert(removed.text === "Patch now." && removed.changes[0]?.kind === "flagged" && /sources disagree on the CVSS score \(10 \(nvd\), 7\.5 \(vendor\)\)/.test(removed.changes[0].text), `sources in conflict: nothing is chosen: ${removed.text} ${JSON.stringify(removed.changes)}`);
+}
+
+/* VirusTotal: the count and engine total come from the VirusTotal result. */
+{
+    const file = lookup("44d88612fea8a8f36de82e1278abb02f", "md5", [result("virustotal", { malicious: 65, suspicious: 0, engines: 67 })]);
+    const repaired = repairAnswer("VirusTotal reports 60 of 72 engines flag the file as malicious.", evidence({ lookups: [file] }));
+
+    assert(repaired.text === "VirusTotal reports 65 of 67 engines flag the file as malicious.", `VirusTotal figures are replaced together: ${repaired.text}`);
+}
+
+/* ---------------- Q8: indicator integrity, every type ---------------- */
+{
+    const known: KnownIndicators = new Map();
+    addKnownIndicators(known, "Investigate this MD5 file hash:\n44d88612fea8a8f36de82e1278abb02f", true);
+    addKnownIndicators(known, JSON.stringify({ indicator: "44d88612fea8a8f36de82e1278abb02f", sha256: "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f", reference: "https://www.virustotal.com/gui/file/44d88612fea8a8f36de82e1278abb02f" }), false);
+
+    const answer = fixture("q8-md5-answer.md");
+    const checked = checkIndicatorIntegrity(answer, known);
+
+    assert(!checked.text.includes("44d88612fea808f36de82e1278abb02f"), "Q8: the changed MD5 is gone");
+    assert(checked.text.includes("`44d88612fea8a8f36de82e1278abb02f` (supplied)"), "Q8: the MD5 is put back exactly as the user gave it, in place");
+    assert(checked.changes.length === 1 && checked.changes[0].kind === "corrected" && /1 character off the MD5 you gave/.test(checked.changes[0].text), `Q8: one correction, explained: ${JSON.stringify(checked.changes)}`);
+    assert(checked.text.includes("275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f") && checked.text.replace("44d88612fea8a8f36de82e1278abb02f` (supplied)", "").length > 0, "Q8: the SHA-256 a tool returned is untouched");
+    assert(checked.text.split("\n").length === answer.split("\n").length, "Q8: nothing else moves");
+}
+{
+    const known: KnownIndicators = new Map();
+    addKnownIndicators(known, [
+        "Hash 9F86D081884C7D659A2FEAA0C55AD015A3BF4F1B2B0B822CD15D6C15B0F00A08",
+        "sha1 da39a3ee5e6b4b0d3255bfef95601890afd80709",
+        "IP 185.220.101.47 and 2001:db8:85a3::8a2e:370:7334",
+        "domain evil-payments[.]com and url hxxps://cdn.evil-payments.com/a/b/stage2.bin?id=7",
+    ].join("\n"), true);
+
+    const check = (text: string) => checkIndicatorIntegrity(text, known);
+
+    // SHA-256 one off: corrected, in the user's own exact form (upper case).
+    const sha256 = check("The hash 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a09 is known.");
+    assert(sha256.text.includes("9F86D081884C7D659A2FEAA0C55AD015A3BF4F1B2B0B822CD15D6C15B0F00A08") && sha256.changes[0]?.kind === "corrected", `SHA-256 restored to the exact value given: ${sha256.text}`);
+
+    // SHA-1 two off: corrected.
+    const sha1 = check("SHA-1: da39a3ee5e6b4b0d3255bfef95601890afd80799 (aa).");
+    assert(sha1.text.includes("da39a3ee5e6b4b0d3255bfef95601890afd80709") && sha1.changes[0]?.kind === "corrected", `SHA-1 restored: ${sha1.text}`);
+
+    // An exact value in another form is left exactly as written.
+    for (const same of ["185.220.101[.]47 was seen.", "evil-payments.com is the domain.", "EVIL-PAYMENTS[.]COM again.", "See https://cdn.evil-payments.com/a/b/stage2.bin?id=7 now.", "da39a3ee5e6b4b0d3255bfef95601890afd80709", "2001:db8:85a3:0:0:8a2e:370:7334 too"]) {
+        const out = check(same);
+        assert(out.text === same && out.changes.length === 0, `an exact match is left as written: ${same} -> ${JSON.stringify(out.changes)}`);
+    }
+
+    // IPv4, IPv6, domain and URL one or two characters off: flagged in place, never replaced.
+    for (const [text, value] of [
+        ["The source is 185.220.101.74.", "185.220.101.74"],
+        ["IPv6 2001:db8:85a3::8a2e:370:7335 was used.", "2001:db8:85a3::8a2e:370:7335"],
+        ["Block evil-paymants.com at the proxy.", "evil-paymants.com"],
+        ["Download from https://cdn.evil-payments.com/a/b/stage3.bin?id=7 seen.", "https://cdn.evil-payments.com/a/b/stage3.bin?id=7"],
+    ] as const) {
+        const out = check(text);
+        assert(out.text.includes(`${value} ${UNVERIFIED_MARK}`) && out.changes.length === 1 && out.changes[0].kind === "flagged", `near ${value}: flagged, not replaced: ${out.text}`);
+    }
+
+    // A different real value is not mistaken for a copy: another site, another subnet.
+    const github: KnownIndicators = new Map();
+    addKnownIndicators(github, "Is github.com reachable from 10.20.30.40?", true);
+    const distinct = checkIndicatorIntegrity("Compare gitlab.com, and the host 10.20.31.41.", github);
+    assert(distinct.changes.length === 0, `two edits apart is a different domain; two octets changed is a different address: ${JSON.stringify(distinct.changes)}`);
+    const swap = checkIndicatorIntegrity("Block githbu.com.", github);
+    assert(swap.changes[0]?.kind === "flagged", "two swapped letters are flagged");
+
+    // A lookalike named on purpose is left alone; so is an unrelated value.
+    const lookalike = check("The real domain is evil-paymants.com; the attacker registered a lookalike.");
+    assert(lookalike.changes.length === 0, "a sentence about a lookalike is left alone");
+    const unrelated = check("Compare with 8.8.4.4 and example.org.");
+    assert(unrelated.changes.length === 0 && unrelated.text === "Compare with 8.8.4.4 and example.org.", "a value near nothing known is left alone");
+
+    // In a code block the value is flagged in the note only, so the query still runs.
+    const code = check("```kql\nDeviceNetworkEvents | where RemoteIP == \"185.220.101.74\"\n```");
+    assert(code.text.includes('"185.220.101.74"') && !code.text.includes(UNVERIFIED_MARK) && code.changes[0]?.kind === "flagged", `code is not broken: ${code.text}`);
+
+    // A hash close to two known hashes is ambiguous: flagged, never guessed.
+    const two: KnownIndicators = new Map();
+    addKnownIndicators(two, "44d88612fea8a8f36de82e1278abb02f and 44d88612fea8a8f36de82e1278abb0ff", true);
+    const ambiguous = checkIndicatorIntegrity("MD5 44d88612fea8a8f36de82e1278abb03f.", two);
+    assert(ambiguous.changes[0]?.kind === "flagged" && ambiguous.text.includes(`44d88612fea8a8f36de82e1278abb03f ${UNVERIFIED_MARK}`), `two candidates: flagged: ${ambiguous.text}`);
+
+    // A value already flagged is not flagged again.
+    assert(checkIndicatorIntegrity(ambiguous.text, two).changes.length === 0, "flagging is idempotent");
+}
+
+/* ---------------- Q9: ATT&CK, source-stated apart from labelled hypotheses (F4) ---------------- */
+{
+    const seen = new Set(["T1566.002"]);
+
+    assert(unsupportedTechniques("The report names T1566.002.", seen).length === 0, "a technique a source named passes");
+    assert(unsupportedTechniques("This is T1078 Valid Accounts.", seen).length === 1, "a technique stated as fact, without a source, is a finding");
+    assert(unsupportedTechniques("Hypothesis: T1078 Valid Accounts, because the sign-in used a valid password from a new country.", seen).length === 0, "a labelled hypothesis with its observation passes");
+    assert(unsupportedTechniques("Hypothesis: T1078 Valid Accounts.", seen).length === 1, "a hypothesis label without the observation is not enough");
+    assert(unsupportedTechniques("T1078 Valid Accounts, because the sign-in used a valid password.", seen).length === 1, "an observation without the hypothesis label is not enough");
+
+    const triage = [
+        "**Source-confirmed techniques:**",
+        "- T1566.002 Spearphishing Link (named by the URL's threat report).",
+        "",
+        "**ATT&CK hypotheses (analytical, not confirmed by a source):**",
+        "- T1078 Valid Accounts: because the login succeeded with MFA from an unfamiliar IP.",
+        "- T1114.003 Email Forwarding Rule: based on the new inbox forwarding rule.",
+        "- T1539 Steal Web Session Cookie.",
+        "",
+        "**Next steps:**",
+        "- Check T1098 for account changes.",
+    ].join("\n");
+
+    assert(JSON.stringify(unsupportedTechniques(triage, seen).map((f) => f.text.match(/T1\d{3}(?:\.\d{3})?/)?.[0])) === '["T1539","T1098"]', `only unlabelled or unexplained techniques are findings: ${JSON.stringify(unsupportedTechniques(triage, seen))}`);
+
+    const repaired = repairAnswer(triage, evidence({ techniques: seen }));
+    assert(repaired.text.includes("T1078 Valid Accounts: because") && repaired.text.includes("T1114.003") && repaired.text.includes("T1566.002") && !repaired.text.includes("T1539") && !repaired.text.includes("T1098"), `labelled hypotheses stay, unsupported techniques go: ${repaired.text}`);
+    assert(!repaired.text.includes("**Next steps:**"), "a heading left with nothing under it is removed too");
+}
+
+/* ---------------- Q10 and delivery: through the registered hooks ---------------- */
+type Handler = (event: unknown, context: unknown) => unknown;
+
+function gateHarness(transformOutbound?: (text: string) => string) {
+    const handlers = new Map<string, Handler>();
+    const recorded: AccuracyEvent[] = [];
+    const warnings: string[] = [];
+
+    registerAnswerGate({
+        on: (hook: string, handler: Handler) => void handlers.set(hook, handler),
+        logger: { warn: (m: string) => void warnings.push(m), info: () => undefined },
+    } as never, { recordCheck: (event) => void recorded.push(event), ...(transformOutbound ? { transformOutbound } : {}) });
+
+    const ctx = { sessionKey: "agent:main:discord:channel:qa" };
+    const tool = (toolName: string, payload: unknown) => handlers.get("after_tool_call")!({ toolName, result: { content: [{ type: "text", text: JSON.stringify(payload) }] }, runId: "run-1" }, ctx);
+    const user = (content: string) => handlers.get("message_received")!({ from: "u", content, sessionKey: ctx.sessionKey }, ctx);
+    const finalize = (text: string) => handlers.get("before_agent_finalize")!({ sessionId: "s", sessionKey: ctx.sessionKey, runId: "run-1", stopHookActive: false, lastAssistantMessage: text }, ctx);
+    const reply = (text: string) => (handlers.get("reply_payload_sending")!({ payload: { text }, kind: "final", sessionKey: ctx.sessionKey }, ctx) as { payload?: { text?: string } } | undefined)?.payload?.text;
+    const send = (content: string) => (handlers.get("message_sending")!({ to: "x", content }, ctx) as { content?: string } | undefined)?.content;
+
+    return { recorded, warnings, tool, user, finalize, reply, send };
+}
+
+{
+    const gate = gateHarness();
+    gate.user("Investigate this IP address:\n8.8.8.8");
+    gate.tool("threatintel_lookup_indicator", google);
+
+    const draft = "8.8.8.8 belongs to Google. AbuseIPDB shows **57% confidence** across 120 reports. T1078 Valid Accounts applies.";
+
+    // F3: finalize never asks the model again, so a revision cannot come back as NO_REPLY.
+    assert(gate.finalize(draft) === undefined, "finalize never requests a model revision");
+    assert(gate.recorded.at(-1)?.stage === "finalize" && gate.recorded.at(-1)?.outcome === "revision_requested", "the draft's findings are recorded at finalize");
+
+    const first = gate.reply(draft);
+    const body = first?.split("\n\n-# 🔎")[0];
+    assert(body === "8.8.8.8 belongs to Google. AbuseIPDB shows **0% confidence** across 120 reports.", `the delivered answer is repaired, never empty: ${first}`);
+    assert((first?.match(/🔎 ThreatIntel evidence check changed this answer/g) ?? []).length === 1 && /-# Corrected: 8\.8\.8\.8: AbuseIPDB confidence 57% → 0%/.test(first ?? "") && /-# Removed: ATT&CK technique T1078/.test(first ?? ""), `one note lists every change: ${first}`);
+
+    // F1/F3 safeguard: the same reply through the second hook is not repaired or noted again, nor recorded twice.
+    const deliveries = gate.recorded.filter((e) => e.stage === "delivery").length;
+    assert(gate.send(first!) === undefined, "the repaired reply passes message_sending unchanged");
+    assert(gate.send(draft) === first, "the original seen again gets the same repair, not a second one");
+    assert(gate.recorded.filter((e) => e.stage === "delivery").length === deliveries && deliveries === 1, "each reply is recorded once");
+
+    // Audit: the record keeps what was found and every change.
+    const delivery = gate.recorded.find((e) => e.stage === "delivery")!;
+    assert(delivery.outcome === "delivered_with_warning" && delivery.findings.some((f) => /^corrected: 8\.8\.8\.8: AbuseIPDB confidence 57% → 0%/.test(f.text)) && delivery.findings.some((f) => /^removed: ATT&CK technique T1078/.test(f.text)), `the record lists the changes: ${JSON.stringify(delivery.findings)}`);
+    assert(gate.warnings.some((w) => w.includes("Found:") && w.includes("57%")), "the log keeps what the check found in the original");
+
+    // A model cannot skip the check by copying the note's wording.
+    const forged = `AbuseIPDB shows 57% confidence for 8.8.8.8.\n\n-# 🔎 ThreatIntel evidence check changed this answer to match the tool results:`;
+    assert(gate.send(forged)?.includes("0% confidence") === true, "a forged note does not exempt an answer");
+}
+
+/* With a privacy restore after the repair, the second hook still sees a finished reply. */
+{
+    const gate = gateHarness((text) => text.replace("<ORG_1>", "Acme Pharma"));
+    gate.tool("threatintel_lookup_indicator", google);
+
+    const draft = "For <ORG_1>: AbuseIPDB shows 57% confidence for 8.8.8.8.";
+    const first = gate.reply(draft);
+
+    assert(first?.startsWith("For Acme Pharma: AbuseIPDB shows 0% confidence") === true, `repaired, then restored: ${first}`);
+    assert(gate.send(first!) === undefined, "the restored reply is not checked again");
+}
+
+/* An answer with nothing supportable left: a safe partial answer, never silence. */
+{
+    const gate = gateHarness();
+    // 8.8.8.8 is on AbuseIPDB's allowlist, so "safe" is allowed for it; this address has no such evidence.
+    gate.tool("threatintel_lookup_indicator", lookup("185.220.101.47", "ipv4", [result("abuseipdb", { abuseConfidenceScore: 0, totalReports: 0 })]));
+
+    const out = gate.reply("185.220.101.47 is safe.");
+    assert(out?.startsWith("Every statement in the drafted answer conflicted") === true && out.includes("-# Removed:"), `nothing supportable left: a clear message, with the note: ${out}`);
+}
+
+/* A clean answer is untouched and costs nothing. */
+{
+    const gate = gateHarness();
+    gate.user("Check 8.8.8.8");
+    gate.tool("threatintel_lookup_indicator", google);
+
+    assert(gate.reply("AbuseIPDB gives 8.8.8.8 a confidence of 0% from 120 reports.") === undefined, "a faithful answer is sent as written");
+    assert(gate.recorded.filter((e) => e.stage === "delivery").length === 0, "and nothing is recorded at delivery");
+}
+
+if (failures.length > 0) {
+    console.error("\n❌ Answer repair tests FAILED\n");
+    for (const failure of failures) console.error(`  - ${failure}`);
+    process.exit(1);
+}
+
+console.log("✓ Q1: an unsupported version is removed, every supported statement kept word for word");
+console.log("✓ Q6: a wrong figure takes the provider's own value, for its own indicator; disputed values are removed and shown, not chosen");
+console.log("✓ Q8: every indicator type is checked; a hash one character off is restored exactly as given, anything else close is flagged");
+console.log("✓ Q9: labelled ATT&CK hypotheses with their observation are kept apart from source-stated techniques");
+console.log("✓ Q10: no model revision, no silent reply; each reply is repaired, noted and recorded once across both delivery hooks");
+console.log("\nAnswer repair tests PASSED");

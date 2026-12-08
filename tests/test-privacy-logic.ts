@@ -261,7 +261,7 @@ async function testReplies(): Promise<void> {
 
     const both = sending({ content: `45.33.1.9 is safe; seen on ${seen}` }, { sessionKey: "s1" })?.content as string;
 
-    assert(both?.startsWith("⚠️") && both.includes(String.raw`CORP\j.doe`) && !PLACEHOLDER.test(both), `the warning is kept and the values restored: ${both}`);
+    assert(!both?.includes("is safe") && both.includes("-# Removed:") && both.includes(String.raw`CORP\j.doe`) && !PLACEHOLDER.test(both), `the evidence repair is kept and the values restored: ${both}`);
     PLACEHOLDER.lastIndex = 0;
 
     console.log("✓ The gateway is opt-in; replies get real values back and keep the evidence warning");

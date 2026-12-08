@@ -138,7 +138,7 @@ export function renderReport(r: Omit<ActivityReport, "text">): string {
         `**Investigations:** ${r.investigations.total} CVE investigations of ${r.investigations.distinctTargets} CVEs${r.investigations.mostInvestigated.length ? `; most investigated: ${r.investigations.mostInvestigated.map((m) => `${link(m.target, m.link)} (${m.investigations})`).join(", ")}` : ""}.`,
         `**Indicator lookups:** ${r.lookups.lookups} lookups of ${r.lookups.distinctIndicators} indicators; ${r.lookups.reportedIndicators} were reported as malicious or abusive by at least one service.`,
         ...(r.feedback ? [`**Analyst feedback:** ${r.feedback.falsePositive} false-positive marks, ${r.feedback.confirmed} confirmations.`] : []),
-        ...(r.accuracy ? [`**Answer accuracy:** ${r.accuracy.answersChecked} answers checked against evidence; ${r.accuracy.revisionsRequested} corrected before sending, ${r.accuracy.deliveredWithWarning} sent with a warning.`] : []),
+        ...(r.accuracy ? [`**Answer accuracy:** ${r.accuracy.answersChecked} answers checked against evidence; ${r.accuracy.revisionsRequested} drafts needed correcting, ${r.accuracy.deliveredWithWarning} sent with a correction note or warning.`] : []),
         ...(r.health ? [`**Service health:** ${r.health.answers} AI answers, ${r.health.failed} failed, ${r.health.withinTarget} within ${r.health.targetSeconds} seconds.`] : []),
         "-# Written from stored records without AI. No reports is not proof of safety.",
     ];

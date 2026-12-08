@@ -35,7 +35,7 @@ assert(owner.text.includes("**Threat feed:** 7 posts (P1 2, P2 0, P3 5), plus 9 
 assert(owner.text.includes("- P1 [PAN-OS critical flaw](<https://security.paloaltonetworks.com/CVE-2024-3400>) (CVE-2024-3400)"), `linked highlight without brackets: ${owner.text}`);
 assert(owner.text.includes("[CVE-2024-3400](<https://nvd.nist.gov/vuln/detail/CVE-2024-3400>) (3)"), "investigated CVEs link to NVD");
 assert(owner.text.includes("12 lookups of 10 indicators; 4 were reported") && owner.text.includes("2 false-positive marks, 1 confirmations"), "lookups and feedback");
-assert(owner.text.includes("22 answers checked against evidence; 2 corrected") && owner.text.includes("15 AI answers, 1 failed, 9 within 90 seconds"), "owner sections");
+assert(owner.text.includes("22 answers checked against evidence; 2 drafts needed correcting") && owner.text.includes("15 AI answers, 1 failed, 9 within 90 seconds"), "owner sections");
 assert(renderReport(owner) === owner.text, "the same records always give the same text");
 
 const analyst = await activityReport(7, false, fake(), now);

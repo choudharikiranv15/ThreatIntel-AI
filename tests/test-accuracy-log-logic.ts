@@ -16,14 +16,14 @@ function assert(condition: unknown, message: string): asserts condition {
 const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
 
 async function testRecorder(): Promise<void> {
-    /* A row: areas once each, findings short and at most five. */
+    /* A row: areas once each, findings short and at most ten. */
     const row = toRow({
         stage: "finalize",
         outcome: "revision_requested",
-        findings: Array.from({ length: 7 }, (_, i) => ({ category: i % 2 ? "indicator" as const : "vulnerability" as const, text: `finding ${i}\n${"x".repeat(400)}` })),
+        findings: Array.from({ length: 12 }, (_, i) => ({ category: i % 2 ? "indicator" as const : "vulnerability" as const, text: `finding ${i}\n${"x".repeat(400)}` })),
     });
 
-    assert(row.findings.length === 5 && row.findings.every((f) => f.length <= 300 && !f.includes("\n")), "findings are capped and flattened");
+    assert(row.findings.length === 10 && row.findings.every((f) => f.length <= 300 && !f.includes("\n")), "findings are capped and flattened");
     assert(JSON.stringify(row.categories) === '["indicator","vulnerability"]', "areas are listed once each");
 
     /* Writes in the background; a failing database is logged, never thrown. */

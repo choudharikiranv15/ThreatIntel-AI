@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
 import type { AccuracyCategory, AccuracyEvent, AccuracyRecorder } from "./accuracy-log.js";
 
@@ -12,21 +14,27 @@ import {
 import { recordHeaderAnalysis, recordInvestigation, recordLookup } from "../memory/case-note.js";
 import { checkEmailAnswer, extractHeaderAnalysis } from "./check-email.js";
 import { checkIndicatorAnswer, extractLookup, extractTriageLookups } from "./check-indicators.js";
+import {
+    addKnownIndicators,
+    changeNote,
+    checkIndicatorIntegrity,
+    repairAnswer,
+    techniqueFinding,
+    unlabelledTechniques,
+    type Change,
+    type KnownIndicators,
+} from "./repair.js";
 
 const TECHNIQUE_ID = /\bT1\d{3}(?:\.\d{3})?\b/g;
 
 /**
- * ATT&CK technique IDs in an answer that no tool result in the conversation
- * named. A technique is reported only as a source states it, never inferred.
+ * ATT&CK technique IDs an answer states as fact that no tool result in the
+ * conversation named. An analytical mapping is allowed when it is labelled a
+ * hypothesis and gives the observation behind it (QA F4); it is never
+ * presented as what a source said.
  */
 export function unsupportedTechniques(answer: string, seen: ReadonlySet<string> | undefined): Array<{ category: AccuracyCategory; text: string }> {
-    const named = [...new Set(answer.match(TECHNIQUE_ID) ?? [])];
-    const unsupported = named.filter((id) => !seen?.has(id)).slice(0, 3);
-
-    return unsupported.map((id) => ({
-        category: "attack" as const,
-        text: `ATT&CK technique ${id} is named, but no source in this conversation names it. Name techniques only as a source states them.`,
-    }));
+    return unlabelledTechniques(answer, seen).slice(0, 3).map(techniqueFinding);
 }
 
 const TOOL_NAMES = new Set([
@@ -38,12 +46,17 @@ const TOOL_NAMES = new Set([
 ]);
 
 const MAX_SESSIONS = 100;
+const MAX_LOOKUPS_PER_INDICATOR = 5;
+const MAX_DELIVERIES = 300;
+const FRESHNESS_WINDOW_MS = 10 * 60 * 1000;
 
 const WARNING_PREFIX = "⚠️ ThreatIntel evidence check:";
 
 type SessionState = {
     views: Map<string, InvestigationView>;
     lookups: Map<string, LookupPayload>;
+    /** Every lookup of each indicator, so a disagreement between them is seen. */
+    history: Map<string, LookupPayload[]>;
     emails: HeaderAnalysisPayload[];
 
     /** The run that last retrieved data from a provider, not from history. */
@@ -99,11 +112,25 @@ function extractView(payload: unknown): InvestigationView | null {
         : null;
 }
 
+/** A map that keeps the most recently used entries, up to a limit. */
+function touch<V>(map: Map<string, V>, key: string, value: V, limit: number): V {
+    map.delete(key);
+    map.set(key, value);
+    if (map.size > limit) map.delete(map.keys().next().value as string);
+    return value;
+}
+
 /**
- * Checks answers against the investigation results returned earlier in the same
- * session. Before a final answer is accepted, a conflict asks for one more model
- * pass. Any conflict still present at delivery is shown to the reader, because a
- * log line alone would let a known-wrong answer reach an analyst unmarked.
+ * Checks answers against the evidence returned earlier in the same session and
+ * repairs them at delivery, without another model pass (QA F1/F3: a revision
+ * request could come back unchanged, or as the silent NO_REPLY token, so the
+ * analyst got nothing). A wrong figure is replaced from the provider's result,
+ * an unsupported claim is removed, an indicator one character off is restored
+ * or flagged, and a note lists every change. What cannot be repaired is shown
+ * with a warning: a known-wrong answer never reaches an analyst unmarked.
+ *
+ * The model's own answer stays in the session transcript; the accuracy log
+ * records what the check found and what it changed.
  *
  * The finalize check requires
  * plugins.entries.threatintel-ai-engine.hooks.allowConversationAccess.
@@ -125,43 +152,108 @@ export function registerAnswerGate(
         }
     };
 
-    const finish = (original: string, warned: string | undefined): string | undefined => {
-        const base = warned ?? original;
+    const finish = (original: string, repaired: string | undefined): string | undefined => {
+        const base = repaired ?? original;
         const out = options.transformOutbound ? options.transformOutbound(base) : base;
 
         return out !== original ? out : undefined;
     };
 
     const sessions = new Map<string, SessionState>();
+    // ATT&CK IDs any tool returned in each conversation: the only ones an answer may state as fact.
+    const techniquesSeen = new Map<string, Set<string>>();
+    // Indicators the user gave and the tools returned, the reference for an answer's indicators.
+    const knownIndicators = new Map<string, KnownIndicators>();
+    // A finalize finding that only the run can show, kept for the delivery of that answer.
+    const freshness = new Map<string, { text: string; at: number }>();
+    // Each reply already checked, by session and exact text, and every reply this gate produced:
+    // both delivery hooks see the same reply, and it is repaired and recorded once.
+    const delivered = new Map<string, string | null>();
 
-    function withWarning(
-        text: string,
-        sessionKey: string | undefined,
-    ): string | undefined {
-        const state = sessionKey ? sessions.get(sessionKey) : undefined;
+    const knownFor = (sessionKey: string) => touch(knownIndicators, sessionKey, knownIndicators.get(sessionKey) ?? new Map(), MAX_SESSIONS);
+    const deliveryKey = (sessionKey: string | undefined, text: string) => createHash("sha256").update(`${sessionKey ?? ""}\u0000${text}`).digest("hex");
 
-        if (!state || text.startsWith(WARNING_PREFIX)) {
+    function repairForDelivery(text: string, sessionKey: string | undefined): string | undefined {
+        if (!sessionKey) return undefined;
+
+        const state = sessions.get(sessionKey);
+        const seen = techniquesSeen.get(sessionKey);
+        const pending = freshness.get(sessionKey);
+        freshness.delete(sessionKey);
+
+        // Indicators first, so a restored hash is attributed to its lookup.
+        const integrity = checkIndicatorIntegrity(text, knownIndicators.get(sessionKey));
+        const evidence = {
+            views: state ? Array.from(state.views.values()) : [],
+            lookups: state ? Array.from(state.lookups.values()) : [],
+            history: state?.history,
+            emails: state?.emails ?? [],
+            techniques: seen,
+        };
+        const found = [...(state ? conflicts(integrity.text, state) : []), ...unsupportedTechniques(integrity.text, seen)];
+        const repaired = found.length > 0 ? repairAnswer(integrity.text, evidence) : { text: integrity.text, changes: [] as Change[] };
+        const changes = [...integrity.changes, ...repaired.changes];
+
+        // Whatever still conflicts after the repair is shown, never hidden.
+        const unresolved = [
+            ...(state ? conflicts(repaired.text, state) : []),
+            ...unsupportedTechniques(repaired.text, seen),
+            ...(pending && Date.now() - pending.at < FRESHNESS_WINDOW_MS ? [{ category: "freshness" as const, text: pending.text }] : []),
+        ];
+
+        if (changes.length === 0 && unresolved.length === 0) {
             return undefined;
         }
 
-        const found = conflicts(text, state);
-        const findings = found.map((f) => f.text);
+        // A safe partial answer: what is left after every unsupported statement was removed.
+        const body = repaired.text.trim()
+            ? repaired.text
+            : "Every statement in the drafted answer conflicted with the retrieved evidence, so none was sent. The tool results above stand as returned; ask again to get a new answer.";
+        const warning = unresolved.length > 0
+            ? `${WARNING_PREFIX} parts of this answer conflict with the retrieved evidence and could not be corrected automatically. ${unresolved.map((f) => f.text).join(" ")}\n\n`
+            : "";
 
-        if (findings.length === 0) {
-            return undefined;
-        }
-
-        record({ stage: "delivery", outcome: "delivered_with_warning", findings: found });
+        record({
+            stage: "delivery",
+            outcome: "delivered_with_warning",
+            findings: [
+                ...changes.map((change) => ({ category: change.category, text: `${change.kind}: ${change.text}` })),
+                ...unresolved.map((f) => ({ category: f.category, text: `unresolved: ${f.text}` })),
+            ],
+        });
 
         api.logger.warn(
-            `threatintel answer gate: delivered with a warning: ${findings.join(" ")}`,
+            `threatintel answer gate: repaired at delivery. Found: ${found.map((f) => f.text).join(" ") || "none"} Changed: ${changes.map((c) => `${c.kind}: ${c.text}`).join(" ") || "nothing"} Unresolved: ${unresolved.map((f) => f.text).join(" ") || "none"}`,
         );
 
-        return `${WARNING_PREFIX} this answer conflicts with the retrieved evidence. ${findings.join(" ")}\n\n${text}`;
+        return `${warning}${body}${changeNote(changes)}`;
     }
 
-    // ATT&CK IDs any tool returned in each conversation: the only ones an answer may name.
-    const techniquesSeen = new Map<string, Set<string>>();
+    /** The reply to send, privacy restore included: checked once per reply, whichever delivery hook sees it first. */
+    function deliver(text: string, sessionKey: string | undefined): string | undefined {
+        const key = deliveryKey(sessionKey, text);
+        const produced = deliveryKey("produced", text);
+
+        // A reply this gate already produced is final, whatever session the hook names.
+        if (delivered.has(produced)) return undefined;
+        if (delivered.has(key)) return delivered.get(key) ?? undefined;
+
+        const out = finish(text, repairForDelivery(text, sessionKey));
+
+        touch(delivered, key, out ?? null, MAX_DELIVERIES);
+        if (out !== undefined) touch(delivered, deliveryKey("produced", out), null, MAX_DELIVERIES);
+
+        return out;
+    }
+
+    // The user's own message: indicators exactly as they were given.
+    api.on("message_received", (event, context) => {
+        const sessionKey = event.sessionKey ?? (context as { sessionKey?: string }).sessionKey;
+
+        if (sessionKey && typeof event.content === "string" && event.content) {
+            addKnownIndicators(knownFor(sessionKey), event.content, true);
+        }
+    });
 
     api.on("after_tool_call", (event, context) => {
         const sessionKey = context.sessionKey ?? context.sessionId;
@@ -180,10 +272,11 @@ export function registerAnswerGate(
             if (ids) {
                 const seen = techniquesSeen.get(sessionKey) ?? new Set<string>();
                 ids.forEach((id) => seen.add(id));
-                techniquesSeen.delete(sessionKey);
-                techniquesSeen.set(sessionKey, seen);
-                if (techniquesSeen.size > MAX_SESSIONS) techniquesSeen.delete(techniquesSeen.keys().next().value as string);
+                touch(techniquesSeen, sessionKey, seen, MAX_SESSIONS);
             }
+
+            // What a tool returned is a reference too; what the model sent it is not.
+            if (text) addKnownIndicators(knownFor(sessionKey), text, false);
         }
 
         if (!sessionKey || !TOOL_NAMES.has(event.toolName)) {
@@ -206,16 +299,17 @@ export function registerAnswerGate(
         for (const each of lookup ? [lookup, ...triaged] : triaged) recordLookup(sessionKey, each);
         if (email) recordHeaderAnalysis(sessionKey, email);
 
-        // Re-inserting keeps the most recently active session last.
         const state: SessionState =
-            sessions.get(sessionKey) ?? { views: new Map(), lookups: new Map(), emails: [] };
+            sessions.get(sessionKey) ?? { views: new Map(), lookups: new Map(), history: new Map(), emails: [] };
 
         if (view) {
             state.views.set(view.target.toUpperCase(), view);
         }
 
         for (const each of lookup ? [lookup, ...triaged] : triaged) {
-            state.lookups.set(each.indicator.toLowerCase(), each);
+            const key = each.indicator.toLowerCase();
+            state.lookups.set(key, each);
+            state.history.set(key, [...(state.history.get(key) ?? []), each].slice(-MAX_LOOKUPS_PER_INDICATOR));
         }
 
         if (email) {
@@ -226,14 +320,15 @@ export function registerAnswerGate(
             state.lastRetrievalRunId = event.runId ?? context.runId;
         }
 
-        sessions.delete(sessionKey);
-        sessions.set(sessionKey, state);
-
-        if (sessions.size > MAX_SESSIONS) {
-            sessions.delete(sessions.keys().next().value as string);
-        }
+        // Re-inserting keeps the most recently active session last.
+        touch(sessions, sessionKey, state, MAX_SESSIONS);
     });
 
+    /*
+     * The draft answer is checked and the result logged, but never sent back to
+     * the model: the repair happens at delivery. Only the freshness check needs
+     * the run, so its finding is kept for the delivery.
+     */
     api.on("before_agent_finalize", (event, context) => {
         const sessionKey =
             event.sessionKey ??
@@ -248,14 +343,15 @@ export function registerAnswerGate(
         }
 
         const attack = unsupportedTechniques(answer, techniquesSeen.get(sessionKey));
+        const known = knownIndicators.get(sessionKey);
 
-        if (!state && attack.length === 0) {
+        if (!state && attack.length === 0 && !known) {
             return;
         }
 
         const found = [...(state ? conflicts(answer, state) : []), ...attack];
 
-        // Only judged when the run is known, so a missing id cannot cause a retry.
+        // Only judged when the run is known, so a missing id cannot raise a false finding.
         const runId = event.runId ?? context.runId;
 
         if (
@@ -268,39 +364,28 @@ export function registerAnswerGate(
                 Array.from(state.views.values()),
             )
         ) {
-            found.push({
-                category: "freshness",
-                text: "The answer implies the data was just retrieved, but no provider was queried in this turn. State when it was retrieved, using checkedAt.",
-            });
+            const finding = {
+                category: "freshness" as const,
+                text: "The answer implies the data was just retrieved, but no provider was queried in this turn; check when it was retrieved (checkedAt).",
+            };
+
+            found.push(finding);
+            touch(freshness, sessionKey, { text: finding.text, at: Date.now() }, MAX_SESSIONS);
         }
 
-        const findings = found.map((f) => f.text);
+        // "revision_requested" records that the draft needed correcting; the correction is made at delivery.
+        record({ stage: "finalize", outcome: found.length ? "revision_requested" : "clean", findings: found });
 
-        record({ stage: "finalize", outcome: findings.length ? "revision_requested" : "clean", findings: found });
-
-        if (findings.length === 0) {
-            return;
+        if (found.length > 0) {
+            api.logger.warn(`threatintel answer gate: draft conflicts with the evidence, repaired at delivery: ${found.map((f) => f.text).join(" ")}`);
         }
 
-        api.logger.warn(
-            `threatintel answer gate: ${findings.join(" ")}`,
-        );
-
-        return {
-            action: "revise",
-            reason: `Answer conflicts with retrieved evidence: ${findings.join(" ")}`,
-            retry: {
-                instruction:
-                    "Correct or remove these statements using only the structured investigation, lookup, header analysis and other tool results. Do not explain the correction unless it matters to the analyst.",
-                idempotencyKey: `threatintel-answer-gate:${event.runId ?? event.sessionId}`,
-                maxAttempts: 1,
-            },
-        };
+        return undefined;
     });
 
-    // Delivery paths differ by channel; the prefix check stops a double warning.
+    // reply_payload_sending runs first, then message_sending sees its result; each reply is repaired once.
     api.on("message_sending", (event, context) => {
-        const content = finish(event.content, withWarning(event.content, context.sessionKey));
+        const content = deliver(event.content, context.sessionKey);
 
         return content ? { content } : undefined;
     });
@@ -312,10 +397,7 @@ export function registerAnswerGate(
             return undefined;
         }
 
-        const out = finish(
-            text,
-            withWarning(text, event.sessionKey ?? context.sessionKey),
-        );
+        const out = deliver(text, event.sessionKey ?? context.sessionKey);
 
         return out
             ? { payload: { ...event.payload, text: out } }
