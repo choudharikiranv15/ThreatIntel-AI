@@ -43,7 +43,24 @@ export type Evidence = {
     emails: HeaderAnalysisPayload[];
     /** ATT&CK technique IDs a tool result in the conversation named. */
     techniques?: ReadonlySet<string>;
+    /** The only CVE this turn investigated: an answer that names no investigated CVE is about it. */
+    turnTarget?: string;
 };
+
+/**
+ * The line that tells the CVE checks what an answer is about: the investigated
+ * CVEs it names, or, when it names none, the one CVE this turn investigated
+ * (QA re-run 2026-12-08: a Log4Shell answer that never wrote its CVE id was
+ * not checked at all). Empty when neither applies.
+ */
+export function cveContext(answer: string, views: ReadonlyArray<{ target: string }>, turnTarget?: string): string {
+    const targets = new Set(views.map((view) => view.target.toUpperCase()));
+    const relevant = [...new Set((answer.match(/\bCVE-\d{4}-\d{4,7}\b/gi) ?? []).map((id) => id.toUpperCase()))].filter((id) => targets.has(id));
+
+    if (relevant.length > 0) return `${relevant.join(" ")}.\n`;
+
+    return turnTarget && targets.has(turnTarget.toUpperCase()) ? `${turnTarget.toUpperCase()}.\n` : "";
+}
 
 export type Change = Finding & { kind: "corrected" | "removed" | "flagged" };
 
@@ -97,7 +114,6 @@ export const techniqueFinding = (id: string): Finding => ({
 
 /* ------------------------------ Sentence repair ------------------------------ */
 
-const CVE = /\bCVE-\d{4}-\d{4,7}\b/gi;
 const BULLET = /^(\s*(?:[-*•>]|\d+[.)])\s+)/;
 const ONLY_LABEL = /^\s*(?:[-*•>]|\d+[.)])?\s*(?:[*_]{2}[^*_]*[*_]{2}|#+\s.*|[^.!?]{0,60}:)?\s*$/;
 const CVSS_VERSIONS = new Set(["2.0", "3.0", "3.1", "4.0"]);
@@ -262,10 +278,8 @@ function repairSentence(sentence: string, found: Finding[], evidence: Evidence, 
 
 /** Repairs every sentence the checkers find wrong; other sentences are left exactly as written. */
 export function repairAnswer(answer: string, evidence: Evidence): RepairResult {
-    const targets = new Set(evidence.views.map((view) => view.target.toUpperCase()));
-    const relevant = [...new Set((answer.match(CVE) ?? []).map((id) => id.toUpperCase()))].filter((id) => targets.has(id));
     // The CVEs the whole answer is about, so a sentence is attributed as it is in the full answer.
-    const context = relevant.length > 0 ? `${relevant.join(" ")}.\n` : null;
+    const context = cveContext(answer, evidence.views, evidence.turnTarget) || null;
     const lines = answer.split("\n");
     const labelled = hypothesisLines(lines);
     const changes: Change[] = [];

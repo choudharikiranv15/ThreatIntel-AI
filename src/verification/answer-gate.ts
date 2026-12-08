@@ -18,6 +18,7 @@ import {
     addKnownIndicators,
     changeNote,
     checkIndicatorIntegrity,
+    cveContext,
     repairAnswer,
     techniqueFinding,
     unlabelledTechniques,
@@ -65,9 +66,12 @@ type SessionState = {
 };
 
 /** Every conflict between an answer and the session's evidence, by area. */
-function conflicts(text: string, state: SessionState): Array<{ category: AccuracyCategory; text: string }> {
+function conflicts(text: string, state: SessionState, turnTarget?: string): Array<{ category: AccuracyCategory; text: string }> {
+    const views = Array.from(state.views.values());
+
     return [
-        ...checkAnswer(text, Array.from(state.views.values())).map((t) => ({ category: "vulnerability" as const, text: t })),
+        // Read as about the CVEs it names or, naming none, the one this turn investigated.
+        ...checkAnswer(cveContext(text, views, turnTarget) + text, views).map((t) => ({ category: "vulnerability" as const, text: t })),
         ...checkIndicatorAnswer(text, Array.from(state.lookups.values())).map((t) => ({ category: "indicator" as const, text: t })),
         ...checkEmailAnswer(text, state.emails).map((t) => ({ category: "email" as const, text: t })),
     ];
@@ -170,8 +174,14 @@ export function registerAnswerGate(
     // Each reply already checked, by session and exact text, and every reply this gate produced:
     // both delivery hooks see the same reply, and it is repaired and recorded once.
     const delivered = new Map<string, string | null>();
+    // The CVEs investigated since the user's last message: an answer that names none is about them.
+    const turnTargets = new Map<string, Set<string>>();
 
     const knownFor = (sessionKey: string) => touch(knownIndicators, sessionKey, knownIndicators.get(sessionKey) ?? new Map(), MAX_SESSIONS);
+    const turnTarget = (sessionKey: string): string | undefined => {
+        const targets = turnTargets.get(sessionKey);
+        return targets?.size === 1 ? [...targets][0] : undefined;
+    };
     const deliveryKey = (sessionKey: string | undefined, text: string) => createHash("sha256").update(`${sessionKey ?? ""}\u0000${text}`).digest("hex");
 
     function repairForDelivery(text: string, sessionKey: string | undefined): string | undefined {
@@ -180,6 +190,7 @@ export function registerAnswerGate(
         const state = sessions.get(sessionKey);
         const seen = techniquesSeen.get(sessionKey);
         const pending = freshness.get(sessionKey);
+        const target = turnTarget(sessionKey);
         freshness.delete(sessionKey);
 
         // Indicators first, so a restored hash is attributed to its lookup.
@@ -190,14 +201,15 @@ export function registerAnswerGate(
             history: state?.history,
             emails: state?.emails ?? [],
             techniques: seen,
+            turnTarget: target,
         };
-        const found = [...(state ? conflicts(integrity.text, state) : []), ...unsupportedTechniques(integrity.text, seen)];
+        const found = [...(state ? conflicts(integrity.text, state, target) : []), ...unsupportedTechniques(integrity.text, seen)];
         const repaired = found.length > 0 ? repairAnswer(integrity.text, evidence) : { text: integrity.text, changes: [] as Change[] };
         const changes = [...integrity.changes, ...repaired.changes];
 
         // Whatever still conflicts after the repair is shown, never hidden.
         const unresolved = [
-            ...(state ? conflicts(repaired.text, state) : []),
+            ...(state ? conflicts(repaired.text, state, target) : []),
             ...unsupportedTechniques(repaired.text, seen),
             ...(pending && Date.now() - pending.at < FRESHNESS_WINDOW_MS ? [{ category: "freshness" as const, text: pending.text }] : []),
         ];
@@ -251,6 +263,9 @@ export function registerAnswerGate(
     // The user's own message: indicators exactly as they were given.
     api.on("message_received", (event, context) => {
         const sessionKey = event.sessionKey ?? (context as { sessionKey?: string }).sessionKey;
+
+        // A new question starts a new turn: an earlier turn's investigation is not what this answer is about.
+        if (sessionKey) turnTargets.delete(sessionKey);
 
         if (sessionKey && typeof event.content === "string" && event.content) {
             addKnownIndicators(knownFor(sessionKey), event.content, true);
@@ -306,6 +321,7 @@ export function registerAnswerGate(
 
         if (view) {
             state.views.set(view.target.toUpperCase(), view);
+            touch(turnTargets, sessionKey, (turnTargets.get(sessionKey) ?? new Set<string>()).add(view.target.toUpperCase()), MAX_SESSIONS);
         }
 
         for (const each of lookup ? [lookup, ...triaged] : triaged) {
@@ -351,7 +367,7 @@ export function registerAnswerGate(
             return;
         }
 
-        const found = [...(state ? conflicts(answer, state) : []), ...attack];
+        const found = [...(state ? conflicts(answer, state, turnTarget(sessionKey)) : []), ...attack];
 
         // Only judged when the run is known, so a missing id cannot raise a false finding.
         const runId = event.runId ?? context.runId;

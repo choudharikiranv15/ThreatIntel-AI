@@ -300,6 +300,40 @@ function gateHarness(transformOutbound?: (text: string) => string) {
     assert(out?.startsWith("Every statement in the drafted answer conflicted") === true && out.includes("-# Removed:"), `nothing supportable left: a clear message, with the note: ${out}`);
 }
 
+/*
+ * Q1 re-run (2026-12-08): the answer never wrote its CVE id, so the version
+ * check had nothing to attach to. The one CVE investigated in this turn is what
+ * it is about; an investigation from an earlier turn is not.
+ */
+{
+    const unnamed = fixture("q1-log4shell-answer.md").replace(/CVE-2021-44228/g, "Log4Shell");
+    assert(!/CVE-\d{4}-\d+/.test(unnamed), "the re-run answer names no CVE");
+
+    const gate = gateHarness();
+    gate.user("Explain Log4Shell in Apache Log4j2. Which versions are affected?");
+    gate.tool("threatintel_investigate", log4shell);
+
+    gate.finalize(unnamed);
+    assert(gate.recorded.at(-1)?.outcome === "revision_requested" && gate.recorded.at(-1)?.findings.some((f) => f.text.includes("2.12.3")), `finalize records the unsupported version: ${JSON.stringify(gate.recorded.at(-1))}`);
+
+    const out = gate.reply(unnamed);
+    const body = out?.split("\n\n-# 🔎")[0] ?? "";
+    assert(!body.includes("2.12.3") && /-# Removed: .*2\.12\.3/.test(out ?? ""), `the unsupported version is removed and noted: ${out}`);
+    assert(body.includes("CVSS v3.1 base score **10.0 (CRITICAL)**") && body.includes("**Red Hat Assessment:** CVSS v3 base score **9.8**"), "the supported figures are kept");
+
+    // A new question: the earlier investigation no longer decides what an unnamed answer is about.
+    gate.user("What is a good password policy?");
+    const later = `${unnamed}\nThis applies to every release.`;
+    assert(gate.reply(later) === undefined, "an answer in a later turn is not checked against an earlier turn's investigation");
+
+    // Two CVEs investigated in one turn: an answer that names neither is not guessed at.
+    const two = gateHarness();
+    two.user("Compare these two");
+    two.tool("threatintel_investigate", log4shell);
+    two.tool("threatintel_investigate", { ...log4shell, target: "CVE-2021-45046" });
+    assert(two.reply(unnamed) === undefined, "with two CVEs in the turn, no CVE is assumed");
+}
+
 /* A clean answer is untouched and costs nothing. */
 {
     const gate = gateHarness();

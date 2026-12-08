@@ -838,6 +838,12 @@ async function main(): Promise<void> {
         `gate must pass a faithful answer: ${faithfulDecision?.reason}`,
     );
 
+    // In the turn that investigated it, an answer naming no CVE is about that CVE (QA re-run 2026-12-08).
+    assert(gate("The base score is CVSS 1.0.")?.reason.includes("CVSS base score 1") === true, "an unnamed answer in the investigating turn is checked");
+
+    // A new question starts a new turn: an answer on another topic is not checked against the earlier investigation.
+    hooks.get("message_received")!({ from: "u", content: "What is a good password policy?", sessionKey: "session-1" }, session);
+
     assert(
         gate("Nothing here concerns an investigated CVE: CVSS 1.0.") ===
         undefined,
