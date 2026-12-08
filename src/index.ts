@@ -1041,7 +1041,21 @@ entry.register = (api) => {
   // Redacts what the AI provider sees; real values come back only in replies.
   const restore = registerPrivacy(api, (api.pluginConfig ?? {}) as PrivacyPluginConfig);
   const accuracyLog = (api.pluginConfig as { accuracyLog?: boolean } | undefined)?.accuracyLog !== false;
-  registerAnswerGate(api, { transformOutbound: restore, ...(accuracyLog ? { recordCheck: databaseRecorder(api.logger) } : {}) });
+  const investigationConfig = (api.pluginConfig ?? {}) as { nvdApiKey?: string; requestTimeoutMs?: number };
+  registerAnswerGate(api, {
+    transformOutbound: restore,
+    ...(accuracyLog ? { recordCheck: databaseRecorder(api.logger) } : {}),
+    // The same investigation as threatintel_investigate (reuse policy, persistence), for a CVE question a refusal skipped.
+    investigate: async (cve) => {
+      const execution = await investigateWithPriorPolicy(cve, {
+        nvdApiKey: investigationConfig.nvdApiKey,
+        requestTimeoutMs: investigationConfig.requestTimeoutMs ?? 15000,
+      });
+
+      if (execution.mode === "reused" && execution.prior.context) return viewFromContext(execution.prior.context).facts;
+      return execution.freshResult?.factProvenance ?? null;
+    },
+  });
   // Outcomes and times of model calls and answers, for the owner's health report.
   setModelChain(modelChainFrom(api.config));
   if ((api.pluginConfig as { healthLog?: boolean } | undefined)?.healthLog !== false) {
