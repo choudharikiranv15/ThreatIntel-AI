@@ -127,7 +127,7 @@ ThreatIntel AI is a plugin for the OpenClaw agent gateway. The gateway runs on o
 
 **Mitigations**
 - The model has no web tool. `web_fetch` and `web_search` are denied in the production settings; in 148 production sessions before their removal, neither had been called. All intelligence is fetched by the plugin's own provider code ([deploy/gcp/production-config.redacted.json](deploy/gcp/production-config.redacted.json)).
-- The plugin's own requests go only to fixed source URLs. Feed article pages must be HTTPS on the feed's own host (or a subdomain), redirects included, and indicator files come from one allowlisted repository path ([src/feed/sources.ts](src/feed/sources.ts)). The plugin never fetches a URL that an analyst pasted: URL reputation is looked up at VirusTotal by its hash.
+- The plugin's own requests go only to fixed source URLs. Feed article pages must be HTTPS on the feed's own host (or a subdomain), redirects included, and indicator files come from one allowlisted repository path ([src/feed/sources.ts](src/feed/sources.ts)). The plugin never fetches a URL that an analyst pasted: URL reputation is looked up at VirusTotal by its hash. The feed search reads only the fixed feed addresses, never an article page, and searches the documents on the gateway, so an analyst's search words are never sent anywhere ([src/feed/search.ts](src/feed/search.ts)).
 - Every link in a reply is wrapped so Discord makes no preview request, so a link an injected instruction got the model to write is never fetched by Discord either ([src/verification/link-previews.ts](src/verification/link-previews.ts)).
 - Every response is read within a size cap and every request has a timeout ([src/sources/request-signal.ts](src/sources/request-signal.ts)).
 - An adversarial test runs an injected alert through the real lookup and triage code and checks that no request goes anywhere but the intelligence providers, that the attacker's URL is only ever an identifier sent to a provider, and that the production settings deny both web tools ([tests/test-exfiltration-logic.ts](tests/test-exfiltration-logic.ts)).
@@ -178,6 +178,7 @@ ThreatIntel AI is a plugin for the OpenClaw agent gateway. The gateway runs on o
 **Mitigations**
 - Per-person and per-service limits on lookups, triage, DNS checks and watchlist entries.
 - Outbound calls queue in order instead of failing all at once, with a wait limit ([src/limits.ts](src/limits.ts)).
+- A feed search reads the sources' feeds at most once per 30 minutes, shared by every search, and each analyst may start at most 6 fresh readings an hour ([src/feed/search.ts](src/feed/search.ts)).
 - Model calls are paced per model to free-tier limits, and fall back down the model chain when one is busy ([src/privacy/governor.ts](src/privacy/governor.ts)).
 - A hard spending cap unlinks billing from the cloud project when the budget is reached, which stops the VM ([deploy/gcp/budget-cap/main.py](deploy/gcp/budget-cap/main.py)).
 

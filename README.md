@@ -25,6 +25,8 @@ It is tuned for a SOC protecting a **Bio/Pharma** organisation: lab systems, man
 
 **Threat feed.** Every three hours, the assistant reviews new advisories and research and posts only what is relevant and worth acting on, prioritised for the organisation. Each post names the threat, the affected products and platforms, a link to the original article, any indicators of compromise to hunt for, and the MITRE ATT&CK techniques the article itself names. Every advisory and attack-detection release from the organisation's SIEM vendor is posted. Exploited vulnerabilities outside the organisation's scope are listed together in one digest instead of separate posts. When a post names a product the team runs, it says so, with the version the team runs, so the analyst knows to compare it with the affected versions. When nothing new is worth posting, it says so and shares a short security concept instead.
 
+**Feed search.** Ask what the feed's trusted sources have said about a product, threat actor, malware family, CVE, ATT&CK technique or indicator, and get the matching advisories, research and news with their source, date and link, and whether each was posted to the feed channel. Everything the feed collected is searched: posted items are kept, the rest for 30 days. If that finds nothing, or you ask for the latest, the sources' own feeds are read at that moment, which also finds what was published since the last collection. When nothing matches, the answer says exactly which sources and dates were searched; it never says nothing was reported. It searches only the feed's trusted sources, never the wider web.
+
 **Alert triage.** Paste a whole alert, log excerpt, or email and every IP address, domain, URL, and file hash in it is checked at once, defanged or not. Results come back ranked by what the sources reported, with the ones to look at first on top, links to each record, and a clear list of what was not checked and why. Internal hostnames and private addresses are never sent outside.
 
 **Indicator checks.** Paste an IP address, domain, URL, or file hash, defanged or not, and get its reputation from established threat intelligence services: whether it has been reported as malicious, whether it is a known benign service, what is exposed on it, and when each service last saw activity, with reports older than 90 days marked as historical. For an IP address, the network details come first, one per line: ASN, ISP, country, usage type, network range, hostnames, and whether it is a Tor exit node, each with its source. "No reports" is always reported as no reports, never as "safe". Ask to re-check an indicator to get fresh answers instead of recent ones.
@@ -56,6 +58,8 @@ Mention the assistant in your team's channel and ask in plain language:
 - `@ThreatIntel AI write a kql query to fetch top logins`
 - `@ThreatIntel AI mark 8.8.8.8 as a false positive: our DNS resolver`
 - `@ThreatIntel AI weekly report`
+- `@ThreatIntel AI what have our sources said about Okta this month?`
+- `@ThreatIntel AI any new reports on Akira ransomware? check the sources now`
 
 In the triage channel, no mention is needed: paste an alert or indicators and they are triaged at once; other conversation there is left alone.
 

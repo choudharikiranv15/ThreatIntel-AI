@@ -1,8 +1,8 @@
 {
   "id": "threatintel-ai-engine",
   "name": "ThreatIntel AI Engine",
-  "description": "Evidence-first threat intelligence for a SOC: CVE investigations (NVD, CISA KEV, Red Hat, OSV, FIRST EPSS) with history and comparison, indicator lookups with network details, alert triage, email header analysis, a prioritised threat feed, a CVE watchlist, KQL hunting queries from fixed templates, analyst feedback, ATT&CK techniques as sources state them, activity and health reports, and answer checks against the evidence.",
-  "version": "1.3.0",
+  "description": "Evidence-first threat intelligence for a SOC: CVE investigations (NVD, CISA KEV, Red Hat, OSV, FIRST EPSS) with history and comparison, indicator lookups with network details, alert triage, email header analysis, a prioritised threat feed with a search of its trusted sources, a CVE watchlist, KQL hunting queries from fixed templates, analyst feedback, ATT&CK techniques as sources state them, activity and health reports, and answer checks against the evidence.",
+  "version": "1.4.0",
   "configSchema": {
     "type": "object",
     "properties": {
@@ -446,6 +446,7 @@
       "threatintel_watch_status",
       "threatintel_feed_status",
       "threatintel_feed_run_now",
+      "threatintel_search_feed",
       "threatintel_lookup_indicator",
       "threatintel_triage_alert",
       "threatintel_analyze_email_headers",

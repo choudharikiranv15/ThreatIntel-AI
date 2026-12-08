@@ -38,7 +38,7 @@ for (const tool of [LOOKUP_TOOL_DEFINITION, TRIAGE_TOOL_DEFINITION]) {
 console.log("✓ lookup and triage say a check time is not an event time");
 
 /* 3. The capability answer covers what the bot does, without naming tools. */
-for (const capability of ["CVE", "IP addresses", "alert", "email headers", "threat feed", "case note", "KQL hunting queries", "false-positive feedback", "activity report"]) {
+for (const capability of ["CVE", "IP addresses", "alert", "email headers", "threat feed", "trusted sources have published", "case note", "KQL hunting queries", "false-positive feedback", "activity report"]) {
     assert(CAPABILITY_ANSWER.includes(capability), `capability answer names ${capability}`);
 }
 assert(!/threatintel_|tool/i.test(CAPABILITY_ANSWER), "capability answer names no tools");

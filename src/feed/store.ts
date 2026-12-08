@@ -545,6 +545,105 @@ export async function pruneItems(): Promise<void> {
 
 /* -------------------------------- Status --------------------------------- */
 
+/* -------------------------------- Search --------------------------------- */
+
+export type SearchRow = {
+    itemKey: string;
+    source: string;
+    title: string;
+    url: string;
+    publishedAt: string | null;
+    firstSeenAt: string | null;
+    cves: string[];
+    products: string[];
+    platforms: string[];
+    iocs: Ioc[];
+    attack: string[];
+    severity: Severity;
+    exploitation: Exploitation;
+    priority: Priority;
+    state: StoredItem["state"];
+    lastPublishedAt: string | null;
+};
+
+export type StoredSearch = {
+    rows: SearchRow[];
+    /** Matches in the window, of which rows holds the newest. */
+    total: number;
+    /** Items the feed holds in the window, matched or not. */
+    searched: number;
+    earliest: string | null;
+    latest: string | null;
+};
+
+/*
+ * Every field the feed keeps, as one lowercased, refanged text. Article text
+ * is not stored, so it is not searched. Kept in step with foldForSearch.
+ */
+const HAYSTACK = `replace(replace(replace(replace(lower(concat_ws(' ', f.title, f.source,
+    array_to_string(f.cves, ' '), array_to_string(f.products, ' '), array_to_string(f.platforms, ' '),
+    array_to_string(coalesce(f.attack_techniques, '{}'), ' '), f.iocs::text)),
+    '[.]', '.'), '(.)', '.'), '[dot]', '.'), 'hxxp', 'http')`;
+
+const ITEM_DATE = "coalesce(f.published_at, f.first_seen_at)";
+
+/** Items in the window whose fields contain every pattern (LIKE patterns, already escaped). */
+export async function searchItems(patterns: string[], days: number, limit: number): Promise<StoredSearch> {
+    const [matches, coverage] = await Promise.all([
+        db.query<ItemRow & { first_seen_at: Date; total: string }>(
+            `SELECT f.*, count(*) OVER () AS total
+             FROM public.feed_items f
+             WHERE ${ITEM_DATE} >= now() - make_interval(days => $2::int)
+               AND ${HAYSTACK} LIKE ALL ($1::text[])
+             ORDER BY ${ITEM_DATE} DESC, f.item_key
+             LIMIT $3`,
+            [patterns, days, limit],
+        ),
+        db.query<{ searched: string; earliest: Date | null; latest: Date | null }>(
+            `SELECT count(*) AS searched, min(${ITEM_DATE}) AS earliest, max(${ITEM_DATE}) AS latest
+             FROM public.feed_items f
+             WHERE ${ITEM_DATE} >= now() - make_interval(days => $1::int)`,
+            [days],
+        ),
+    ]);
+
+    return {
+        rows: matches.rows.map((row) => ({
+            itemKey: row.item_key,
+            source: row.source,
+            title: row.title,
+            url: row.url,
+            publishedAt: iso(row.published_at),
+            firstSeenAt: iso(row.first_seen_at),
+            cves: row.cves,
+            products: row.products,
+            platforms: row.platforms,
+            iocs: row.iocs,
+            attack: row.attack_techniques ?? [],
+            severity: row.severity,
+            exploitation: row.exploitation,
+            priority: row.priority,
+            state: row.state,
+            lastPublishedAt: iso(row.last_published_at),
+        })),
+        total: Number(matches.rows[0]?.total ?? 0),
+        searched: Number(coverage.rows[0]?.searched ?? 0),
+        earliest: iso(coverage.rows[0]?.earliest ?? null),
+        latest: iso(coverage.rows[0]?.latest ?? null),
+    };
+}
+
+/** Which of these items the feed has stored. */
+export async function storedKeys(keys: string[]): Promise<Set<string>> {
+    if (keys.length === 0) {
+        return new Set();
+    }
+
+    const { rows } = await db.query<{ item_key: string }>("SELECT item_key FROM public.feed_items WHERE item_key = ANY($1::text[])", [keys]);
+
+    return new Set(rows.map((row) => row.item_key));
+}
+
 export async function recentRuns(limit: number) {
     const { rows } = await db.query(
         `SELECT id, started_at, finished_at, status, duration_ms, discovered, new_items, updated_items,

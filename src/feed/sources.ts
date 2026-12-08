@@ -550,6 +550,8 @@ export function createSourceFetcher(options: {
     retry?: RetryPolicy;
     since: () => Date;
     kevCatalog: () => Promise<{ catalog: CisaKevCatalog }>;
+    /** Read article pages for indicators and scores (default). Off: the feed documents only. */
+    pages?: boolean;
 }): SourceFetcher {
     /*
      * Feed documents come from the fixed URLs above. Article pages come from
@@ -648,6 +650,7 @@ export function createSourceFetcher(options: {
         // Some feeds hold years of history (MSRC lists every CVE); only recent items matter.
         const recent = withinWindow(parseSource(source, body), options.since());
 
+        if (options.pages === false) return recent;
         if (RESEARCH_SOURCES.includes(source)) return withPages(source, recent, enrichResearchItem);
         if (SCORED_PAGE_SOURCES.includes(source)) return withPages(source, recent, enrichAdvisoryItem);
 

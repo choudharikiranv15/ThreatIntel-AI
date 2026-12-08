@@ -68,6 +68,7 @@ import {
 
 import { feedSettings, type FeedPluginConfig } from "./feed/runtime.js";
 import { buildFeedTools, FEED_TOOL_DEFINITIONS } from "./feed/tools.js";
+import { buildSearchFeedTool, SEARCH_FEED_TOOL_DEFINITION } from "./feed/search.js";
 import { buildLookupTool, LOOKUP_TOOL_DEFINITION, lookupSettings, type LookupPluginConfig } from "./lookup/tool.js";
 import { ACCURACY_TOOL_DEFINITION, buildAccuracyTool, databaseRecorder } from "./verification/accuracy-log.js";
 import { buildHeaderTool, emailToolSettings, HEADER_TOOL_DEFINITION, registerAttachedEmailCapture, type HeaderAnalysisPluginConfig } from "./email/tool.js";
@@ -205,6 +206,21 @@ function feedTool(name: FeedToolName) {
   };
 }
 
+/* Feed search, built per session so the hourly limit on reading the sources counts the real requester. */
+function searchFeedTool() {
+  return {
+    ...SEARCH_FEED_TOOL_DEFINITION,
+    factory: ({
+      config,
+      toolContext,
+    }: {
+      config: FeedPluginConfig;
+      toolContext: { senderIsOwner?: boolean; requesterSenderId?: string };
+    }) =>
+      buildSearchFeedTool(toolContext, feedSettings(config)) as unknown as AnyAgentTool,
+  };
+}
+
 /* Watch tools are built per session, so each sees that session's trusted owner flag. */
 function watchTool(name: WatchToolName) {
   return {
@@ -226,7 +242,7 @@ const entry = defineToolPlugin({
   name: "ThreatIntel AI Engine",
 
   description:
-    "Evidence-first threat intelligence for a SOC: CVE investigations (NVD, CISA KEV, Red Hat, OSV, FIRST EPSS) with history and comparison, indicator lookups with network details, alert triage, email header analysis, a prioritised threat feed, a CVE watchlist, KQL hunting queries from fixed templates, analyst feedback, ATT&CK techniques as sources state them, activity and health reports, and answer checks against the evidence.",
+    "Evidence-first threat intelligence for a SOC: CVE investigations (NVD, CISA KEV, Red Hat, OSV, FIRST EPSS) with history and comparison, indicator lookups with network details, alert triage, email header analysis, a prioritised threat feed with a search of its trusted sources, a CVE watchlist, KQL hunting queries from fixed templates, analyst feedback, ATT&CK techniques as sources state them, activity and health reports, and answer checks against the evidence.",
 
   configSchema: Type.Object({
     nvdApiKey: Type.Optional(
@@ -945,6 +961,13 @@ const entry = defineToolPlugin({
      */
     tool(feedTool("status")),
     tool(feedTool("runNow")),
+
+    /*
+     * ------------------------------------------------------------
+     * Feed search, everyone (reading the sources now is limited per person)
+     * ------------------------------------------------------------
+     */
+    tool(searchFeedTool()),
 
     /*
      * ------------------------------------------------------------
