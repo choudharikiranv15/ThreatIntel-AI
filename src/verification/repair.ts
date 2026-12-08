@@ -367,7 +367,8 @@ type Token = { raw: string; index: number; kind: IndicatorKind; norm: string };
 export type KnownIndicator = { exact: string; kind: IndicatorKind; fromUser: boolean };
 export type KnownIndicators = Map<string, KnownIndicator>;
 
-const URL_TOKEN = /\b(?:hxxps?|https?|ftp|fxp)(?:\[:\]|:)\/\/[^\s<>"'`|]+/gi;
+// A backslash is never part of a URL: in JSON text it escapes the quote that ends one.
+const URL_TOKEN = /\b(?:hxxps?|https?|ftp|fxp)(?:\[:\]|:)\/\/[^\s<>"'`|\\]+/gi;
 const HASH_TOKEN = /(?<![a-z0-9])(?:[a-f0-9]{64}|[a-f0-9]{40}|[a-f0-9]{32})(?![a-z0-9])/gi;
 const DOT = String.raw`(?:\.|\[\.\]|\(\.\)|\{\.\}|\[dot\])`;
 const OCTET = "(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)";
@@ -527,6 +528,15 @@ export const UNVERIFIED_MARK = "(⚠ not an exact match for any indicator you ga
 
 export type IntegrityResult = { text: string; changes: Change[] };
 
+/** Where a mark after an indicator goes: past the end of a markdown link target, so the link still works. */
+function afterLinkTarget(text: string, start: number, end: number): number {
+    if (!/\]\(<?$/.test(text.slice(Math.max(0, start - 3), start))) return end;
+
+    let at = end;
+    if (text[at] === ">") at++;
+    return text[at] === ")" ? at + 1 : end;
+}
+
 export function checkIndicatorIntegrity(answer: string, known: ReadonlyMap<string, KnownIndicator> | undefined): IntegrityResult {
     const changes: Change[] = [];
 
@@ -537,7 +547,8 @@ export function checkIndicatorIntegrity(answer: string, known: ReadonlyMap<strin
     const entries = [...known.entries()];
 
     for (const token of indicatorTokens(answer)) {
-        if (known.has(token.norm) || answer.startsWith(` ${UNVERIFIED_MARK}`, token.index + token.raw.length)) continue;
+        const markAt = afterLinkTarget(answer, token.index, token.index + token.raw.length);
+        if (known.has(token.norm) || answer.startsWith(` ${UNVERIFIED_MARK}`, markAt)) continue;
 
         const matches = entries.filter(([norm, entry]) => near(token, entry, norm));
 
@@ -560,7 +571,7 @@ export function checkIndicatorIntegrity(answer: string, known: ReadonlyMap<strin
 
         const inCode = code.some(([start, end]) => token.index >= start && token.index < end);
 
-        if (!inCode) edits.push({ index: token.index + token.raw.length, length: 0, text: ` ${UNVERIFIED_MARK}` });
+        if (!inCode) edits.push({ index: markAt, length: 0, text: ` ${UNVERIFIED_MARK}` });
         changes.push({
             kind: "flagged",
             category: "indicator",

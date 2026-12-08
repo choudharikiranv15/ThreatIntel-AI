@@ -101,6 +101,29 @@ function readPayload(result: unknown): unknown {
     }
 }
 
+/**
+ * A tool result as the text it returned. The content is already JSON text;
+ * stringifying the whole result again would escape every quote in it, and an
+ * indicator read from it would carry the escape (QA re-run 2026-12-08: every
+ * source link was flagged as "close to" itself with a trailing backslash).
+ */
+function toolText(result: unknown): string {
+    if (typeof result === "string") return result;
+
+    const { content, details } = (result ?? {}) as { content?: unknown; details?: unknown };
+    const parts = Array.isArray(content)
+        ? content.map((part) => (part as { text?: unknown })?.text).filter((part): part is string => typeof part === "string")
+        : [];
+
+    try {
+        if (typeof details === "string") parts.push(details);
+        else if (details !== undefined && details !== null) parts.push(JSON.stringify(details));
+        return parts.length > 0 ? parts.join("\n") : JSON.stringify(result) ?? "";
+    } catch {
+        return parts.join("\n");
+    }
+}
+
 function extractView(payload: unknown): InvestigationView | null {
     const record = payload as
         | (Partial<InvestigationView> & { investigation?: unknown })
@@ -276,13 +299,7 @@ export function registerAnswerGate(
         const sessionKey = context.sessionKey ?? context.sessionId;
 
         if (sessionKey) {
-            let text = "";
-
-            try {
-                text = typeof event.result === "string" ? event.result : JSON.stringify(event.result) ?? "";
-            } catch {
-                text = "";
-            }
+            const text = toolText(event.result);
 
             const ids = text.match(TECHNIQUE_ID);
 

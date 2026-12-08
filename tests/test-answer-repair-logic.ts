@@ -334,6 +334,27 @@ function gateHarness(transformOutbound?: (text: string) => string) {
     assert(two.reply(unnamed) === undefined, "with two CVEs in the turn, no CVE is assumed");
 }
 
+/*
+ * QA re-run (2026-12-08), Q6-Q8: tool results arrive as JSON text. Read with
+ * its quotes escaped, every source link the tool returned was known only with
+ * a trailing backslash, so the answer's exact copy was flagged as "close to"
+ * it, and the mark went inside the markdown link, breaking it.
+ */
+{
+    const vt = "https://www.virustotal.com/gui/ip-address/8.8.8.8";
+    const gate = gateHarness();
+    gate.user("Investigate the following IP address:\n\n8.8.8.8");
+    gate.tool("threatintel_lookup_indicator", { ...google, references: [vt, "https://otx.alienvault.com/indicator/IPv4/8.8.8.8"] });
+
+    const links = `**Source References**\n- [VirusTotal](${vt}) (Checked: 2026-12-07)\n- AlienVault OTX: \`https://otx.alienvault.com/indicator/IPv4/8.8.8.8\``;
+    const out = gate.reply(links);
+    assert(out === undefined || (!out.includes("⚠") && !out.includes("🔎")), `links the tool returned are known exactly, so nothing is flagged: ${out}`);
+
+    // A link that really is one character off is still flagged, after the link, which keeps working.
+    const near = gate.reply(`- [VirusTotal](${vt.replace("8.8.8.8", "8.8.8.9")}) (Checked: 2026-12-07)`) ?? "";
+    assert(near.startsWith(`- [VirusTotal](<${vt.replace("8.8.8.8", "8.8.8.9")}>) ${UNVERIFIED_MARK} (Checked`), `a near miss is marked after the link, not inside it: ${near}`);
+}
+
 /* A clean answer is untouched and costs nothing. */
 {
     const gate = gateHarness();
