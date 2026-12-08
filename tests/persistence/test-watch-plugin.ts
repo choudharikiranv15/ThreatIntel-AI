@@ -329,17 +329,29 @@ async function main(): Promise<void> {
         session,
     );
 
-    const gate = (answer: string) =>
-        beforeFinalize(
+    const messageSending = hooks.get("message_sending");
+
+    assert(messageSending, "the delivery hook must be registered");
+
+    // The draft is checked at finalize but never sent back to the model; the repair happens at delivery (QA F1/F3).
+    const gate = (answer: string) => {
+        const decision = beforeFinalize(
             { sessionId: "s", sessionKey: session.sessionKey, stopHookActive: false, lastAssistantMessage: answer, runId: "r1" },
             session,
-        ) as { action?: string; reason?: string } | undefined;
+        );
+
+        assert(decision === undefined, `finalize must never ask the model to revise: ${JSON.stringify(decision)}`);
+
+        return (messageSending({ to: "x", content: answer }, session) as { content?: string } | undefined)?.content;
+    };
 
     const wrong = gate(`${OTHER}: OpenShift Container Platform 3.11 is fixed.`);
 
     assert(
-        wrong?.action === "revise" && wrong.reason?.includes("unknown"),
-        `calling an unknown product fixed must be caught: ${JSON.stringify(wrong)}`,
+        wrong !== undefined && !wrong.split("
+
+-# 🔎")[0].includes("is fixed") && wrong.includes("-# Removed:") && wrong.includes("unknown"),
+        `calling an unknown product fixed must be caught and removed: ${wrong}`,
     );
 
     assert(
