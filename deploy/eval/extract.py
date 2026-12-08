@@ -7,10 +7,10 @@ import re
 
 out = []
 for path in sorted(glob.glob("/tmp/eval/q*.json")):
-    n = re.search(r"q(\d+)\.json$", path).group(1)
+    n = re.search(r"q([a-z]*\d+)\.json$", path).group(1)  # "05", or "qa05" for the QA suite
     qfile = f"/tmp/eval/q{n}.txt"
     question = open(qfile, encoding="utf8").read() if os.path.exists(qfile) else ""
-    entry = {"n": int(n), "question": question}
+    entry = {"n": int(n) if n.isdigit() else n, "question": question}
     try:
         d = json.load(open(path, encoding="utf8"))
     except Exception as e:
