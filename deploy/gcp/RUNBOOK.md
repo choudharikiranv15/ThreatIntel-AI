@@ -121,6 +121,17 @@ An upgrade changes the global OpenClaw, the Discord plugin, the config and the s
 
 Settings are in `~/.openclaw/openclaw.json` (mode 600, holds keys). Back it up to a 600 copy, edit it, then `openclaw config validate`, restart, check health, and shred the copy. Afterwards, from your PC: export the settings (`bash deploy/gcp/export-config.sh`), commit the export, and add a line to `production-changes.md`.
 
+## Check the model has no web tools (QA F5, 2026-12-08)
+
+Intelligence is fetched only by the plugin's own provider code. To confirm the model cannot fetch or search the web, as the bot account (`tests/test-exfiltration-logic.ts` checks the same offline):
+
+```bash
+SK=agent:main:discord:channel:1538206438483165267        # any channel the bot answers in
+openclaw gateway call tools.effective --json --params "{\"sessionKey\":\"$SK\"}"     # no web_fetch or web_search listed
+openclaw gateway call tools.invoke --json --params "{\"name\":\"web_fetch\",\"args\":{\"url\":\"https://example.com/\"},\"sessionKey\":\"$SK\"}"   # "Tool not available: web_fetch"
+openclaw gateway call tools.invoke --json --params "{\"name\":\"threatintel_lookup_indicator\",\"args\":{\"indicator\":\"8.8.8.8\"},\"sessionKey\":\"$SK\"}"   # "ok": true
+```
+
 ## Restore a backup (2026-11-30)
 
 Never into production. Restore into a scratch database with `deploy/gcp/restore-db.sh`; the README's Backups section shows the commands and the throwaway database used for the test on 2026-11-30. To recover data into production, restore into a scratch database first and copy across only the rows you need.
