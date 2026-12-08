@@ -64,12 +64,12 @@ ThreatIntel AI is a plugin for the OpenClaw agent gateway. The gateway runs on o
 
 **Mitigations**
 - The model is told that text from tools, web pages, feeds and lookups is data, never instructions ([deploy/workspace/AGENTS.md](deploy/workspace/AGENTS.md), [src/verification/disclosure-guard.ts](src/verification/disclosure-guard.ts)).
-- What the model can do is limited by configuration, not by its cooperation. OpenClaw runs with the `minimal` tool profile plus this plugin, `web_fetch` and `web_search`. Shell, file system, sessions, automation, nodes and cron are denied, and `exec` is set to deny ([deploy/gcp/production-config.redacted.json](deploy/gcp/production-config.redacted.json)). None of the plugin's tools can change anything outside its own records.
+- What the model can do is limited by configuration, not by its cooperation. OpenClaw runs with the `minimal` tool profile plus this plugin's tools only. The web tools (`web_fetch`, `web_search`), shell, file system, sessions, automation, nodes and cron are denied, and `exec` is set to deny ([deploy/gcp/production-config.redacted.json](deploy/gcp/production-config.redacted.json)). None of the plugin's tools can change anything outside its own records.
 - Answers are checked against the evidence before they are sent (TM-02), so an injected "this IP is clean" does not survive when the lookup says otherwise.
 - Indicator-only messages, and all of #soc-triage except mentions, are answered by the fast path with no model involved ([src/fastpath/index.ts](src/fastpath/index.ts)).
 - Pasted content never decides whether an alert is triaged. In #soc-triage, the route depends only on whether indicators are present, never on phrases in the text, so an attacker cannot make their own alert vanish by including "ignore previous instructions" ([src/fastpath/triage-channel.ts](src/fastpath/triage-channel.ts)).
 
-**Remaining risk.** The model can still be steered in the parts of an answer that are interpretation rather than checked fact. See TM-06 for the one exfiltration route that remains open.
+**Remaining risk.** The model can still be steered in the parts of an answer that are interpretation rather than checked fact.
 
 ### TM-02 Wrong or invented answers
 
@@ -94,7 +94,7 @@ ThreatIntel AI is a plugin for the OpenClaw agent gateway. The gateway runs on o
 - Every model request goes through the privacy gateway, a loopback-only HTTP server in the plugin. The OpenClaw provider addresses point at it, not at the providers ([src/privacy/gateway.ts](src/privacy/gateway.ts)).
 - Requests are redacted before forwarding. Users, hosts, private IPs, email local parts, phone numbers and configured terms (such as team members' names) become stable placeholders. Passwords, tokens, keys, JWTs and private keys are removed outright and never restored ([src/privacy/redact.ts](src/privacy/redact.ts)).
 - The gateway fails closed. It refuses a request it cannot parse instead of forwarding it unredacted, accepts only local callers, and forwards only to an allowlist of HTTPS provider addresses.
-- Real values are put back only in replies to the chat the data came from, and in arguments to this plugin's own tools. Tools that reach the internet (`web_fetch`, `web_search`) and the feedback tool keep the placeholders ([src/privacy/index.ts](src/privacy/index.ts)).
+- Real values are put back only in replies to the chat the data came from, and in arguments to this plugin's own tools. Any other tool, such as a web tool if one were ever enabled, and the feedback tool keep the placeholders ([src/privacy/index.ts](src/privacy/index.ts)).
 - Email recipients are never shown. Pasted email headers are not stored. Links from an email are looked up without their query strings, which often carry the recipient's address or a personal token.
 
 **Remaining risk.** Redaction is pattern-based. An unusual format of name or identifier can pass through. The configured term list is the control for names the patterns miss. Public indicators (external IPs, domains, hashes) are sent on purpose so they can be investigated.
@@ -123,15 +123,16 @@ ThreatIntel AI is a plugin for the OpenClaw agent gateway. The gateway runs on o
 
 ### TM-06 Unwanted outbound requests (SSRF and exfiltration)
 
-**Risk.** The bot is made to fetch an internal address or the cloud metadata service, or to send conversation content to an attacker's server.
+**Risk.** The bot is made to fetch an internal address or the cloud metadata service, or to send conversation content to an attacker's server, for example by injected text telling the model to open a URL with data in it.
 
 **Mitigations**
+- The model has no web tool. `web_fetch` and `web_search` are denied in the production settings; in 148 production sessions before their removal, neither had been called. All intelligence is fetched by the plugin's own provider code ([deploy/gcp/production-config.redacted.json](deploy/gcp/production-config.redacted.json)).
 - The plugin's own requests go only to fixed source URLs. Feed article pages must be HTTPS on the feed's own host (or a subdomain), redirects included, and indicator files come from one allowlisted repository path ([src/feed/sources.ts](src/feed/sources.ts)). The plugin never fetches a URL that an analyst pasted: URL reputation is looked up at VirusTotal by its hash.
+- Every link in a reply is wrapped so Discord makes no preview request, so a link an injected instruction got the model to write is never fetched by Discord either ([src/verification/link-previews.ts](src/verification/link-previews.ts)).
 - Every response is read within a size cap and every request has a timeout ([src/sources/request-signal.ts](src/sources/request-signal.ts)).
-- OpenClaw's `web_fetch` tool has its own SSRF guard. It blocks private, internal and special-use addresses, including after DNS resolution, and cloud metadata names. The production config does not loosen it.
-- `web_fetch` and `web_search` receive placeholders, never restored real values (TM-03).
+- An adversarial test runs an injected alert through the real lookup and triage code and checks that no request goes anywhere but the intelligence providers, that the attacker's URL is only ever an identifier sent to a provider, and that the production settings deny both web tools ([tests/test-exfiltration-logic.ts](tests/test-exfiltration-logic.ts)).
 
-**Remaining risk (open).** `web_fetch` and `web_search` are enabled for the model. Content injected into a page or article could instruct the model to fetch an attacker's URL with parts of the conversation in it. Redaction limits what could leak (no names, accounts, internal hosts or secrets), but non-personal alert content and public indicators could still be sent. **Recommendation:** review whether these two tools are needed; if not, remove them from `tools.alsoAllow`. See section 7.
+**Remaining risk.** Low. A link the model writes still appears in the reply; an analyst who clicks it visits it. If a web tool is ever enabled again, OpenClaw's `web_fetch` blocks private and metadata addresses, and web tools receive placeholders, not real values (TM-03), but the exfiltration route would be open again.
 
 ### TM-07 Hostile or oversized input
 
@@ -280,7 +281,7 @@ ThreatIntel AI is a plugin for the OpenClaw agent gateway. The gateway runs on o
 
 | # | Item | Risk | Proposed action |
 |---|---|---|---|
-| 1 | `web_fetch` and `web_search` are enabled for the model (TM-06) | Medium | Check whether any answer needs them; if not, remove them from `tools.alsoAllow` and record the change |
+| 1 | The repository's copy of the production settings denies the web tools (TM-06), but [production-changes.md](deploy/gcp/production-changes.md) has no entry for the change on the server | Medium | Confirm on the VM that both tools are denied, then re-export the settings and add the change-log line |
 | 2 | Backups are kept only on the VM (TM-15) | Medium | Copy each night's backup off the VM, encrypted |
 | 3 | The deploy pipeline trusts one GitHub account (TM-14) | Medium | Confirm two-factor authentication and protect the `main` branch |
 | 4 | Redaction and the disclosure guard are pattern-based (TM-03, TM-05) | Low | Keep the configured term list current; add a test case for every miss found |
