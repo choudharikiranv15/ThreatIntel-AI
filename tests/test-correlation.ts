@@ -2,6 +2,9 @@
  * Correlation, OSV, and assessment behaviour, offline. Each classification has a
  * case that must produce it and, where it matters, a near miss that must not.
  */
+import fs from "node:fs";
+import path from "node:path";
+
 import {
   correlate,
   type CorrelationInput,
@@ -21,6 +24,7 @@ import type {
   Correlation,
   Evidence,
   EvidenceFactRecord,
+  InvestigationResult,
   ProviderResult,
   SourceId,
 } from "../src/types.js";
@@ -1200,6 +1204,30 @@ function testResponseLimit(): void {
   console.log("✓ The complete response limit holds, and reduction announces itself");
 }
 
+/*
+ * QA re-run 2026-12-08, Q1: the real Log4Shell result (62 Red Hat rows) only
+ * fits a small tier, where text is cut to 100 characters. Its NVD description
+ * stopped at "excluding security releases 2.12", and the answer filled in the
+ * rest from memory. The description now keeps 500 characters, in the same tier.
+ * Fixture: investigateCve("CVE-2021-44228") on 2026-12-08, raw provider
+ * payloads removed (the view never reads them).
+ */
+function testLog4ShellDescription(): void {
+  const result = JSON.parse(
+    fs.readFileSync(path.join(process.cwd(), "tests/fixtures/cve/log4shell-result.json"), "utf8"),
+  ) as InvestigationResult;
+  const view = viewFromResult(result);
+  const description = view.facts.find((fact) => fact.field === "description")?.claim ?? "";
+  const others = view.facts.filter((fact) => fact.field !== "description");
+
+  assert(description.includes("(excluding security releases 2.12.2, 2.12.3, and 2.3.1)"),`the description keeps the excluded releases: ${description.slice(0, 160)}`);
+  assert(JSON.stringify(view).length <= VIEW_BUDGET_CHARS, `the view still fits its budget: ${JSON.stringify(view).length}`);
+  assert(view.summary.vendorImpact.items.length === 5 && others.every((fact) => fact.claim.length <= 115), "the same tier as before: 5 vendor rows, other text at 100 characters");
+  assert(!toToolText(view).includes("_reducedToFit"), "no emergency reduction");
+
+  console.log("✓ A large CVE result keeps its description's excluded releases, within the same budget and tier");
+}
+
 /* The largest result the sources could plausibly produce must still fit. */
 async function testWorstCaseSize(): Promise<void> {
   const long = (label: string, length: number) =>
@@ -1404,6 +1432,7 @@ async function main(): Promise<void> {
   await testGateConflictClaim();
   await testGateAgreementScope();
   await testWorstCaseSize();
+  testLog4ShellDescription();
   testResponseLimit();
 
   console.log("Correlation tests PASSED");

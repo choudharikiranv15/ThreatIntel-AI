@@ -47,6 +47,15 @@ const TIERS = [
 
 type Tier = (typeof TIERS)[number];
 
+/*
+ * The CVE description is what an answer's description and affected range come
+ * from, so it keeps at least this much at every tier (QA re-run 2026-12-08,
+ * Q1: clipped to 100 characters, the Log4Shell description stopped at
+ * "excluding security releases 2.12", and the model filled in the rest from
+ * memory). The view budget and the final cap still apply.
+ */
+const DESCRIPTION_CHARS = 500;
+
 /* Which products are affected and which versions fix it: the rows an analyst acts on, cut last. */
 const MIN_ACTION_ROWS = 5;
 
@@ -459,7 +468,7 @@ function render(source: ViewSource, tier: Tier): InvestigationView {
         providerResults: providerRows(source.providerResults, tier),
         facts: source.facts.map((fact) => ({
             ...fact,
-            claim: clip(fact.claim, tier.text),
+            claim: clip(fact.claim, fact.field === "description" ? Math.max(tier.text, DESCRIPTION_CHARS) : tier.text),
             ...(fact.field && UNTRUSTED_FIELDS.has(fact.field)
                 ? { untrusted: true as const }
                 : {}),
