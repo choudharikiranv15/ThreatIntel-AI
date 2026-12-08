@@ -282,7 +282,7 @@ ThreatIntel AI is a plugin for the OpenClaw agent gateway. The gateway runs on o
 
 | # | Item | Risk | Proposed action |
 |---|---|---|---|
-| 1 | The repository's copy of the production settings denies the web tools (TM-06), but [production-changes.md](deploy/gcp/production-changes.md) has no entry for the change on the server | Medium | Confirm on the VM that both tools are denied, then re-export the settings and add the change-log line |
+| 1 | Automatic deploys are off: the VM has no deploy timer and no GitHub token, so releases are deployed by hand (TM-14). (The web tools' denial was confirmed on the server on 2026-12-08.) | Low | Install the read-only token with `install-auto-deploy.sh on`, so every release gets the pipeline's checks and rollback without manual steps |
 | 2 | Backups are kept only on the VM (TM-15) | Medium | Copy each night's backup off the VM, encrypted |
 | 3 | The deploy pipeline trusts one GitHub account (TM-14) | Medium | Confirm two-factor authentication and protect the `main` branch |
 | 4 | Redaction and the disclosure guard are pattern-based (TM-03, TM-05) | Low | Keep the configured term list current; add a test case for every miss found |
