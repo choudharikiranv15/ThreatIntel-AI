@@ -348,9 +348,7 @@ async function main(): Promise<void> {
     const wrong = gate(`${OTHER}: OpenShift Container Platform 3.11 is fixed.`);
 
     assert(
-        wrong !== undefined && !wrong.split("
-
--# 🔎")[0].includes("is fixed") && wrong.includes("-# Removed:") && wrong.includes("unknown"),
+        wrong !== undefined && !wrong.split("\n\n-# 🔎")[0].includes("is fixed") && wrong.includes("-# Removed:") && wrong.includes("unknown"),
         `calling an unknown product fixed must be caught and removed: ${wrong}`,
     );
 
