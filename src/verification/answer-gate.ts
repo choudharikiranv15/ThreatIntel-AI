@@ -24,6 +24,7 @@ import {
     type Change,
     type KnownIndicators,
 } from "./repair.js";
+import { withoutLinkPreviews } from "./link-previews.js";
 
 const TECHNIQUE_ID = /\bT1\d{3}(?:\.\d{3})?\b/g;
 
@@ -238,7 +239,8 @@ export function registerAnswerGate(
         if (delivered.has(produced)) return undefined;
         if (delivered.has(key)) return delivered.get(key) ?? undefined;
 
-        const out = finish(text, repairForDelivery(text, sessionKey));
+        const repaired = repairForDelivery(text, sessionKey);
+        const out = finish(text, withoutLinkPreviews(repaired ?? text));
 
         touch(delivered, key, out ?? null, MAX_DELIVERIES);
         if (out !== undefined) touch(delivered, deliveryKey("produced", out), null, MAX_DELIVERIES);

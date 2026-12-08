@@ -59,11 +59,11 @@
   "tools": {
     "profile": "minimal",
     "alsoAllow": [
-      "threatintel-ai-engine",
-      "web_fetch",
-      "web_search"
+      "threatintel-ai-engine"
     ],
     "deny": [
+      "web_fetch",
+      "web_search",
       "group:runtime",
       "group:fs",
       "group:sessions",
