@@ -114,6 +114,32 @@ const google = lookup("8.8.8.8", "ipv4", [
     assert(repaired.text === "VirusTotal reports 65 of 67 engines flag the file as malicious.", `VirusTotal figures are replaced together: ${repaired.text}`);
 }
 
+/*
+ * QA re-run (2026-12-08): two correct sentences were "corrected" into wrong
+ * ones. Each figure is read as the claim it is, or left alone.
+ */
+{
+    // Q6: the engine total is not a detection count. Production turned this into "Out of 1 engines analyzed".
+    const ip = lookup("8.8.8.8", "ipv4", [result("virustotal", { malicious: 1, suspicious: 0, engines: 92 })]);
+    const q6 = "- **VirusTotal:** Out of 92 engines analyzed (last analysis on 2026-12-07), **only 1 engine** (Synthient) flags it as malicious—a negligible detection ratio that typically indicates a false positive or automated noise.";
+    const kept = repairAnswer(q6, evidence({ lookups: [ip] }));
+    assert(kept.text === q6 && kept.changes.length === 0, `Q6 re-run: a correct VirusTotal sentence is left as written: ${kept.text} ${JSON.stringify(kept.changes)}`);
+
+    // A wrong count beside the total: the count is corrected, the total is not touched.
+    const wrong = repairAnswer("VirusTotal: out of 92 engines analyzed, 5 engines flag 8.8.8.8 as malicious.", evidence({ lookups: [ip] }));
+    assert(wrong.text === "VirusTotal: out of 92 engines analyzed, 1 engines flag 8.8.8.8 as malicious.", `only the detection count changes: ${wrong.text}`);
+
+    // Q8: a count per ATT&CK technique is not the hash's OTX report total. Production turned "2 reports each" into "50".
+    const hash = lookup("44d88612fea8a8f36de82e1278abb02f", "md5", [result("otx", { pulseCount: 50 })]);
+    const q8 = "- **MITRE ATT&CK (Source-Stated Claims):** OTX reports name the following techniques (unverified community claims, 2 reports each):";
+    const perTechnique = repairAnswer(q8, evidence({ lookups: [hash] }));
+    assert(perTechnique.text === q8 && perTechnique.changes.length === 0, `Q8 re-run: a per-technique count is left as written: ${perTechnique.text}`);
+
+    // The report total itself is still checked and corrected.
+    const total = repairAnswer("- **AlienVault OTX:** Appears in 2 community pulses.", evidence({ lookups: [hash] }));
+    assert(total.text === "- **AlienVault OTX:** Appears in 50 community pulses.", `a wrong OTX total is still corrected: ${total.text}`);
+}
+
 /* ---------------- Q8: indicator integrity, every type ---------------- */
 {
     const known: KnownIndicators = new Map();

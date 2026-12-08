@@ -7,7 +7,7 @@ import type { LookupSourceId } from "../lookup/sources.js";
 import type { InvestigationView } from "../tool-result.js";
 import { checkAnswer } from "./check-answer.js";
 import { checkEmailAnswer } from "./check-email.js";
-import { checkIndicatorAnswer } from "./check-indicators.js";
+import { checkIndicatorAnswer, detectionCount } from "./check-indicators.js";
 
 /*
  * Deterministic repair of an answer the evidence check found wrong (QA suite
@@ -140,7 +140,7 @@ const FIGURE_FINDING: Array<[FigureKind, RegExp]> = [
 const FIGURE_IN_SENTENCE: Record<FigureKind, RegExp> = {
     abuseConfidence: /confidence[^0-9%]{0,30}(\d{1,3})\s*%?|(\d{1,3})\s*%\s*(?:abuse|confidence)/i,
     abuseReports: /(\d[\d,]*)(?=\s+(?:abuse\s+)?reports?\b)/i,
-    otxReports: /(\d[\d,]*)(?=\s+(?:otx\s+|community\s+)?(?:pulses?|reports?)\b)/i,
+    otxReports: /(\d[\d,]*)(?=\s+(?:otx\s+|community\s+)?(?:pulses?|reports?)\b(?!\s+(?:each|apiece|per)\b))/i,
 };
 
 function replaceFirstNumber(sentence: string, pattern: RegExp, value: string): string {
@@ -207,11 +207,14 @@ function repairSentence(sentence: string, found: Finding[], evidence: Evidence, 
             const actual = read(facts);
             const engines = typeof facts.engines === "number" ? String(facts.engines) : null;
             const ratio = /\b(\d{1,3})(\s*(?:\/|of|out of)\s*)(\d{1,3})\b/i;
-            const count = /\b(\d{1,3})(?=\s+(?:security\s+)?(?:engines|vendors|scanners|detections)\b)/i;
+            // The same number the checker read, never the engine total beside it.
+            const quoted = detectionCount(text);
 
-            text = ratio.test(text)
+            if (!quoted) return remove(finding);
+
+            text = quoted.ratio
                 ? text.replace(ratio, (_, _n, sep, total) => `${actual}${sep}${engines ?? total}`)
-                : text.replace(count, String(actual));
+                : text.slice(0, quoted.index) + text.slice(quoted.index).replace(/^\d{1,3}/, String(actual));
             changes.push({ kind: "corrected", category: "indicator", text: `${indicator}: VirusTotal detections ${claimed} → ${actual}${engines ? ` of ${engines} engines` : ""}, from the VirusTotal result.` });
             continue;
         }

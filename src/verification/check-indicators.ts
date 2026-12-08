@@ -109,9 +109,10 @@ export function checkIndicatorAnswer(answer: string, lookups: LookupPayload[]): 
 
             /* 5. OTX report count. */
             if (source === "otx" && !SOURCE_PATTERNS.abuseipdb.test(segment)) {
-                const pulses = segment.match(/(\d[\d,]*)\s+(?:otx\s+|community\s+)?(?:pulses?|reports?)\b/i);
+                const pulses = segment.match(/(\d[\d,]*)\s+(?:otx\s+|community\s+)?(?:pulses?|reports?)\b(?!\s+(?:each|apiece|per)\b)/i);
 
-                if (pulses) {
+                // A count per technique, family or tag is not the indicator's report total (QA re-run 2026-12-08, Q8).
+                if (pulses && !/\b(?:techniques?|T1\d{3}|families|family|tags?)\b/i.test(segment)) {
                     const count = Number(pulses[1].replace(/,/g, ""));
 
                     if (count !== Number(facts.pulseCount ?? 0)) {
@@ -125,13 +126,29 @@ export function checkIndicatorAnswer(answer: string, lookups: LookupPayload[]): 
     return Array.from(findings);
 }
 
-/** "12 of 93", "12/93", or "12 engines" in a sentence about VirusTotal: the first number is the detection count. */
-function quotedDetections(segment: string): number | null {
-    const match =
-        segment.match(/\b(\d{1,3})\s*(?:\/|of|out of)\s*\d{1,3}\b/i) ??
-        segment.match(/\b(\d{1,3})\s+(?:security\s+)?(?:engines|vendors|scanners|detections)\b/i);
+/**
+ * "12 of 93", "12/93", or "12 engines" in a sentence about VirusTotal: the
+ * first number is the detection count. "Out of 92 engines analyzed" is the
+ * engine total, not a detection count (QA re-run 2026-12-08, Q6: read as one,
+ * a correct sentence was "corrected" to "Out of 1 engines").
+ */
+export function detectionCount(segment: string): { value: number; index: number; ratio: boolean } | null {
+    const ratio = segment.match(/\b(\d{1,3})\s*(?:\/|of|out of)\s*\d{1,3}\b/i);
+    if (ratio) return { value: Number(ratio[1]), index: ratio.index ?? 0, ratio: true };
 
-    return match ? Number(match[1]) : null;
+    for (const match of segment.matchAll(/\b(\d{1,3})\s+(?:security\s+)?(?:engines?|vendors?|scanners?|detections?)\b/gi)) {
+        const before = segment.slice(Math.max(0, match.index - 12), match.index);
+        const after = segment.slice(match.index + match[0].length, match.index + match[0].length + 40);
+
+        if (/\b(?:of|across|among|from|all)\s*$/i.test(before) || /^\s*(?:\([^)]*\)\s*)?(?:analy[sz]ed|scanned|tested|checked|in total|total)\b/i.test(after)) continue;
+        return { value: Number(match[1]), index: match.index, ratio: false };
+    }
+
+    return null;
+}
+
+function quotedDetections(segment: string): number | null {
+    return detectionCount(segment)?.value ?? null;
 }
 
 export function checkVirusTotalCounts(segment: string, facts: Record<string, unknown>, label: string): string | null {
