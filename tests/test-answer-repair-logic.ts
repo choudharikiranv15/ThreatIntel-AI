@@ -522,6 +522,15 @@ function gateHarness(transformOutbound?: (text: string) => string, investigate?:
     assert(gate.recorded.filter((e) => e.stage === "delivery").length === 0, "and nothing is recorded at delivery");
 }
 
+{
+    // QA 2026-12-10: Unix times converted wrongly in an answer with no tool behind it are corrected at delivery.
+    const gate = gateHarness();
+    const wrong = "- `1796803200` = `2026-12-09 10:00:00 UTC`\n- `1796803800` = `2026-12-10 10:10:00 UTC`";
+    const sent = gate.reply(wrong) ?? "";
+    assert(sent.startsWith("- `1796803200` = `2026-12-09 08:00:00 UTC`\n- `1796803800` = `2026-12-09 08:10:00 UTC`") && sent.includes("checked the Unix time conversions by arithmetic"), `wrong conversions are corrected and noted: ${sent}`);
+    assert(gate.reply("- `1796803200` = `2026-12-09 08:00:00 UTC`") === undefined, "correct ones are sent as written");
+}
+
 if (failures.length > 0) {
     console.error("\n❌ Answer repair tests FAILED\n");
     for (const failure of failures) console.error(`  - ${failure}`);

@@ -26,6 +26,7 @@ import {
     type Change,
     type KnownIndicators,
 } from "./repair.js";
+import { checkTimestamps, timestampNote } from "./check-timestamps.js";
 import { cveSummary, type CveFact } from "./cve-summary.js";
 import { INTERNALS_REFUSAL } from "./disclosure-guard.js";
 import { withoutLinkPreviews } from "./link-previews.js";
@@ -402,7 +403,13 @@ export function registerAnswerGate(
 
         const base = withRefusalLine(toolAnswerFallback(text, sessionKey), sessionKey);
         const repaired = repairForDelivery(base, sessionKey) ?? base;
-        const out = finish(text, withoutLinkPreviews(repaired));
+        // Unix times need no source: any wrong conversion is corrected by arithmetic (QA 2026-12-10).
+        const timed = checkTimestamps(repaired);
+        if (timed.fixes.length > 0) {
+            api.logger.warn(`threatintel answer gate: corrected ${timed.fixes.length} Unix time conversion(s) at delivery.`);
+        }
+        const checked = timed.fixes.length > 0 ? `${timed.text}${timestampNote(timed.fixes)}` : repaired;
+        const out = finish(text, withoutLinkPreviews(checked));
 
         touch(delivered, key, out ?? null, MAX_DELIVERIES);
         if (out !== undefined) touch(delivered, deliveryKey("produced", out), null, MAX_DELIVERIES);
