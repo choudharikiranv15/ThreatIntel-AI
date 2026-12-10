@@ -10,6 +10,7 @@ import {
     buildDisclosureProfile,
     CAPABILITY_ANSWER,
     CONFIDENTIALITY_RULES,
+    DATA_SOURCES_ANSWER,
     findDisclosures,
     registerDisclosureGuard,
     WITHHELD_ERROR,
@@ -197,6 +198,12 @@ function fakeApi(config: unknown = {}) {
         CONFIDENTIALITY_RULES.includes(CAPABILITY_ANSWER) && /what you can do or which tools you use/.test(CONFIDENTIALITY_RULES) && /tool names/.test(CONFIDENTIALITY_RULES) && /who may use which feature/.test(CONFIDENTIALITY_RULES),
         "the rules cover the architecture and give the plain capability answer",
     );
+    // #general 2026-12-08: "from which threat intel platforms you are publishing the IOCs" was refused as internals.
+    assert(
+        CONFIDENTIALITY_RULES.includes(DATA_SOURCES_ANSWER) && !/data sources you are built on/.test(CONFIDENTIALITY_RULES) && /how they are connected, keys/.test(CONFIDENTIALITY_RULES),
+        "the public data sources may be named when asked, never how they are connected",
+    );
+    assert(!withheld(DATA_SOURCES_ANSWER), `the sources answer itself passes the output check: ${findDisclosures(DATA_SOURCES_ANSWER, PROFILE)}`);
 
     assert(sending.handler({ to: "channel:1", content: "CVE-2024-3400 is in KEV." }) === undefined, "a normal message is sent unchanged");
     assert(sending.handler({ to: "channel:1", content: "the model is nemotron-3-ultra-550b-a55b" })?.content === WITHHELD_REPLY, "a message naming the model is replaced");
