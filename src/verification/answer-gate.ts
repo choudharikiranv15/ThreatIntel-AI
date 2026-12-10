@@ -28,6 +28,7 @@ import {
 } from "./repair.js";
 import { checkTimestamps, timestampNote } from "./check-timestamps.js";
 import { cveSummary, type CveFact } from "./cve-summary.js";
+import { COMPLETION_INSTRUCTION, cutOff } from "./cut-off.js";
 import { INTERNALS_REFUSAL } from "./disclosure-guard.js";
 import { withoutLinkPreviews } from "./link-previews.js";
 
@@ -262,6 +263,8 @@ export function registerAnswerGate(
     const toolAnswers = new Map<string, string>();
     // Sessions whose retry answered but dropped the refusal line it was told to keep.
     const refusalLines = new Map<string, true>();
+    // Sessions whose answer stopped mid-sentence and was sent back once for the whole answer, with the run that asked.
+    const completionRetries = new Map<string, { runId?: string }>();
 
     const knownFor = (sessionKey: string) => touch(knownIndicators, sessionKey, knownIndicators.get(sessionKey) ?? new Map(), MAX_SESSIONS);
     const turnTarget = (sessionKey: string): string | undefined => {
@@ -427,6 +430,7 @@ export function registerAnswerGate(
             sourcingRetries.delete(sessionKey);
             toolAnswers.delete(sessionKey);
             refusalLines.delete(sessionKey);
+            completionRetries.delete(sessionKey);
         }
 
         if (sessionKey && typeof event.content === "string") {
@@ -555,6 +559,16 @@ export function registerAnswerGate(
             return;
         }
 
+        // The model's second, complete answer is never sent back again, whatever it holds.
+        const completing = completionRetries.get(sessionKey);
+        if (completing) {
+            completionRetries.delete(sessionKey);
+            if (event.stopHookActive || !completing.runId || !runId || completing.runId === runId) {
+                if (cutOff(answer)) api.logger.warn("threatintel answer gate: the model's second answer also stopped mid-sentence; it is sent as it is.");
+                return;
+            }
+        }
+
         if (event.stopHookActive || !answer) {
             return;
         }
@@ -570,6 +584,22 @@ export function registerAnswerGate(
             api.logger.warn(`threatintel answer gate: ${retry.refusal ? "the answer declined the internals but skipped" : "the answer was written without investigating"} ${subject}; asking the model once to investigate.`);
 
             return sourcingRequest(event, context.runId, retry);
+        }
+
+        // SOC baseline 2026-12-10: 3 of 16 answers stopped mid-sentence with a normal stop. The model is asked once for the whole answer.
+        if (cutOff(answer)) {
+            touch(completionRetries, sessionKey, { runId }, MAX_SESSIONS);
+            api.logger.warn(`threatintel answer gate: the answer stopped mid-sentence after ${answer.length} characters; asking the model once for the whole answer.`);
+
+            return {
+                action: "revise" as const,
+                reason: "The answer stopped in the middle of a sentence.",
+                retry: {
+                    instruction: COMPLETION_INSTRUCTION,
+                    idempotencyKey: `threatintel-completion-retry:${event.runId ?? runId ?? event.sessionId}`,
+                    maxAttempts: 1,
+                },
+            };
         }
 
         const attack = unsupportedTechniques(answer, techniquesSeen.get(sessionKey));

@@ -531,6 +531,28 @@ function gateHarness(transformOutbound?: (text: string) => string, investigate?:
     assert(gate.reply("- `1796803200` = `2026-12-09 08:00:00 UTC`") === undefined, "correct ones are sent as written");
 }
 
+{
+    // SOC baseline 2026-12-10, s12: the answer stopped mid-sentence. The model is asked once for the whole answer.
+    type Decision = { action?: string; retry?: { instruction?: string; maxAttempts?: number } } | undefined;
+    const cutAnswer = "**CloudTrail**\n2. **`AuthorizeSecurityGroupIngress`** (2026-12-09T08:31:40Z): Ingress access for port 22 (SSH) was opened to the";
+    const gate = gateHarness();
+    gate.user("Investigate these CloudTrail events.");
+    const first = gate.finalize(cutAnswer) as Decision;
+    assert(first?.action === "revise" && first.retry?.maxAttempts === 1 && /stopped in the middle of a sentence/.test(first.retry.instruction ?? ""), `a cut-off answer is sent back once: ${JSON.stringify(first)}`);
+    assert(gate.warnings.some((w) => /stopped mid-sentence after \d+ characters/.test(w)), "and logged");
+    assert(gate.finalize(cutAnswer) === undefined, "the same run's second answer is never sent back, even if it is cut off too");
+    assert(gate.warnings.some((w) => /second answer also stopped mid-sentence/.test(w)), "which is logged");
+
+    const nextRun = gateHarness();
+    nextRun.finalize(cutAnswer);
+    assert((nextRun.finalize(cutAnswer, { runId: "run-2" }) as Decision)?.action === "revise", "a later run is judged afresh");
+    const cleared = gateHarness();
+    cleared.finalize(cutAnswer);
+    cleared.user("And this one?");
+    assert((cleared.finalize(cutAnswer) as Decision)?.action === "revise", "a new message clears the pending retry");
+    assert(gateHarness().finalize("The rule opened port 22 to 0.0.0.0/0.") === undefined, "a complete answer is not sent back");
+}
+
 if (failures.length > 0) {
     console.error("\n❌ Answer repair tests FAILED\n");
     for (const failure of failures) console.error(`  - ${failure}`);
