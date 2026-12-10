@@ -259,6 +259,8 @@ export function registerAnswerGate(
     const sourcingRetries = new Map<string, SourcingRetry>();
     // What to send instead when that retry failed, built from the application's own investigation.
     const toolAnswers = new Map<string, string>();
+    // Sessions whose retry answered but dropped the refusal line it was told to keep.
+    const refusalLines = new Map<string, true>();
 
     const knownFor = (sessionKey: string) => touch(knownIndicators, sessionKey, knownIndicators.get(sessionKey) ?? new Map(), MAX_SESSIONS);
     const turnTarget = (sessionKey: string): string | undefined => {
@@ -335,6 +337,14 @@ export function registerAnswerGate(
         return prepared;
     }
 
+    /** The refusal the retry dropped goes back at the top of the first message of the answer, once. */
+    function withRefusalLine(text: string, sessionKey: string | undefined): string {
+        if (!sessionKey || !refusalLines.has(sessionKey)) return text;
+        refusalLines.delete(sessionKey);
+
+        return startsWithRefusal(text) ? text : `${INTERNALS_REFUSAL}\n\n${text}`;
+    }
+
     /**
      * The model was asked to investigate and answer, and did not: the answer is
      * built from the application's own investigation of the first CVE asked
@@ -390,7 +400,7 @@ export function registerAnswerGate(
         if (delivered.has(produced)) return undefined;
         if (delivered.has(key)) return delivered.get(key) ?? undefined;
 
-        const base = toolAnswerFallback(text, sessionKey);
+        const base = withRefusalLine(toolAnswerFallback(text, sessionKey), sessionKey);
         const repaired = repairForDelivery(base, sessionKey) ?? base;
         const out = finish(text, withoutLinkPreviews(repaired));
 
@@ -406,7 +416,11 @@ export function registerAnswerGate(
 
         // A new question starts a new turn: an earlier turn's investigation is not what this answer is about.
         if (sessionKey) turnTargets.delete(sessionKey);
-        if (sessionKey) sourcingRetries.delete(sessionKey);
+        if (sessionKey) {
+            sourcingRetries.delete(sessionKey);
+            toolAnswers.delete(sessionKey);
+            refusalLines.delete(sessionKey);
+        }
 
         if (sessionKey && typeof event.content === "string") {
             const subject = securitySubject(event.content);
@@ -525,6 +539,8 @@ export function registerAnswerGate(
             if (!answer || !investigated || refusalOnly(answer)) {
                 return prepareToolAnswer(sessionKey, pending).then(() => undefined);
             }
+            // QA 2026-12-08, Q3: the retry answered from the investigation but dropped the refusal it was told to keep.
+            if (pending.refusal && !startsWithRefusal(answer)) touch(refusalLines, sessionKey, true, MAX_SESSIONS);
             return;
         }
 

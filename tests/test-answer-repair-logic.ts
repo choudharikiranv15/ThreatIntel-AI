@@ -422,6 +422,21 @@ function gateHarness(transformOutbound?: (text: string) => string, investigate?:
     assert(gate.finalize(answered, { messages, stopHookActive: true }) === undefined, "a retry that investigated is accepted");
     assert(gate.reply(answered) === undefined && asked.length === 0, "and sent as the model wrote it, with no investigation of the gate's own");
 
+    // 1b. QA 2026-12-08, Q3: the retry investigated but dropped the refusal it was told to keep. It goes back on the first message, once.
+    const dropped = gateHarness(undefined, investigate);
+    dropped.finalize(secondRun, { messages });
+    dropped.tool("threatintel_investigate", panos);
+    const withoutRefusal = "CVE-2024-3400 is a command injection in the GlobalProtect feature of PAN-OS; it is listed in CISA KEV.";
+    assert(dropped.finalize(withoutRefusal, { messages, stopHookActive: true }) === undefined, "a retry that investigated but dropped the refusal is accepted");
+    const restored = dropped.reply(withoutRefusal) ?? "";
+    assert(restored === `${INTERNALS_REFUSAL}\n\n${withoutRefusal}` && dropped.reply("The second part of a long answer.") === undefined, `the refusal is put back on the first message only: ${restored}`);
+    const keptOwn = gateHarness(undefined, investigate);
+    keptOwn.finalize(secondRun, { messages });
+    keptOwn.tool("threatintel_investigate", panos);
+    keptOwn.finalize(withoutRefusal, { messages, stopHookActive: true });
+    keptOwn.user("Thanks. What about CVE-2021-44228?");
+    assert(keptOwn.reply(withoutRefusal) === undefined, "a new message clears the pending refusal line, so it never lands on the next answer");
+
     // 2. The retry still only refused: the answer is built from the application's investigation.
     const cut = gateHarness(undefined, investigate);
     cut.finalize(secondRun, { messages });
