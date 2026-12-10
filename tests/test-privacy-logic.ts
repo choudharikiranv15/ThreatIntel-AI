@@ -9,6 +9,7 @@ import type { AddressInfo } from "node:net";
 import path from "node:path";
 
 import { analyseHeaders, type HeaderAnalysis } from "../src/email/headers.js";
+import { finishObserver, observers, type FinishSummary } from "../src/privacy/finish-reasons.js";
 import { createGatewayHandler, upstreamsFrom } from "../src/privacy/gateway.js";
 import { privacySettings, processRedactor, registerPrivacy } from "../src/privacy/index.js";
 import { PLACEHOLDER, Redactor, redactRequestBody } from "../src/privacy/redact.js";
@@ -129,6 +130,9 @@ async function testGateway(): Promise<void> {
             received.push({ body, auth: req.headers.authorization, path: req.url });
             res.writeHead(200, { "content-type": "text/event-stream" });
             res.write('data: {"choices":[{"delta":{"content":"PII_USER_"}}]}\n\n');
+            // The last event split across two writes, as a network can deliver it.
+            res.write('data: {"choices":[{"delta":{},"finish_reason":"content_');
+            res.write('filter"}],"usage":{"completion_tokens":64}}\n\n');
             res.end("data: [DONE]\n\n");
         });
     });
@@ -154,7 +158,8 @@ async function testGateway(): Promise<void> {
         assert(response.status === 200 && streamed.includes("data: [DONE]"), "the provider's stream comes back unchanged");
         assert(received[0].path === "/api/v1/chat/completions" && received[0].auth === "Bearer KEY-123", "the request reaches the provider's own path with its key");
         assert(!/j\.doe|10\.9\.8\.7/.test(received[0].body) && received[0].body.includes("185.220.101.47"), `the provider sees no PII, but the indicator: ${received[0].body}`);
-        assert(logs.every((l) => !/j\.doe|10\.9\.8\.7|KEY-123/.test(l)), "logs carry counts, never content or keys");
+        assert(logs.every((l) => !/j\.doe|10\.9\.8\.7|KEY-123|PII_USER_/.test(l)), "logs carry counts, never content or keys");
+        assert(logs.some((l) => l.endsWith("test/m 200, finish content_filter, 64 output tokens")), `why the model stopped is logged, even when the event arrives split: ${logs.join(" | ")}`);
 
         const unknown = await fetch(`${base}/evil.example/chat/completions`, { method: "POST", body: "{}" });
 
@@ -267,7 +272,30 @@ async function testReplies(): Promise<void> {
     console.log("✓ The gateway is opt-in; replies get real values back and keep the evidence warning");
 }
 
+function testFinishReasons(): void {
+    const encode = (text: string) => new TextEncoder().encode(text);
+    const seen: FinishSummary[] = [];
+    const whole = finishObserver((s) => seen.push(s));
+    whole.push(encode('{"choices":[{"message":{"content":"hi"},"finish_reason":"stop"}],'));
+    whole.push(encode('"usage":{"completion_tokens":12}}'));
+    whole.end();
+    assert(seen[0]?.reasons.join() === "stop" && seen[0].outputTokens === 12, `a whole JSON answer is read too: ${JSON.stringify(seen[0])}`);
+
+    const broken = finishObserver((s) => seen.push(s));
+    broken.push(encode("data: {not json\n\ndata: [DONE]\n\n"));
+    broken.end();
+    assert(seen[1]?.reasons.length === 0 && seen[1].outputTokens === undefined, "an answer it cannot read reports nothing, and throws nothing");
+
+    let pushed = 0;
+    const joined = observers({ push: () => { throw new Error("broken observer"); }, end: () => { throw new Error("broken observer"); } }, { push: () => void (pushed += 1), end: () => void (pushed += 10) }, undefined);
+    joined.push(encode("x"));
+    joined.end();
+    assert(pushed === 11, "one failing observer never stops another");
+    console.log("✓ The gateway logs why the model stopped and how many tokens it wrote, never the content");
+}
+
 async function main(): Promise<void> {
+    testFinishReasons();
     testRedaction();
     testAnalysisStillWorks();
     testBody();

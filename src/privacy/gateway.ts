@@ -2,6 +2,7 @@ import http from "node:http";
 
 import { Governor, retryAfterSeconds } from "./governor.js";
 import { redactRequestBody, type RedactionStats, type Redactor } from "./redact.js";
+import { finishObserver, observers } from "./finish-reasons.js";
 import { isGeminiUpstream, ThoughtSignatures } from "./thought-signatures.js";
 
 /*
@@ -181,7 +182,13 @@ export function createGatewayHandler(
                     const response = await fetchImpl(target, { method: "POST", headers, body });
 
                     if (response.status !== 429) {
-                        return await relay(response, res, gemini ? signatures.observer() : undefined);
+                        const finish = finishObserver(({ reasons, outputTokens }) =>
+                            logger.info(
+                                `threatintel privacy gateway: ${key} ${response.status}, finish ${reasons.join(",") || "not given"}, ${outputTokens ?? "unknown"} output tokens`,
+                            ),
+                        );
+
+                        return await relay(response, res, observers(gemini ? signatures.observer() : undefined, finish));
                     }
 
                     const text = await response.text().catch(() => "");
