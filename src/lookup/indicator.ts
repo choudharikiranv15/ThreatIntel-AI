@@ -52,6 +52,34 @@ export function isPublicIpv4(ip: string): boolean {
     });
 }
 
+export type Ipv4Range = { kind: "public" | "private" | "shared" | "loopback" | "link-local" | "documentation" | "benchmarking" | "multicast" | "reserved"; label: string };
+
+/* What each non-public range is, so an answer can say so instead of dropping the address. */
+const V4_RANGES: Array<[string, number, Ipv4Range]> = [
+    ["10.0.0.0", 8, { kind: "private", label: "private (RFC 1918)" }],
+    ["172.16.0.0", 12, { kind: "private", label: "private (RFC 1918)" }],
+    ["192.168.0.0", 16, { kind: "private", label: "private (RFC 1918)" }],
+    ["100.64.0.0", 10, { kind: "shared", label: "shared address space / carrier-grade NAT (RFC 6598)" }],
+    ["127.0.0.0", 8, { kind: "loopback", label: "loopback (RFC 1122)" }],
+    ["169.254.0.0", 16, { kind: "link-local", label: "link-local (RFC 3927)" }],
+    ["192.0.2.0", 24, { kind: "documentation", label: "documentation range TEST-NET-1 (RFC 5737), not used on the internet" }],
+    ["198.51.100.0", 24, { kind: "documentation", label: "documentation range TEST-NET-2 (RFC 5737), not used on the internet" }],
+    ["203.0.113.0", 24, { kind: "documentation", label: "documentation range TEST-NET-3 (RFC 5737), not used on the internet" }],
+    ["198.18.0.0", 15, { kind: "benchmarking", label: "benchmarking range (RFC 2544), not used on the internet" }],
+    ["224.0.0.0", 4, { kind: "multicast", label: "multicast (RFC 5771)" }],
+];
+
+/** The range an IPv4 address belongs to; null when the text is not one IPv4 address. */
+export function ipv4Range(ip: string): Ipv4Range | null {
+    if (!IPV4.test(ip)) return null;
+    const value = toNumber(ip);
+    const found = V4_RANGES.find(([base, bits]) => value >= toNumber(base) && value < toNumber(base) + 2 ** (32 - bits));
+
+    if (found) return found[2];
+
+    return isPublicIpv4(ip) ? { kind: "public", label: "public" } : { kind: "reserved", label: "reserved (RFC 6890), not used on the internet" };
+}
+
 /* ---------------------------------- IPv6 ---------------------------------- */
 
 /** The address as 128 bits, or null when it is not one IPv6 address. Zone ids are refused. */

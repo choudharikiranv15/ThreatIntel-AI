@@ -212,7 +212,18 @@ function testStatementClip(): void {
     console.log("✓ triage statements are shortened only between sentences or at a space, and say so");
 }
 
+function testNotPublicListed(): void {
+    // QA 2026-12-10: 198.51.100.77 was counted as "internal" and the answer dropped it.
+    const x = extractIndicators("2 eni-1 185.199.110.153 10.0.1.25 49822 22 6 ACCEPT\n2 eni-1 198.51.100.77 10.0.1.25 51001 22 6 REJECT\n100.64.1.1 192.0.2.15 2001:db8::1 fd00::5");
+    const ranges = Object.fromEntries(x.notPublic.map((entry) => [entry.value, entry.range]));
+    assert(x.indicators.map((i) => i.value).join() === "185.199.110.153", `only the public address is looked up: ${x.indicators.map((i) => i.value)}`);
+    assert(/private \(RFC 1918\)/.test(ranges["10.0.1.25"]) && /documentation .*RFC 5737/.test(ranges["198.51.100.77"]) && /documentation/.test(ranges["192.0.2.15"]) && /RFC 6598/.test(ranges["100.64.1.1"]), `each non-public address is named with its range: ${JSON.stringify(ranges)}`);
+    assert(/reserved IPv6/.test(ranges["2001:db8::1"]) && /private IPv6/.test(ranges["fd00::5"]), `IPv6 ones too: ${JSON.stringify(ranges)}`);
+    console.log("✓ Every non-public address is listed with its range, never dropped");
+}
+
 async function main(): Promise<void> {
+    testNotPublicListed();
     testExtraction();
     testStatementClip();
     await testOrchestration();

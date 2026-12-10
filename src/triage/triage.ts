@@ -36,9 +36,14 @@ export type TriageEntry = {
     seenBefore?: string;
 };
 
+/** Names each non-public address and its range, so an answer lists it instead of dropping it. */
+function notPublicLine(list: Array<{ value: string; range: string }>): string {
+    return list.length ? ` Not looked up: ${list.slice(0, 30).map((entry) => `${entry.value} (${entry.range})`).join("; ")}.` : "";
+}
+
 export type TriagePayload = {
     kind: "triage";
-    found: { checked: number; internal: number; skippedInfrastructure: string[]; overCap: string[] };
+    found: { checked: number; internal: number; notPublic: Array<{ value: string; range: string }>; skippedInfrastructure: string[]; overCap: string[] };
     lookFirst: string[];
     results: TriageEntry[];
     notes: string[];
@@ -127,7 +132,7 @@ export async function runTriage(
         return {
             error: "no_indicators",
             message: extraction.internal > 0
-                ? `Only internal or private values were found (${extraction.internal}); they are not sent anywhere.`
+                ? `Only internal, private or reserved values were found (${extraction.internal}); they are not sent anywhere.${notPublicLine(extraction.notPublic)}`
                 : "No public IP addresses, domains, URLs, or file hashes were found in the text.",
         };
     }
@@ -202,6 +207,7 @@ export async function runTriage(
             found: {
                 checked: extraction.indicators.length,
                 internal: extraction.internal,
+                notPublic: extraction.notPublic.slice(0, 30),
                 skippedInfrastructure: extraction.infrastructure,
                 overCap: extraction.overCap.slice(0, 20),
             },

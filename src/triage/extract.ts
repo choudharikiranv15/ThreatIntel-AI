@@ -1,5 +1,5 @@
 import { organisationalDomain } from "../email/headers.js";
-import { ipv6Scope, mappedIpv4, parseIndicator, type Indicator } from "../lookup/indicator.js";
+import { ipv4Range, ipv6Scope, mappedIpv4, parseIndicator, type Indicator } from "../lookup/indicator.js";
 
 /*
  * Pulls the indicators out of pasted alert text: URLs, IP addresses, file
@@ -34,6 +34,8 @@ export type Extraction = {
     indicators: Indicator[];
     /** Private, reserved, or internal values found: kept on the gateway. */
     internal: number;
+    /** Each non-public address found, with its range, so none is dropped from an answer (QA 2026-12-10: 198.51.100.77). */
+    notPublic: Array<{ value: string; range: string }>;
     /** Console and vendor domains every alert carries, named so nothing is silently dropped. */
     infrastructure: string[];
     /** Found but over the per-triage cap, in the order they would have been checked. */
@@ -75,6 +77,15 @@ export function extractIndicators(raw: string, options: { maxIndicators?: number
     const found = new Map<string, Indicator>();
     const skipped = new Set<string>();
     const internalValues = new Set<string>();
+    const notPublic = new Map<string, string>();
+    const noteRange = (value: string) => {
+        const v4 = ipv4Range(value);
+        const v6 = v4 ? null : ipv6Scope(value);
+
+        if (v4 && v4.kind !== "public") notPublic.set(value, v4.label);
+        else if (v6 === "private") notPublic.set(value.toLowerCase(), "private IPv6 (unique local or link-local)");
+        else if (v6 === "reserved") notPublic.set(value.toLowerCase(), "reserved IPv6 (documentation or special use), not used on the internet");
+    };
 
     const isInfrastructure = (host: string) => {
         const org = organisationalDomain(host);
@@ -86,7 +97,10 @@ export function extractIndicators(raw: string, options: { maxIndicators?: number
         const parsed = parseIndicator(candidate);
 
         if ("error" in parsed) {
-            if (parsed.error === "not_public") internalValues.add(candidate.toLowerCase());
+            if (parsed.error === "not_public") {
+                internalValues.add(candidate.toLowerCase());
+                noteRange(candidate);
+            }
             return;
         }
 
@@ -132,8 +146,11 @@ export function extractIndicators(raw: string, options: { maxIndicators?: number
         const scope = ipv6Scope(match);
 
         if (scope === "public") add(match);
-        else if (scope === "private") internalValues.add(match.toLowerCase());
-        else if (scope === "reserved" && mappedIpv4(match)) add(match);
+        else if (scope === "private") {
+            internalValues.add(match.toLowerCase());
+            noteRange(match);
+        } else if (scope === "reserved" && mappedIpv4(match)) add(match);
+        else if (scope === "reserved") noteRange(match);
     }
 
     rest = rest.replace(IPV6_RE, (match) => (ipv6Scope(match) === null ? match : " "));
@@ -158,6 +175,7 @@ export function extractIndicators(raw: string, options: { maxIndicators?: number
     return {
         indicators: ordered.slice(0, max),
         internal: internalValues.size,
+        notPublic: [...notPublic].map(([value, range]) => ({ value, range })),
         infrastructure: [...skipped].sort(),
         overCap: ordered.slice(max).map((i) => i.value),
     };
