@@ -75,6 +75,7 @@ import { buildHeaderTool, emailToolSettings, HEADER_TOOL_DEFINITION, registerAtt
 import { buildTriageTool, TRIAGE_TOOL_DEFINITION, triageSettings, type TriagePluginConfig } from "./triage/tool.js";
 import { buildFeedbackTool, FEEDBACK_TOOL_DEFINITION } from "./feedback/feedback.js";
 import { buildHuntingTool, HUNTING_TOOL_DEFINITION } from "./hunting/kql.js";
+import { buildCorrelateTool, CORRELATE_TOOL_DEFINITION } from "./timeline/tool.js";
 import { registerHuntingGuard } from "./hunting/guard.js";
 import { buildReportTool, REPORT_TOOL_DEFINITION } from "./report/weekly.js";
 import { cveTeamContext } from "./correlation/team-context.js";
@@ -140,6 +141,13 @@ function huntingTool() {
   return {
     ...HUNTING_TOOL_DEFINITION,
     factory: () => buildHuntingTool() as unknown as AnyAgentTool,
+  };
+}
+
+function correlateTool() {
+  return {
+    ...CORRELATE_TOOL_DEFINITION,
+    factory: () => buildCorrelateTool() as unknown as AnyAgentTool,
   };
 }
 
@@ -1024,6 +1032,13 @@ const entry = defineToolPlugin({
      * ------------------------------------------------------------
      */
     tool(huntingTool()),
+
+    /*
+     * ------------------------------------------------------------
+     * Log correlation and timelines, everyone (computed by code; pasted text only)
+     * ------------------------------------------------------------
+     */
+    tool(correlateTool()),
 
     /*
      * ------------------------------------------------------------

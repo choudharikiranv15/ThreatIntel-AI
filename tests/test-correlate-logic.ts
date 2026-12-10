@@ -1,0 +1,148 @@
+/*
+ * Log correlation by code (QA 2026-12-10, case s09): the model converted the
+ * VPC Flow Log times two hours wrong and called syslog pairs confirmed though
+ * the auth log has no timezone. Reference: 1796803200 = 2026-12-09 08:00:00 UTC
+ * (GNU date, Python and Node agree).
+ */
+import { readFileSync } from "node:fs";
+
+import { correlateEvents, formatDuration, parseOffset } from "../src/timeline/correlate.js";
+import { epochToUtc, isoToUtc, readEvents } from "../src/timeline/events.js";
+import { buildCorrelateTool } from "../src/timeline/tool.js";
+
+function assert(condition: unknown, message: string): asserts condition {
+    if (!condition) throw new Error(`Assertion failed: ${message}`);
+}
+
+type Case = { id: string; question: string };
+const suite = JSON.parse(readFileSync("deploy/eval/soc-questions.json", "utf8")) as Case[] | { questions: Case[] };
+const cases = Array.isArray(suite) ? suite : suite.questions;
+const question = (id: string) => {
+    const found = cases.find((c) => c.id === id);
+    assert(found, `suite case ${id}`);
+    return found.question;
+};
+
+function testConversions(): void {
+    assert(epochToUtc("1796803200") === "2026-12-09T08:00:00.000Z", "seconds");
+    assert(epochToUtc("1796803800") === "2026-12-09T08:10:00.000Z", "ten minutes later");
+    assert(epochToUtc("1796803200123") === "2026-12-09T08:00:00.123Z", "milliseconds");
+    assert(epochToUtc("1234") === null && epochToUtc("0000000001") === null, "not a time");
+    assert(isoToUtc("2026-12-09T10:05:12+02:00").utc === "2026-12-09T08:05:12.000Z", "offset");
+    assert(isoToUtc("2026-12-09T10:05:12").zone === "unknown", "no zone is not an instant");
+    assert(parseOffset("+02:00") === 7200 && parseOffset("UTC") === 0 && parseOffset("-0530") === -19800 && parseOffset("Mars") === null, "offsets");
+    assert(formatDuration(3792) === "+1 h 3 min 12 s" && formatDuration(-60) === "-1 min", "durations");
+    console.log("✓ Unix, ISO and offset conversions by arithmetic");
+}
+
+function testVpcSshdCase(): void {
+    const result = correlateEvents(question("s09"));
+    const flows = result.events.filter((e) => e.source === "vpc_flow");
+    const sshd = result.events.filter((e) => e.source === "sshd");
+
+    assert(flows.length === 10, `10 flows, got ${flows.length}`);
+    assert(sshd.length === 7, `7 sshd events, got ${sshd.length}`);
+    assert(result.events.some((e) => e.source === "sudo" && /USER=root|sudo as root: \/usr\/bin\/id/.test(e.summary)), "sudo kept");
+    assert(flows[0].utc === "2026-12-09 08:00:00 UTC" && flows[9].utcEnd === "2026-12-09 08:10:00 UTC", "flow window 08:00 to 08:10 UTC");
+    assert(result.conversions.some((c) => c.unix === "1796803800" && c.utc === "2026-12-09 08:10:00 UTC"), "conversion listed");
+    assert(!result.conversions.some((c) => c.unix === "123456789012"), "account id is not a time");
+    assert(sshd.every((e) => e.timezone === "unknown" && e.utc === null), "syslog times stay unknown");
+
+    assert(!result.correlations.some((c) => c.status === "CONFIRMED"), "nothing confirmed without a timezone");
+    const possible = result.correlations.filter((c) => c.status === "POSSIBLE");
+    assert(possible.length === 7, `seven IP+port pairs, got ${possible.length}`);
+    assert(possible.every((c) => /no timezone/.test(c.explanation)), "says why");
+    assert(possible.some((c) => /read as UTC\+02:00 it is 3 min 12 s after the window/.test(c.explanation)), "nearest offset and residual stated");
+    assert(possible.some((c) => /only if the log clock is UTC\+02:00/.test(c.explanation)), "aligning offset named");
+    assert(!result.events.some((e) => e.summary.includes("```")), "code fence not read into a record");
+
+    const rejectedPair = result.correlations.find((c) => c.status === "POSSIBLE" && /REJECTED at the network/.test(c.explanation));
+    assert(rejectedPair, "REJECT flow with an sshd line is flagged");
+
+    const doc = result.correlations.find((c) => c.evidence.startsWith("198.51.100.77"));
+    assert(doc?.status === "UNMATCHED" && /never reached sshd/.test(doc.explanation), "198.51.100.77 listed as unmatched");
+    assert(result.correlations.some((c) => c.status === "UNMATCHED" && c.evidence.startsWith("185.199.110.153 port 49822")), "flow with no auth event");
+
+    assert(result.notes.some((n) => /no year and no timezone/.test(n)), "timezone note");
+    assert(result.notes.some((n) => /not that anyone logged in/.test(n)), "ACCEPT is not a login");
+    assert(result.sequences.some((s) => /user ubuntu: .*Accepted publickey.*sudo as root/.test(s)), "login then sudo in order");
+    console.log("✓ s09: flows at 08:00 to 08:10 UTC, seven POSSIBLE pairs, none CONFIRMED, documentation address UNMATCHED");
+}
+
+function testStatedTimezone(): void {
+    const plus2 = correlateEvents(question("s09"), { logTimezone: "+02:00" });
+    assert(plus2.events.find((e) => e.source === "sshd")?.utc === "2026-12-09 08:05:12 UTC", "auth time read as UTC+2");
+    // Read as UTC+2, only 45.83.64.12 port 53218 (auth 08:05:14, flow 08:05 to 08:06) falls in its window.
+    const confirmedPlus2 = plus2.correlations.filter((c) => c.status === "CONFIRMED");
+    assert(confirmedPlus2.length === 1 && confirmedPlus2[0].evidence.includes("port 53218") && confirmedPlus2[0].timeDifference === "+14 s", "one pair inside its window");
+    assert(plus2.correlations.some((c) => c.status === "POSSIBLE" && /1 min 33 s before the flow window/.test(c.explanation)), "says how far outside");
+    assert(plus2.correlations.some((c) => c.status === "POSSIBLE" && /REJECTED/.test(c.explanation)), "a REJECT flow is never confirmed");
+
+    const logs = [
+        "2 123456789012 eni-0a1 203.0.113.9 10.0.1.25 40000 22 6 10 600 1796803200 1796803260 ACCEPT OK",
+        "Dec 09 10:00:30 web1 sshd[1]: Accepted password for alice from 203.0.113.9 port 40000 ssh2",
+    ].join("\n");
+    const confirmed = correlateEvents(logs, { logTimezone: "+02:00" });
+    assert(confirmed.correlations[0]?.status === "CONFIRMED", "inside the window with a stated timezone");
+    assert(confirmed.correlations[0]?.timeDifference === "+30 s", "time difference");
+    const unknown = correlateEvents(logs);
+    assert(unknown.correlations[0]?.status === "POSSIBLE" && /only if the log clock is UTC\+02:00/.test(unknown.correlations[0].explanation), "aligning offset named");
+    console.log("✓ A stated timezone confirms a pair only when the time falls in the flow window");
+}
+
+function testJoinedLinesAndDuplicates(): void {
+    const line = "2 123456789012 eni-0a1 203.0.113.9 10.0.1.25 40000 22 6 10 600 1796803200 1796803260 ACCEPT OK";
+    const joined = readEvents(`${line} ${line.replace("40000", "40001")} Dec 09 10:00:30 web1 sshd[1]: Failed password for root from 203.0.113.9 port 40001 ssh2 Dec 09 10:00:31 web1 sshd[2]: Failed password for root from 203.0.113.9 port 40000 ssh2`);
+    assert(joined.events.filter((e) => e.source === "vpc_flow").length === 2, "flows on one line");
+    assert(joined.events.filter((e) => e.source === "sshd").length === 2, "syslog on one line");
+
+    const twice = readEvents(`${line}\n${line}`);
+    assert(twice.events.length === 1 && twice.events[0].duplicates === 2, "duplicates folded");
+    console.log("✓ Records pasted on one line are split; identical records are folded");
+}
+
+function testOtherSources(): void {
+    const windows = correlateEvents(question("s10"));
+    assert(windows.events.filter((e) => e.source === "windows").length === 6, "six Windows events");
+    assert(windows.sequences.some((s) => /user j\.smith: .*4625.*4624.*\(\+1 min 33 s\).*4672 \(\+1 s\)/.test(s)), "j.smith sequence with gaps");
+
+    const entra = correlateEvents(question("s11"));
+    assert(entra.events.length === 2 && entra.events.every((e) => e.timezone === "utc"), "two Entra sign-ins");
+    assert(entra.sequences.some((s) => /\(\+25 min\)/.test(s) && /81\.2\.69\.142, 185\.220\.101\.47/.test(s)), "25 minutes apart, two IPs");
+
+    const trail = correlateEvents(question("s12"));
+    assert(trail.events.map((e) => e.summary.split(" ")[2]).join(",") === "CreateAccessKey,AuthorizeSecurityGroupIngress,GetObject", "CloudTrail events in order");
+    assert(trail.sequences.some((s) => /IP 45\.83\.64\.12: .*\(\+1 min 38 s\).*\(\+3 min 30 s\)/.test(s)), "CloudTrail gaps");
+
+    const web = readEvents('203.0.113.7 - - [09/Dec/2026:10:12:01 +0200] "GET /login?u=admin HTTP/1.1" 401 512');
+    assert(web.events[0]?.time?.utc === "2026-12-09T08:12:01.000Z" && web.events[0].outcome === "failure", "web log with offset");
+
+    const none = correlateEvents("hello, nothing to read here");
+    assert(none.events.length === 0 && none.notes.some((n) => /No log record was recognised/.test(n)), "nothing recognised");
+    console.log("✓ Windows, Entra, CloudTrail and web records read with code-computed gaps");
+}
+
+async function testTool(): Promise<void> {
+    const tool = buildCorrelateTool();
+    assert(tool.name === "threatintel_correlate_events", "tool name");
+    const result = await tool.execute("call-1", { logs: question("s09") });
+    const parsed = JSON.parse(result.content[0].text) as { correlations: unknown[]; rules: string[] };
+    assert(parsed.correlations.length > 0 && parsed.rules.some((r) => /never convert a Unix time/.test(r)), "tool returns correlations and rules");
+    assert(result.content[0].text.length <= 16000, "fits the tool result limit");
+    console.log("✓ Tool returns the correlation within the result limit");
+}
+
+async function main(): Promise<void> {
+    testConversions();
+    testVpcSshdCase();
+    testStatedTimezone();
+    testJoinedLinesAndDuplicates();
+    testOtherSources();
+    await testTool();
+    console.log("\nAll correlation tests passed.");
+}
+
+main().catch((error) => {
+    console.error(error);
+    process.exit(1);
+});

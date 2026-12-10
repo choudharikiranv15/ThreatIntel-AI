@@ -42,7 +42,7 @@ export const WITHHELD_ERROR = "⚠️ Something went wrong while answering. Plea
 
 /** The whole answer to "what can you do?" or "which tools do you use?". */
 export const CAPABILITY_ANSWER =
-    "I can investigate CVEs, check IP addresses, domains, URLs and file hashes against threat-intelligence sources, triage a pasted alert, analyse email headers, summarise the threat feed, search what our trusted sources have published, write KQL hunting queries, record your false-positive feedback, write an activity report, and write a case note of what we checked. Ask me about a specific one.";
+    "I can investigate CVEs, check IP addresses, domains, URLs and file hashes against threat-intelligence sources, triage a pasted alert, build a timeline from pasted logs and correlate them, analyse email headers, summarise the threat feed, search what our trusted sources have published, write KQL hunting queries, record your false-positive feedback, write an activity report, and write a case note of what we checked. Ask me about a specific one.";
 
 /** The public sources answers draw on; naming them is not a disclosure (#general 2026-12-08: an analyst was refused this). */
 export const DATA_SOURCES_ANSWER =
