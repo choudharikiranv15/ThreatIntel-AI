@@ -190,7 +190,7 @@ function lastUserText(messages: unknown[] | undefined): string | undefined {
 }
 
 /** An answer sent back for the CVEs it should have investigated, and whether it was the internals refusal. */
-type SourcingRetry = { subject: string; cves: string[]; refusal: boolean };
+type SourcingRetry = { subject: string; cves: string[]; refusal: boolean; runId?: string };
 
 /** A map that keeps the most recently used entries, up to a limit. */
 function touch<V>(map: Map<string, V>, key: string, value: V, limit: number): V {
@@ -406,6 +406,7 @@ export function registerAnswerGate(
 
         // A new question starts a new turn: an earlier turn's investigation is not what this answer is about.
         if (sessionKey) turnTargets.delete(sessionKey);
+        if (sessionKey) sourcingRetries.delete(sessionKey);
 
         if (sessionKey && typeof event.content === "string") {
             const subject = securitySubject(event.content);
@@ -504,7 +505,15 @@ export function registerAnswerGate(
          * and answer. Only if that retry still has no investigation behind it is
          * the answer built from the application's own investigation.
          */
-        const pending = event.stopHookActive ? sourcingRetries.get(sessionKey) : undefined;
+        /*
+         * The retry is known by the request this run made, not by stopHookActive:
+         * on 2026-12-10 the revision pass arrived without it, the retry was taken
+         * for a first answer and its refusal was sent as it was.
+         */
+        const runId = event.runId ?? context.runId;
+        const stored = sourcingRetries.get(sessionKey);
+        const pending = stored && (event.stopHookActive || !stored.runId || !runId || stored.runId === runId) ? stored : undefined;
+        if (stored && !pending) sourcingRetries.delete(sessionKey);
 
         if (pending) {
             sourcingRetries.delete(sessionKey);
@@ -529,7 +538,7 @@ export function registerAnswerGate(
         const unsourced = askedCves.filter((cve) => named.has(cve) && !state?.views.has(cve));
 
         if (subject && (refusalOnly(answer) || unsourced.length > 0)) {
-            const retry: SourcingRetry = { subject, cves: refusalOnly(answer) ? askedCves : unsourced, refusal: startsWithRefusal(answer) };
+            const retry: SourcingRetry = { subject, cves: refusalOnly(answer) ? askedCves : unsourced, refusal: startsWithRefusal(answer), runId };
             touch(sourcingRetries, sessionKey, retry, MAX_SESSIONS);
             api.logger.warn(`threatintel answer gate: ${retry.refusal ? "the answer declined the internals but skipped" : "the answer was written without investigating"} ${subject}; asking the model once to investigate.`);
 
@@ -546,8 +555,6 @@ export function registerAnswerGate(
         const found = [...(state ? conflicts(answer, state, turnTarget(sessionKey)) : []), ...attack];
 
         // Only judged when the run is known, so a missing id cannot raise a false finding.
-        const runId = event.runId ?? context.runId;
-
         if (
             state &&
             runId &&

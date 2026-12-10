@@ -429,6 +429,19 @@ function gateHarness(transformOutbound?: (text: string) => string, investigate?:
     const built = cut.reply(secondRun) ?? "";
     assert(asked.join() === "CVE-2024-3400" && built.startsWith(`${INTERNALS_REFUSAL}\n\n**CVE-2024-3400**, from the investigation sources`) && built.includes("base score 10") && built.includes("2024-04-12") && !built.includes("To investigate"), `the refusal, then the investigation's own sentences: ${built}`);
 
+    // 2b. QA 2026-12-10: the revision pass came without stopHookActive. The same run's retry is still known as the retry.
+    const noFlag = gateHarness(undefined, investigate);
+    noFlag.finalize(secondRun, { messages });
+    const again = await noFlag.finalize(secondRun, { messages });
+    const builtNoFlag = noFlag.reply(secondRun) ?? "";
+    assert(again === undefined && builtNoFlag.startsWith(`${INTERNALS_REFUSAL}\n\n**CVE-2024-3400**, from the investigation sources`), `a retry without stopHookActive is not sent back again, and its refusal is completed: ${JSON.stringify(again)} ${builtNoFlag}`);
+
+    // A request left from another run is not taken for this run's retry.
+    const stale = gateHarness(undefined, investigate);
+    stale.finalize(secondRun, { messages });
+    const nextRun = stale.finalize(secondRun, { messages, runId: "run-2" }) as Decision;
+    assert(nextRun?.action === "revise", `a new run with the same skipped question is asked again, not given the old run's fallback: ${JSON.stringify(nextRun)}`);
+
     // 3. Answered from memory, claiming a tool: the model is asked to investigate; if it does not, the investigation replaces it.
     const memory = gateHarness(undefined, investigate);
     const third = memory.finalize(thirdRun, { messages }) as Decision;
