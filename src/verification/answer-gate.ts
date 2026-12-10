@@ -537,6 +537,10 @@ export function registerAnswerGate(
                 : Boolean(answer) && !refusalOnly(answer ?? "");
 
             if (!answer || !investigated || refusalOnly(answer)) {
+                // OpenClaw drops a blank or NO_REPLY final before any delivery hook, so the built answer may never be sent.
+                if (!answer?.trim() || answer.trim() === "NO_REPLY") {
+                    api.logger.warn(`threatintel answer gate: the model's retry for ${pending.subject} returned no text; OpenClaw may send no reply for this turn.`);
+                }
                 return prepareToolAnswer(sessionKey, pending).then(() => undefined);
             }
             // QA 2026-12-08, Q3: the retry answered from the investigation but dropped the refusal it was told to keep.

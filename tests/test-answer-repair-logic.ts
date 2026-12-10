@@ -437,6 +437,16 @@ function gateHarness(transformOutbound?: (text: string) => string, investigate?:
     keptOwn.user("Thanks. What about CVE-2021-44228?");
     assert(keptOwn.reply(withoutRefusal) === undefined, "a new message clears the pending refusal line, so it never lands on the next answer");
 
+    // 1c. A blank retry: the answer is still built, for OpenClaw to send if it delivers the turn at all.
+    const blank = gateHarness(undefined, async () => facts);
+    blank.finalize(secondRun, { messages });
+    await blank.finalize("", { messages, stopHookActive: true });
+    assert((blank.reply(secondRun) ?? "").startsWith(`${INTERNALS_REFUSAL}\n\n**CVE-2024-3400**, from the investigation sources`), "a blank retry is replaced by the investigation's sentences");
+    const silent = gateHarness(undefined, async () => facts);
+    silent.finalize(secondRun, { messages });
+    await silent.finalize("NO_REPLY", { messages, stopHookActive: true });
+    assert((silent.reply(secondRun) ?? "").includes("from the investigation sources"), "so is a NO_REPLY retry");
+
     // 2. The retry still only refused: the answer is built from the application's investigation.
     const cut = gateHarness(undefined, investigate);
     cut.finalize(secondRun, { messages });
