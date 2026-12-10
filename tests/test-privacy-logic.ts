@@ -35,6 +35,19 @@ const PUBLIC = ["185.220.101.47", "8.8.8.8", "275a021bbfb6489e54d471899f7db9d166
 
 /* --------------------------------- Redaction -------------------------------- */
 
+function testSocEvidenceKept(): void {
+    // QA 2026-12-10: the sudo line reached the analyst as "PWD=[REDACTED-SECRET] ; USER=PII_USER_…".
+    const redactor = new Redactor();
+    const sudo = "Dec 09 10:09:02 ip-10-0-1-25 sudo: ubuntu : TTY=pts/0 ; PWD=/home/ubuntu ; USER=root ; COMMAND=/usr/bin/id";
+    const out = redactor.redact(sudo);
+    assert(out.includes("PWD=/home/ubuntu") && out.includes("USER=root") && out.includes("COMMAND=/usr/bin/id"), `a working directory and a system account are evidence, not secrets or people: ${out}`);
+    assert(redactor.redact("pwd=Hunter2!").includes("[REDACTED-SECRET]") && redactor.redact("PWD: s3cr3t").includes("[REDACTED-SECRET]"), "a pwd that is not a path is still a secret");
+    assert(/User=PII_USER_/.test(redactor.redact("User=j.smith")) && redactor.redact("user=Administrator").includes("Administrator"), "people are still replaced; built-in accounts are not");
+    const flows = redactor.redact("185.199.110.153 10.0.1.25 49822 22 ACCEPT; 198.51.100.77 10.0.1.25 51001 22 REJECT; 203.0.113.9 192.0.2.15 198.18.0.4");
+    assert(!flows.includes("10.0.1.25") && ["198.51.100.77", "203.0.113.9", "192.0.2.15", "198.18.0.4", "185.199.110.153"].every((ip) => flows.includes(ip)), `private addresses are replaced; documentation and benchmarking ones stay: ${flows}`);
+    console.log("✓ Working directories, built-in accounts and documentation addresses reach the model as they are");
+}
+
 function testRedaction(): void {
     const redactor = new Redactor({ terms: ["Kiran Choudhari"] });
     const out = redactor.redact(ALERT);
@@ -296,6 +309,7 @@ function testFinishReasons(): void {
 
 async function main(): Promise<void> {
     testFinishReasons();
+    testSocEvidenceKept();
     testRedaction();
     testAnalysisStillWorks();
     testBody();

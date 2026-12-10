@@ -1,6 +1,6 @@
 import { createHmac, randomBytes } from "node:crypto";
 
-import { ipv6Scope, isPublicIpv4, mappedIpv4, parseIndicator } from "../lookup/indicator.js";
+import { ipv4Range, ipv6Scope, isPublicIpv4, mappedIpv4, parseIndicator } from "../lookup/indicator.js";
 
 /*
  * PII redaction for everything sent to the AI provider.
@@ -67,6 +67,12 @@ function unquote(value: string): { inner: string; wrap: (s: string) => string } 
         : { inner: value, wrap: (s) => s };
 }
 
+/*
+ * Built-in and default service accounts: they belong to no person, and an
+ * analyst needs them as they are ("USER=root" in a sudo line, QA 2026-12-10).
+ */
+const SYSTEM_ACCOUNTS = /^(?:root|admin|administrator|guest|nobody|daemon|bin|sys|www-data|apache|nginx|ubuntu|ec2-user|centos|debian|fedora|azureuser|ssm-user|oracle|postgres|mysql|test|user|anonymous logon|local system|defaultaccount|wdagutilityaccount|krbtgt)$/i;
+
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export class Redactor {
@@ -116,7 +122,9 @@ export class Redactor {
 
         /* 1. Secrets go first and never come back. */
         for (const pattern of SECRETS) {
-            out = out.replace(pattern, (_match, label?: string, sep?: string) => {
+            out = out.replace(pattern, (match, label?: string, sep?: string, value?: string) => {
+                // sudo and shell logs: PWD=/home/ubuntu is the working directory, not a password (QA 2026-12-10).
+                if (typeof label === "string" && /^pwd$/i.test(label) && typeof value === "string" && /^["']?(?:\/|~|[A-Za-z]:\\)/.test(value)) return match;
                 count("SECRET");
                 return typeof sep === "string" && typeof label === "string" && !/^(Bearer|Basic)$/.test(label) ? `${label}${sep}${SECRET_MARK}` : SECRET_MARK;
             });
@@ -154,7 +162,7 @@ export class Redactor {
         out = out.replace(USER_FIELD, (match, label: string, sep: string, value: string) => {
             const { inner, wrap } = unquote(value);
 
-            if (!inner || isToken(inner) || /^PII_/.test(inner) || inner.includes("@") || /^(n\/a|null|none|-|system|local service|network service)$/i.test(inner)) return match;
+            if (!inner || isToken(inner) || /^PII_/.test(inner) || inner.includes("@") || /^(n\/a|null|none|-|system|local service|network service)$/i.test(inner) || SYSTEM_ACCOUNTS.test(inner)) return match;
             count("USER");
             return `${label}${sep}${wrap(this.placeholder("USER", inner))}`;
         });
@@ -180,6 +188,8 @@ export class Redactor {
         /* 7. Private addresses: the network layout. Public ones are indicators and stay. */
         out = out.replace(IPV4, (match) => {
             if (isPublicIpv4(match) || /^(127\.0\.0\.1|0\.0\.0\.0|169\.254\.169\.254|255\.255\.255\.255)$/.test(match)) return match;
+            // Documentation and benchmarking ranges belong to no network: the model needs them to name them (QA 2026-12-10).
+            if (/^(?:documentation|benchmarking)$/.test(ipv4Range(match)?.kind ?? "")) return match;
             count("IP");
             return this.placeholder("IP", match);
         });
