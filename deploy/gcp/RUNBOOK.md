@@ -56,6 +56,9 @@ Healthchecks.io set-up (once): create a check with period 5 minutes and grace 10
 3. **"LLM request failed" or 🔒 replies:** read the journal for `model-fetch] response ... status=`. 429 means rate-limited (the chain falls back); 400 after a tool call on Gemini means thought signatures (fixed in 0.33.1); a 🔒 reply logs `disclosure guard: withheld ... (<category>)`.
 4. **Plugin failed to load** (`threatintel-ai-engine failed during load`): the bot runs without its tools and its privacy gateway, so it cannot answer. Roll back the last deploy (below).
 5. **Slow answers** (over 90 seconds): check the owner health report; Flash-Lite answers first, and the VM's CPU is the usual limit.
+6. **Questions sent during a restart:** a restart keeps the bot off Discord for about 4 minutes, and Discord does not deliver those messages again (2026-12-08: a question sent 17 seconds before the bot reconnected got no answer). After a restart, list them, then answer or ask the analyst to resend:
+   `bash ~/ThreatIntel-AI/deploy/gcp/missed-mentions.sh <restart time, ISO> <now, ISO> 1538206438483165267` (#general; add more channel ids). It reads only, posts nothing, and covers mentions in the channel itself, not follow-ups inside threads. Automatic deploys run it when `TI_MENTION_CHANNELS` lists channel ids, and post the count to the deploy-notify channel.
+7. **The model chose silence:** `visible channel turn dispatched with no queued reply payloads` in the journal means the model answered NO_REPLY and nothing was posted. `AGENTS.md` forbids it for a person's message; count them with `journalctl _UID=$(id -u) | grep -c "no queued reply payloads"`.
 
 ## How a release reaches production
 

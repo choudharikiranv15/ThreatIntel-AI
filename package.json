@@ -80,6 +80,7 @@
     "test:team-context": "node ./.test-build/tests/persistence/test-team-context.js",
     "test:deploy": "bash tests/deploy/test-auto-deploy.sh",
     "test:watchdog": "bash tests/deploy/test-watchdog.sh",
+    "test:missed-mentions": "bash tests/deploy/test-missed-mentions.sh",
     "test:feed-hunt-logic": "node ./.test-build/tests/test-feed-hunt-logic.js",
     "test:feed-search-logic": "node ./.test-build/tests/test-feed-search-logic.js",
     "test:feed-search": "node ./.test-build/tests/persistence/test-feed-search.js"

@@ -76,6 +76,9 @@ jobs:
       - name: Watchdog tests
         run: bash tests/deploy/test-watchdog.sh
 
+      - name: Missed mention tests
+        run: bash tests/deploy/test-missed-mentions.sh
+
       - name: Apply schema and migrations
         run: |
           psql -h localhost -U postgres -d threatintel -v ON_ERROR_STOP=1 -q -f db/schema.sql

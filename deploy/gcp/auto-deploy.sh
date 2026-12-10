@@ -29,6 +29,8 @@ STATE="${TI_STATE_DIR:-$HOME/.local/state/threatintel-deploy}"
 TOKEN_FILE="${TI_TOKEN_FILE:-$HOME/.config/threatintel/github-token}"
 NOTIFY_FILE="${TI_NOTIFY_FILE:-$HOME/.config/threatintel/deploy-notify}"
 SERVICE="openclaw-gateway.service"
+# Channels checked after a restart for questions sent while the bot was down (space-separated ids).
+MENTION_CHANNELS="${TI_MENTION_CHANNELS:-}"
 HEALTH_SECONDS="${TI_HEALTH_SECONDS:-360}"
 HEALTH_POLL="${TI_HEALTH_POLL:-10}"
 DRY_RUN=0
@@ -145,8 +147,21 @@ restart_and_check() {
     local since
     since=$(date '+%Y-%m-%d %H:%M:%S')
     install -m 600 "$APP/deploy/workspace/AGENTS.md" "$HOME/.openclaw/workspace/AGENTS.md"
+    RESTARTED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
     systemctl --user restart "$SERVICE"
     healthy "$since"
+}
+
+# Discord does not deliver messages again to a bot that was offline: list the questions the restart dropped.
+report_missed_mentions() {
+    [ -n "$MENTION_CHANNELS" ] || return 0
+    local out count
+    # shellcheck disable=SC2086
+    out=$(bash "$APP/deploy/gcp/missed-mentions.sh" "$RESTARTED_AT" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" $MENTION_CHANNELS 2>&1) || true
+    while IFS= read -r line; do [ -n "$line" ] && log "$line"; done <<< "$out"
+    count=$(echo "$out" | grep -oE "during the restart: [0-9]+" | grep -oE "[0-9]+$" || echo 0)
+    if [ "${count:-0}" -gt 0 ]; then notify "$count question(s) to the bot were sent during the restart and not answered: see deploy.log."; fi
+    return 0
 }
 
 log "deploying $short (version $running_version -> $want_version), CI run $run_id"
@@ -170,6 +185,7 @@ if restart_and_check; then
     echo "$TARGET" > "$STATE/deployed"
     log "deployed $short (version $want_version): healthy"
     notify "Deployed $want_version ($short): healthy."
+    report_missed_mentions
     exit 0
 fi
 
