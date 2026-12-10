@@ -117,6 +117,17 @@ function testOtherSources(): void {
     const web = readEvents('203.0.113.7 - - [09/Dec/2026:10:12:01 +0200] "GET /login?u=admin HTTP/1.1" 401 512');
     assert(web.events[0]?.time?.utc === "2026-12-09T08:12:01.000Z" && web.events[0].outcome === "failure", "web log with offset");
 
+    // SOC baseline 2026-12-10, s13: free-text records; the model put 09:00:43 at 41 s after 09:00:05 (it is 38 s).
+    const edr = correlateEvents(question("s13"));
+    assert(edr.events.length === 3 && edr.events.every((e) => e.source === "other" && e.timezone === "utc"), `three free-text records: ${JSON.stringify(edr.events.map((e) => e.summary))}`);
+    assert(edr.timeline.join("\n") === [
+        "2026-12-09 09:00:05 UTC E1 (first)",
+        "2026-12-09 09:00:41 UTC E2 (+36 s after E1)",
+        "2026-12-09 09:00:43 UTC E3 (+2 s after E2; +38 s after E1)",
+    ].join("\n"), `gaps by code: ${edr.timeline.join(" | ")}`);
+    assert(edr.events[0].summary.includes("quarantine failed") && edr.events[2].summary.includes("10.4.2.17"), "each record keeps its text");
+    assert(trail.timeline.length === 3 && /\+5 min 8 s after E1/.test(trail.timeline[2]), `CloudTrail timeline: ${trail.timeline.join(" | ")}`);
+
     const none = correlateEvents("hello, nothing to read here");
     assert(none.events.length === 0 && none.notes.some((n) => /No log record was recognised/.test(n)), "nothing recognised");
     console.log("✓ Windows, Entra, CloudTrail and web records read with code-computed gaps");

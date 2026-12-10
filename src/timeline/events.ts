@@ -239,6 +239,38 @@ function webEvents(text: string, nextId: () => string): LogEvent[] {
     return events;
 }
 
+/*
+ * Free-text records with a full ISO time and zone ("DNS log 2026-12-09T09:00:41Z
+ * LT-HR-07 query ..."), one per sentence or line, when no other format matched.
+ * SOC baseline 2026-12-10, s13: the model put 09:00:43 at 41 s after 09:00:05.
+ */
+function isoTextEvents(text: string, nextId: () => string): LogEvent[] {
+    const events: LogEvent[] = [];
+    const ISO = /\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:?\d{2})/g;
+
+    for (const piece of text.replace(/```\w*/g, "\n").split(/\r?\n|(?<=\.)\s+(?=[A-Z])/)) {
+        for (const m of piece.matchAll(ISO)) {
+            const iso = isoToUtc(m[0].replace(" ", "T"));
+            if (!iso.utc) continue;
+            const line = piece.trim();
+            const ip = line.match(/(?<![\d.])(\d{1,3}(?:\.\d{1,3}){3})(?::(\d{1,5}))?(?![\d.])/);
+
+            events.push({
+                id: nextId(),
+                source: "other",
+                time: { text: m[0], utc: iso.utc, zone: iso.zone },
+                srcIp: ip?.[1],
+                srcPort: port(ip?.[2]),
+                action: line.replace(m[0], "").replace(/\s+/g, " ").trim().slice(0, 240),
+                outcome: "unknown",
+                raw: line.slice(0, 400),
+            });
+        }
+    }
+
+    return events;
+}
+
 /** Reads every record it recognises. Unrecognised text is left out, and counted by the caller. */
 export function readEvents(text: string): { events: LogEvent[]; epochs: Array<{ value: string; utc: string }> } {
     let n = 0;
@@ -264,6 +296,7 @@ export function readEvents(text: string): { events: LogEvent[]; epochs: Array<{ 
 
     const withoutFlows = text.replace(VPC_FLOW, " ");
     events.push(...syslogEvents(withoutFlows, nextId), ...windowsEvents(withoutFlows, nextId), ...jsonEvents(withoutFlows, nextId), ...webEvents(withoutFlows, nextId));
+    if (events.length === 0) events.push(...isoTextEvents(text, nextId));
 
     // Identical lines are one event seen several times.
     const unique = new Map<string, LogEvent>();

@@ -267,8 +267,18 @@ export function correlateEvents(text: string, options: CorrelateOptions = {}) {
     if (duplicates.length > 0) notes.push(`Identical records were folded: ${duplicates.map((e) => `${e.id} x${e.duplicates}`).join(", ")}.`);
     if (events.length === 0) notes.push("No log record was recognised. Supported: AWS VPC Flow Logs (version 2), Linux syslog/auth.log (sshd, sudo), Windows Security events with an ISO time and event id, CloudTrail and Entra ID sign-in JSON, and web server access logs.");
 
+    // Every event fixed to UTC, in order, with the gaps computed here.
+    const fixed = events.filter((e) => e.time?.utc).sort((a, b) => seconds(a.time!.utc!) - seconds(b.time!.utc!));
+    const first = fixed.length > 0 ? seconds(fixed[0].time!.utc!) : 0;
+    const timeline = fixed.slice(0, 40).map((e, i) => {
+        const at = seconds(e.time!.utc!);
+        const previous = i > 0 ? `${formatDuration(at - seconds(fixed[i - 1].time!.utc!))} after ${fixed[i - 1].id}` : "first";
+        return `${formatUtc(e.time!.utc!)} ${e.id} (${previous}${i > 1 ? `; ${formatDuration(at - first)} after ${fixed[0].id}` : ""})`;
+    });
+
     return {
         conversions: epochs.map((e) => ({ unix: e.value, utc: formatUtc(e.utc) })),
+        timeline,
         events: events.slice(0, 80).map((e) => ({
             id: e.id,
             source: e.source,
