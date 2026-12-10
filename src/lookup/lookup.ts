@@ -147,6 +147,7 @@ export function namedTechniques(pulses: unknown): Array<{ id: string; name: stri
 export function summarise(results: SourceResult[], type?: Indicator["type"], now: Date = new Date()): LookupSummary {
     const summary: LookupSummary = { threatReports: [], lowConfidence: [], knownBenign: [], exposure: [], communityContext: [], noDetections: [], noRecord: [], notChecked: [], freshness: { activity: [], allReportsOld: false, statement: null }, attack: [], statement: "" };
     const reporting = new Set<SourceResult["source"]>();
+    let otxReport: string | undefined;
 
     for (const result of results) {
         const name = SOURCE_NAMES[result.source];
@@ -176,8 +177,12 @@ export function summarise(results: SourceResult[], type?: Indicator["type"], now
             if (f.acceptedFalsePositive === true) summary.knownBenign.push(`${name} (accepted false positive)`);
             summary.communityContext.push(...corroboratedNames(f.pulses));
             summary.attack.push(...namedTechniques(f.pulses));
-            if (Number(f.pulseCount) > 0) summary.threatReports.push(`${name} (${f.pulseCount} community reports)`);
-            else summary.noRecord.push(name);
+            if (Number(f.pulseCount) > 0) {
+                otxReport = `${name} (${f.pulseCount} community reports)`;
+                summary.threatReports.push(otxReport);
+            } else {
+                summary.noRecord.push(name);
+            }
         } else if (result.source === "greynoise") {
             if (f.riot === true || f.classification === "benign") summary.knownBenign.push(`${name} (${f.riot === true ? "known common service" : "benign"}${f.name ? `: ${f.name}` : ""})`);
             if (f.classification === "malicious") summary.threatReports.push(`${name} (classified malicious)`);
@@ -212,6 +217,17 @@ export function summarise(results: SourceResult[], type?: Indicator["type"], now
         }
 
         if (summary.threatReports.length + summary.lowConfidence.length > reportsBefore) reporting.add(result.source);
+    }
+
+    /*
+     * OTX community reports alone are not a verdict: anyone can write one, and
+     * they list widely used services too (seen live: example.com with 18,
+     * firebasestorage.googleapis.com with 50). They count as a threat report
+     * only when another source flags the indicator and none calls it benign.
+     */
+    if (otxReport && (summary.threatReports.length === 1 || summary.knownBenign.length > 0)) {
+        summary.threatReports.splice(summary.threatReports.indexOf(otxReport), 1);
+        summary.lowConfidence.push(otxReport.replace(/\)$/, "; not confirmed by another source, and community reports often list widely used services)"));
     }
 
     summary.freshness = freshness(results, reporting, type, now);

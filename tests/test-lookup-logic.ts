@@ -147,6 +147,28 @@ function testSummary(): void {
     assert(bad.threatReports.length === 3 && /AbuseIPDB \(abuse confidence 100%, 1 reports/.test(bad.statement) && /18 community reports/.test(bad.statement), `threat reports are stated with their figures: ${bad.statement}`);
     assert(bad.exposure.some((entry) => /open ports 53, 443/.test(entry)) && !bad.threatReports.some((entry) => /InternetDB/.test(entry)), "open ports are exposure, never a threat report");
 
+    // #general 2026-12-08/09: example.com (18 OTX reports) and firebasestorage.googleapis.com (50) were marked malicious on OTX alone.
+    const otxOnly = summarise([
+        result("otx", parseOtx(fixture("otx-domain.json"))),
+        result("virustotal", { status: "success", facts: { malicious: 0, suspicious: 0, engines: 93 } }),
+    ]);
+    assert(otxOnly.threatReports.length === 0 && /^No service reports it as malicious\./.test(otxOnly.statement) && /Low-confidence signals: AlienVault OTX \(18 community reports; not confirmed by another source/.test(otxOnly.statement), `OTX reports alone are a low-confidence signal: ${otxOnly.statement}`);
+    const otxAndOneEngine = summarise([
+        result("otx", parseOtx(fixture("otx-domain.json"))),
+        result("virustotal", { status: "success", facts: { malicious: 1, suspicious: 0, engines: 92 } }),
+    ]);
+    assert(otxAndOneEngine.threatReports.length === 0 && otxAndOneEngine.lowConfidence.length === 2, "one engine of 92 does not confirm them either");
+    const otxConfirmed = summarise([
+        result("otx", parseOtx(fixture("otx-domain.json"))),
+        result("virustotal", { status: "success", facts: { malicious: 14, suspicious: 0, engines: 92 } }),
+    ]);
+    assert(otxConfirmed.threatReports.length === 2 && /AlienVault OTX \(18 community reports\)/.test(otxConfirmed.statement), `confirmed by another source, they stay a threat report: ${otxConfirmed.statement}`);
+    const otxBenign = summarise([
+        result("otx", parseOtx(fixture("otx-domain.json"))),
+        result("abuseipdb", { status: "success", facts: { isWhitelisted: true, totalReports: 3, abuseConfidenceScore: 5, distinctReporters: 2 } }),
+    ]);
+    assert(!otxBenign.threatReports.some((entry) => /OTX/.test(entry)), "a source calling it benign keeps OTX reports low-confidence");
+
     const quiet = summarise([
         result("abuseipdb", { status: "not_configured", facts: null }),
         result("otx", parseOtx(fixture("otx-none.json"))),
