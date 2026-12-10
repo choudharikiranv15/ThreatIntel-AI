@@ -41,6 +41,37 @@ function notPublicLine(list: Array<{ value: string; range: string }>): string {
     return list.length ? ` Not looked up: ${list.slice(0, 30).map((entry) => `${entry.value} (${entry.range})`).join("; ")}.` : "";
 }
 
+/**
+ * Values that look like an indicator but are not one, each with the reason, so
+ * an answer never guesses it (SOC baseline 2026-12-10, s07: "abcd1234" was
+ * called a 4-character string).
+ */
+export function notIndicators(text: string): string[] {
+    const out: string[] = [];
+    const add = (value: string, why: string) => {
+        if (out.length < 15 && !out.some((entry) => entry.startsWith(`${value} (`))) out.push(`${value} (${why})`);
+    };
+
+    for (const m of text.matchAll(/(?<![\w.])(\d{1,3}(?:\.\d{1,3}){3})(?![\w.])/g)) {
+        if (m[1].split(".").some((octet) => Number(octet) > 255)) add(m[1], "not an IPv4 address: an octet is over 255");
+    }
+
+    for (const m of text.matchAll(/(?<![\w./:-])([0-9a-fA-F]{6,128})(?![\w./:-])/g)) {
+        const value = m[1];
+        if (/[a-fA-F]/.test(value) && /\d/.test(value) && ![32, 40, 64, 128].includes(value.length)) {
+            add(value, `${value.length} hexadecimal characters: not an MD5 (32), SHA-1 (40) or SHA-256 (64) hash`);
+        }
+    }
+
+    for (const m of text.matchAll(/\b(h[tx]{2}ps?:\/\/[^\s<>"'`]+)/gi)) {
+        const url = m[1].replace(/[),.;:!?]+$/, "");
+        const host = url.replace(/\[\.\]|\(\.\)|\{\.\}/g, ".").replace(/^h[tx]{2}ps?:\/\//i, "").split(/[/?#]/)[0].replace(/:\d+$/, "");
+        if (/\.\.|^\.|\.$/.test(host) || host === "") add(url, "malformed URL: its host name has an empty label");
+    }
+
+    return out;
+}
+
 export type TriagePayload = {
     kind: "triage";
     found: { checked: number; internal: number; notPublic: Array<{ value: string; range: string }>; skippedInfrastructure: string[]; overCap: string[] };
@@ -128,12 +159,15 @@ export async function runTriage(
 
     const extraction: Extraction = extractIndicators(raw, { maxIndicators: settings.maxIndicators, infrastructure: settings.infrastructure });
 
+    const unread = notIndicators(raw);
+    const unreadLine = unread.length > 0 ? ` Not indicators: ${unread.join("; ")}.` : "";
+
     if (extraction.indicators.length === 0) {
         return {
             error: "no_indicators",
             message: extraction.internal > 0
-                ? `Only internal, private or reserved values were found (${extraction.internal}); they are not sent anywhere.${notPublicLine(extraction.notPublic)}`
-                : "No public IP addresses, domains, URLs, or file hashes were found in the text.",
+                ? `Only internal, private or reserved values were found (${extraction.internal}); they are not sent anywhere.${notPublicLine(extraction.notPublic)}${unreadLine}`
+                : `No public IP addresses, domains, URLs, or file hashes were found in the text.${unreadLine}`,
         };
     }
 
@@ -215,6 +249,7 @@ export async function runTriage(
             results,
             notes: [
                 ...NOTES,
+                ...(unread.length ? [`Not indicators: ${unread.join("; ")}.`] : []),
                 ...(extraction.overCap.length ? [`${extraction.overCap.length} more indicators were found than the ${settings.maxIndicators} checked; paste them separately to check them.`] : []),
             ],
         },

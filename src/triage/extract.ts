@@ -84,7 +84,8 @@ export function extractIndicators(raw: string, options: { maxIndicators?: number
 
         if (v4 && v4.kind !== "public") notPublic.set(value, v4.label);
         else if (v6 === "private") notPublic.set(value.toLowerCase(), "private IPv6 (unique local or link-local)");
-        else if (v6 === "reserved") notPublic.set(value.toLowerCase(), "reserved IPv6 (documentation or special use), not used on the internet");
+        else if (v6 === "reserved" && /^2001:0?db8:/i.test(value)) notPublic.set(value.toLowerCase(), "IPv6 documentation range 2001:db8::/32 (RFC 3849), not used on the internet");
+        else if (v6 === "reserved") notPublic.set(value.toLowerCase(), "reserved IPv6 (special use), not used on the internet");
     };
 
     const isInfrastructure = (host: string) => {

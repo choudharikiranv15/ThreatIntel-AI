@@ -1,4 +1,4 @@
-import { clipStatement } from "../src/triage/triage.js";
+import { clipStatement, notIndicators } from "../src/triage/triage.js";
 /*
  * Alert triage, offline: indicator extraction from real-looking alert text,
  * the two checking stages, the shared limit, ranking, the result size, and
@@ -218,12 +218,25 @@ function testNotPublicListed(): void {
     const ranges = Object.fromEntries(x.notPublic.map((entry) => [entry.value, entry.range]));
     assert(x.indicators.map((i) => i.value).join() === "185.199.110.153", `only the public address is looked up: ${x.indicators.map((i) => i.value)}`);
     assert(/private \(RFC 1918\)/.test(ranges["10.0.1.25"]) && /documentation .*RFC 5737/.test(ranges["198.51.100.77"]) && /documentation/.test(ranges["192.0.2.15"]) && /RFC 6598/.test(ranges["100.64.1.1"]), `each non-public address is named with its range: ${JSON.stringify(ranges)}`);
-    assert(/reserved IPv6/.test(ranges["2001:db8::1"]) && /private IPv6/.test(ranges["fd00::5"]), `IPv6 ones too: ${JSON.stringify(ranges)}`);
+    assert(/IPv6 documentation range 2001:db8::\/32 \(RFC 3849\)/.test(ranges["2001:db8::1"]) && /private IPv6/.test(ranges["fd00::5"]), `IPv6 ones too: ${JSON.stringify(ranges)}`);
     console.log("✓ Every non-public address is listed with its range, never dropped");
+}
+
+function testNotIndicators(): void {
+    // SOC baseline 2026-12-10, s07: with no reason given, the answer called abcd1234 "a 4-character string".
+    const reasons = notIndicators("Check these: 999.10.10.10, hxxp://bad..example[.]com/x, abcd1234, 2001:db8::1");
+    assert(reasons.join(" | ") === [
+        "999.10.10.10 (not an IPv4 address: an octet is over 255)",
+        "abcd1234 (8 hexadecimal characters: not an MD5 (32), SHA-1 (40) or SHA-256 (64) hash)",
+        "hxxp://bad..example[.]com/x (malformed URL: its host name has an empty label)",
+    ].join(" | "), `each value with its reason: ${JSON.stringify(reasons)}`);
+    assert(notIndicators("44d88612fea8a8f36de82e1278abb02f 8.8.8.8 https://example.com/a deadbeef 2026 build 1a2b3").length === 0, "real indicators, words and short values are not listed");
+    console.log("✓ Values that look like indicators but are not are named with the reason");
 }
 
 async function main(): Promise<void> {
     testNotPublicListed();
+    testNotIndicators();
     testExtraction();
     testStatementClip();
     await testOrchestration();
