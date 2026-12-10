@@ -129,7 +129,7 @@ async function testReplies(): Promise<void> {
     const before = fake.seen.lookups.length;
     const internal = await hook!({ content: "lookup 10.0.0.5" }, { senderId: "1" });
 
-    assert(internal?.handled && /internal or private values/.test(internal.text) && fake.seen.lookups.length === before, `an internal value is refused without any request: ${internal?.text}`);
+    assert(internal?.handled && /internal, private or reserved values/.test(internal.text) && internal.text.includes("10.0.0.5 (private (RFC 1918))") && fake.seen.lookups.length === before, `an internal value is refused without any request: ${internal?.text}`);
 
     /* Questions are left alone. */
     assert((await hook!({ content: "tell me about CVE-2024-3400" }, { senderId: "1" })) === undefined, "a question goes to the model");
