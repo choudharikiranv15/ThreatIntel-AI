@@ -15,10 +15,12 @@ export type TimestampFix = { epoch: string; stated: string; correct: string };
 const EPOCH = /(?<![\d.])(\d{10}|\d{13})(?![\d.])/g;
 /* A UTC date-time or time as answers write it: 2026-12-09 10:00:00 UTC, 2026-12-09T10:00Z, 10:00:00 UTC. */
 const DATE_TIME = /(\d{4}-\d{2}-\d{2})(?:([T ])(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?)?(\s*(?:UTC|Z|GMT))?|(?<![\d:])(\d{2}):(\d{2})(?::(\d{2}))?(\s*(?:UTC|GMT))/y;
-/* What may sit between a number and its conversion: "=", "→", "is", a table cell, quotes, bold. */
-const BETWEEN_AFTER = /^[\s`*_|(=:→>,-]*(?:is|equals|corresponds to|converts to|in UTC|UTC)?[\s`*_|(=:→>,-]*$/i;
-const BETWEEN_BEFORE = /^[\s`*_|(,-]*(?:epoch|unix(?: time)?)?[\s`*_|(=:,-]*$/i;
-const MAX_GAP = 24;
+/* What may sit between a number and its conversion: "=", "→", "is", a table cell, quotes, bold, a label such as "(epoch seconds)". */
+const LABEL = String.raw`(?:\((?:unix|epoch|time|timestamp|seconds|secs?|milliseconds|ms|in|utc|\s)*\))?`;
+const BETWEEN_AFTER = new RegExp(String.raw`^[\s\`*_|=:→>,-]*${LABEL}[\s\`*_|(=:→>,-]*(?:is|equals|corresponds to|converts to|in UTC|UTC)?[\s\`*_|(=:→>,-]*$`, "i");
+/* Before the number, on the same line only: a date on an earlier line belongs to that line. */
+const BETWEEN_BEFORE = /^[ \t`*_|(,-]*(?:epoch|unix(?: time)?)?[ \t`*_|(=:,-]*$/i;
+const MAX_GAP = 40;
 /* Range connectors around a date-time. */
 const RANGE_AFTER = /^\s*(?:to|until|through|and|–|—|-)\s*\d/i;
 const RANGE_BEFORE = /(?:\bto|\buntil|\bthrough|\band|–|—|\s-)\s*$/i;
@@ -81,14 +83,26 @@ export function checkTimestamps(answer: string): { text: string; fixes: Timestam
     const fenced = [...answer.matchAll(/```[\s\S]*?(?:```|$)/g)].map((m) => [m.index ?? 0, (m.index ?? 0) + m[0].length] as const);
     const inFence = (at: number) => fenced.some(([start, end]) => at >= start && at < end);
 
-    for (const match of answer.matchAll(EPOCH)) {
-        const epoch = match[1];
-        const date = toDate(epoch);
-        const at = match.index ?? 0;
+    const epochs = [...answer.matchAll(EPOCH)]
+        .map((match) => ({ epoch: match[1], at: match.index ?? 0, date: toDate(match[1]) }))
+        .filter((each): each is { epoch: string; at: number; date: Date } => each.date !== null && !inFence(each.at));
 
-        if (!date || inFence(at)) continue;
+    // A date-time in another zone, or at one end of a range, is not the conversion of the number beside it.
+    const usable = (stated: Stated | null): Stated | null => {
+        if (!stated || inFence(stated.start)) return null;
+        if (!stated.zone && OTHER_ZONE.test(answer.slice(stated.end, stated.end + 12))) return null;
+        if (RANGE_AFTER.test(answer.slice(stated.end, stated.end + 16)) || RANGE_BEFORE.test(answer.slice(Math.max(0, stated.start - 12), stated.start))) return null;
+        return stated;
+    };
 
-        let stated: Stated | null = null;
+    /*
+     * First every number takes the date-time written right after it; only then
+     * may one with none take a date-time right before it on the same line, so
+     * no number takes the conversion of another (SOC baseline s08, 2026-12-10).
+     */
+    const pairs = new Map<number, Stated>();
+
+    for (const { epoch, at } of epochs) {
         const after = answer.slice(at + epoch.length, at + epoch.length + MAX_GAP + 1);
 
         for (let gap = 0; gap <= Math.min(MAX_GAP, after.length); gap++) {
@@ -96,30 +110,40 @@ export function checkTimestamps(answer: string): { text: string; fixes: Timestam
             const found = readDateTime(answer, at + epoch.length + gap);
 
             if (found && !/\d/.test(answer.slice(at + epoch.length, found.start))) {
-                stated = found;
+                const stated = usable(found);
+                if (stated) {
+                    pairs.set(at, stated);
+                    taken.add(stated.start);
+                }
                 break;
             }
         }
+    }
 
-        if (!stated) {
-            // "2026-12-09 10:00:00 UTC (1796803200)": the date-time ends just before the number.
-            const before = answer.slice(Math.max(0, at - 48), at);
+    for (const { at } of epochs) {
+        if (pairs.has(at)) continue;
+        // "2026-12-09 10:00:00 UTC (1796803200)": the date-time ends just before the number.
+        const before = answer.slice(Math.max(0, at - 48), at);
+        let stated: Stated | null = null;
 
-            for (const candidate of before.matchAll(/\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?)?(?:\s*(?:UTC|Z|GMT))?/g)) {
-                const start = at - before.length + (candidate.index ?? 0);
-                const found = readDateTime(answer, start);
+        for (const candidate of before.matchAll(/\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?)?(?:\s*(?:UTC|Z|GMT))?/g)) {
+            const start = at - before.length + (candidate.index ?? 0);
+            const found = readDateTime(answer, start);
 
-                if (found && BETWEEN_BEFORE.test(answer.slice(found.end, at))) stated = found;
-            }
+            if (found && !taken.has(found.start) && BETWEEN_BEFORE.test(answer.slice(found.end, at))) stated = found;
         }
 
-        // A time written in another zone ("09:00 CET", "10:00+02:00") is a different conversion, not checked here.
-        if (stated && !stated.zone && OTHER_ZONE.test(answer.slice(stated.end, stated.end + 12))) stated = null;
-        // One end of a range ("08:00 to 08:10 UTC") is not the conversion of the number next to it.
-        if (stated && (RANGE_AFTER.test(answer.slice(stated.end, stated.end + 16)) || RANGE_BEFORE.test(answer.slice(Math.max(0, stated.start - 12), stated.start)))) stated = null;
-        if (!stated || inFence(stated.start) || taken.has(stated.start) || agrees(stated, date)) continue;
+        stated = usable(stated);
+        if (stated) {
+            pairs.set(at, stated);
+            taken.add(stated.start);
+        }
+    }
 
-        taken.add(stated.start);
+    for (const { epoch, at, date } of epochs) {
+        const stated = pairs.get(at);
+        if (!stated || agrees(stated, date)) continue;
+
         const correct = rewrite(stated, date);
         edits.push({ start: stated.start, end: stated.end, replacement: correct, fix: { epoch, stated: stated.text.trim(), correct: correct.trim() } });
     }

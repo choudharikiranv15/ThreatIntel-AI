@@ -67,10 +67,38 @@ function testShapes(): void {
     console.log("✓ Tables, arrows, bare times, milliseconds and dates are corrected; other zones, distant dates and non-times are left alone");
 }
 
+/* SOC baseline 2026-12-10, s08: a label between each number and its date, one per line. The first fix swapped the lines' corrections. */
+function testLabelledLines(): void {
+    const answer = [
+        "- **1796803200 (epoch seconds):** 2027-02-09 00:00:00 UTC",
+        "- **1796803800 (epoch seconds):** 2027-02-09 00:10:00 UTC",
+        "- **1796803200123 (epoch milliseconds):** 2027-02-09 00:00:00.123 UTC",
+        "- **2026-12-09T10:05:12+02:00:** 2026-12-09 08:05:12 UTC",
+    ].join("\n");
+    const { text, fixes } = checkTimestamps(answer);
+    const expected = [
+        "- **1796803200 (epoch seconds):** 2026-12-09 08:00:00 UTC",
+        "- **1796803800 (epoch seconds):** 2026-12-09 08:10:00 UTC",
+        "- **1796803200123 (epoch milliseconds):** 2026-12-09 08:00:00.123 UTC",
+        "- **2026-12-09T10:05:12+02:00:** 2026-12-09 08:05:12 UTC",
+    ].join("\n");
+    assert(text === expected && fixes.length === 3, `each line keeps its own number: ${text}`);
+    assert(fixes.map((f) => f.epoch).join() === "1796803200,1796803800,1796803200123", "fixes in order");
+
+    // A correct conversion is still claimed by its own number, so the next number cannot take it.
+    const correctThenBare = "1796803200 = 2026-12-09 08:00:00 UTC, 1796803800";
+    assert(checkTimestamps(correctThenBare).fixes.length === 0, "a correct date belongs to the number before it");
+    // A date on the line above is never taken.
+    const above = "Window ends 2026-12-09 08:10:00 UTC\n1796803200";
+    assert(checkTimestamps(above).fixes.length === 0, "no pairing across lines");
+    console.log("✓ s08 shape: labelled numbers keep their own date, one per line; no number takes another's");
+}
+
 function main(): void {
     testReference();
     testLiveAnswer();
     testShapes();
+    testLabelledLines();
     console.log("Timestamp check tests PASSED");
 }
 
