@@ -45,6 +45,7 @@ assert(!cutOff(""), "blank is not cut off");
 assert(!cutOff("NO_REPLY"), "silence is not cut off");
 assert(!cutOff("| a | b |\n| --- | --- |\n| 1 | 2 |"), "a table");
 assert(!cutOff("```kql\nDeviceNetworkEvents\n```"), "a closed code block");
+assert(!cutOff("The answer is complete.\n\n***") && !cutOff("The answer is complete.\n\n---"), "a closing divider");
 assert(!cutOff("## Next steps\n- Revoke sessions\n- Reset the password"), "a list ending without a full stop");
 assert(!cutOff("Check it in VirusTotal: https://www.virustotal.com/gui/ip-address/185.220.101.47"), "a short line ending on a link");
 assert(!cutOff("Hello! Paste an indicator or log and I'll check it 🙂"), "a short closing line");

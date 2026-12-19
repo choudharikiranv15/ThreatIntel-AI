@@ -21,7 +21,7 @@ export function cutOff(answer: string | undefined): boolean {
 
     const last = (text.split("\n").pop() ?? "").trim();
 
-    if (/^\|.*\|$/.test(last) || /^```/.test(last)) return false;
+    if (/^\|.*\|$/.test(last) || /^```/.test(last) || /^(?:\*{3,}|-{3,}|_{3,})$/.test(last)) return false;
     if (DANGLING_WORD.test(last)) return true;
 
     const unclosedBracket = (last.match(/\(/g) ?? []).length > (last.match(/\)/g) ?? []).length;
