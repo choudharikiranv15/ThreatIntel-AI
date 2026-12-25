@@ -345,7 +345,8 @@ export function correlateEvents(text: string, options: CorrelateOptions = {}) {
         ...(analysis ? { answerOutline: ANSWER_OUTLINE } : {}),
         ...(observations.length > 0 ? { observations } : {}),
         ...(reading ? { clockReading: reading } : {}),
-        ...(statuses.length > 0 ? { correlationCounts: Object.fromEntries(statuses), ...(confirmed ? {} : { noConfirmedPair: "No pair is CONFIRMED: never call any pair or chain CONFIRMED." }) } : {}),
+        ...(statuses.length > 0 ? { correlationCounts: Object.fromEntries(statuses) } : {}),
+        ...(analysis && !confirmed ? { noConfirmedPair: "No pair is CONFIRMED: never call any pair, event or chain CONFIRMED." } : {}),
         conversions: epochs.map((e) => ({ unix: e.value, utc: formatUtc(e.utc) })),
         timeline,
         events: events.slice(0, 80).map((e) => ({

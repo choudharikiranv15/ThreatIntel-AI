@@ -14,6 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { summarise, type LookupPayload } from "../src/lookup/lookup.js";
+import { correlateEvents } from "../src/timeline/correlate.js";
 import type { LookupSourceId, SourceResult } from "../src/lookup/sources.js";
 import type { InvestigationView } from "../src/tool-result.js";
 import type { AccuracyEvent } from "../src/verification/accuracy-log.js";
@@ -553,6 +554,60 @@ function gateHarness(transformOutbound?: (text: string) => string, investigate?:
     assert(gateHarness().finalize("The rule opened port 22 to 0.0.0.0/0.") === undefined, "a complete answer is not sent back");
 }
 
+{
+    // SOC re-run 2026-12-10: log analyses with no severity or next steps (s12), and a chain called CONFIRMED that nothing confirmed (s13).
+    type Decision = { action?: string; retry?: { instruction?: string; maxAttempts?: number; idempotencyKey?: string } } | undefined;
+    const soc = JSON.parse(fs.readFileSync(path.join(process.cwd(), "deploy/eval/soc-questions.json"), "utf8")).questions as Array<{ id: string; question: string }>;
+    const logs = (id: string) => correlateEvents(soc.find((q) => q.id === id)!.question);
+    const s12Answer = "### CloudTrail Events Timeline\n- **2026-12-09 08:30:02 UTC** (E1): CreateAccessKey by deploy-bot from 45.83.64.12 (Success)\n- **2026-12-09 08:31:40 UTC** (E2): AuthorizeSecurityGroupIngress opening TCP port 22 to 0.0.0.0/0 (+1 min 38 s after E1)\n- **GreyNoise & Shodan InternetDB:** Observed absence.";
+    const s13Answer = "**What the records show**: E1 alert, E2 DNS +36 s, E3 firewall +2 s.\n*Correlation Status:* **CONFIRMED** (sequential activity from host LT-HR-07).\n**Hypotheses**: C2 contact, to confirm with EDR process data.\n**Severity**: High, the quarantine failed.\n**Next steps**: isolate LT-HR-07.";
+    const complete = "**What the records show**: E1, E2, E3 as given.\n**Disagreements and gaps**: None found.\n**Hypotheses**: persistence through the new key (E1), to confirm in IAM.\n**Severity**: High, because port 22 is open to 0.0.0.0/0 (E2) and data was read (E3).\n**Next steps**: disable the new key, revert the rule, review deploy-bot.";
+
+    const gate = gateHarness();
+    gate.user("Investigate these CloudTrail events.");
+    gate.tool("threatintel_correlate_events", logs("s12"));
+    const first = gate.finalize(s12Answer) as Decision;
+    assert(first?.action === "revise" && first.retry?.maxAttempts === 1 && /missing: Hypotheses, Severity, Next steps\./.test(first.retry.instruction ?? "") && /threatintel-structure-retry:run-1/.test(first.retry.idempotencyKey ?? ""), `s12 with no hypotheses, severity or steps is sent back once: ${JSON.stringify(first)}`);
+    assert(gate.warnings.some((w) => /log analysis lacks Hypotheses, Severity, Next steps/.test(w)), "and logged");
+    assert(gate.finalize(s12Answer) === undefined, "the same run's rewrite is never sent back again");
+    assert(gate.warnings.some((w) => /rewritten log analysis still lacks/.test(w)), "which is logged when it is still incomplete");
+
+    const s13 = gateHarness();
+    s13.user("Correlate these EDR, DNS and firewall records.");
+    s13.tool("threatintel_correlate_events", logs("s13"));
+    const confirmed = s13.finalize(s13Answer) as Decision;
+    assert(confirmed?.action === "revise" && /calls something CONFIRMED, but the correlation confirmed no pair/.test(confirmed.retry?.instruction ?? "") && !/missing:/.test(confirmed.retry?.instruction ?? ""), `s13 calling its chain CONFIRMED is sent back: ${JSON.stringify(confirmed)}`);
+
+    const good = gateHarness();
+    good.user("Investigate these CloudTrail events.");
+    good.tool("threatintel_correlate_events", logs("s12"));
+    assert(good.finalize(complete) === undefined, "a complete log analysis is not sent back");
+
+    const stated = gateHarness();
+    stated.user("Correlate these logs; the host logs in UTC+2.");
+    stated.tool("threatintel_correlate_events", correlateEvents(soc.find((q) => q.id === "s09")!.question, { logTimezone: "+02:00" }));
+    assert(stated.finalize(complete.replace("None found.", "E6/E12 is CONFIRMED.")) === undefined, "CONFIRMED is fine when the correlation confirmed a pair");
+
+    const conversion = gateHarness();
+    conversion.user("Convert these Unix times.");
+    conversion.tool("threatintel_correlate_events", logs("s08"));
+    assert(conversion.finalize("- 1796803200 = 2026-12-09 08:00:00 UTC") === undefined, "a time conversion (no outline) is never judged for structure");
+
+    const otherRun = gateHarness();
+    otherRun.tool("threatintel_correlate_events", logs("s12"));
+    assert(otherRun.finalize(s12Answer, { runId: "run-2" }) === undefined, "a correlation from another run does not judge this answer");
+
+    const cleared = gateHarness();
+    cleared.tool("threatintel_correlate_events", logs("s12"));
+    cleared.user("Thanks. What is CVE-2021-44228?");
+    assert(cleared.finalize("Log4Shell is a remote code execution flaw.") === undefined, "a new message clears the log analysis");
+
+    const cut = gateHarness();
+    cut.tool("threatintel_correlate_events", logs("s12"));
+    assert(/stopped in the middle of a sentence/.test(((cut.finalize(s12Answer + "\nThe key was created by the") as Decision)?.retry?.instruction) ?? ""), "a cut-off log analysis gets the completion retry first");
+    assert(cut.finalize(s12Answer) === undefined, "and only one retry per run");
+}
+
 if (failures.length > 0) {
     console.error("\n❌ Answer repair tests FAILED\n");
     for (const failure of failures) console.error(`  - ${failure}`);
@@ -564,4 +619,5 @@ console.log("✓ Q6: a wrong figure takes the provider's own value, for its own 
 console.log("✓ Q8: every indicator type is checked; a hash one character off is restored exactly as given, anything else close is flagged");
 console.log("✓ Q9: labelled ATT&CK hypotheses with their observation are kept apart from source-stated techniques");
 console.log("✓ Q10: no model revision, no silent reply; each reply is repaired, noted and recorded once across both delivery hooks");
+console.log("✓ Log analyses: missing hypotheses, severity or next steps, or a false CONFIRMED, are sent back once; conversions and complete answers are not");
 console.log("\nAnswer repair tests PASSED");

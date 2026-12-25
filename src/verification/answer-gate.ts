@@ -29,6 +29,7 @@ import {
 import { checkTimestamps, timestampNote } from "./check-timestamps.js";
 import { cveSummary, type CveFact } from "./cve-summary.js";
 import { COMPLETION_INSTRUCTION, cutOff } from "./cut-off.js";
+import { hasLogAnswerProblems, logAnswerProblems, logStructureInstruction } from "./log-structure.js";
 import { INTERNALS_REFUSAL } from "./disclosure-guard.js";
 import { withoutLinkPreviews } from "./link-previews.js";
 
@@ -265,6 +266,9 @@ export function registerAnswerGate(
     const refusalLines = new Map<string, true>();
     // Sessions whose answer stopped mid-sentence and was sent back once for the whole answer, with the run that asked.
     const completionRetries = new Map<string, { runId?: string }>();
+    /** A log analysis the correlation tool returned in this run: its answer is checked for structure once. */
+    const logAnalyses = new Map<string, { runId?: string; noConfirmedPair: boolean }>();
+    const structureRetries = new Map<string, { runId?: string }>();
 
     const knownFor = (sessionKey: string) => touch(knownIndicators, sessionKey, knownIndicators.get(sessionKey) ?? new Map(), MAX_SESSIONS);
     const turnTarget = (sessionKey: string): string | undefined => {
@@ -431,6 +435,8 @@ export function registerAnswerGate(
             toolAnswers.delete(sessionKey);
             refusalLines.delete(sessionKey);
             completionRetries.delete(sessionKey);
+            logAnalyses.delete(sessionKey);
+            structureRetries.delete(sessionKey);
         }
 
         if (sessionKey && typeof event.content === "string") {
@@ -460,6 +466,11 @@ export function registerAnswerGate(
 
             // What a tool returned is a reference too; what the model sent it is not.
             if (text) addKnownIndicators(knownFor(sessionKey), text, false);
+
+            // A log analysis (not a time conversion) comes with an answer outline.
+            if (event.toolName === "threatintel_correlate_events" && text.includes('"answerOutline"')) {
+                touch(logAnalyses, sessionKey, { runId: event.runId ?? context.runId, noConfirmedPair: text.includes('"noConfirmedPair"') }, MAX_SESSIONS);
+            }
         }
 
         if (!sessionKey || !TOOL_NAMES.has(event.toolName)) {
@@ -569,6 +580,19 @@ export function registerAnswerGate(
             }
         }
 
+        // Likewise the rewritten log analysis.
+        const restructuring = structureRetries.get(sessionKey);
+        if (restructuring) {
+            structureRetries.delete(sessionKey);
+            if (event.stopHookActive || !restructuring.runId || !runId || restructuring.runId === runId) {
+                const analysis = logAnalyses.get(sessionKey);
+                logAnalyses.delete(sessionKey);
+                const still = answer ? logAnswerProblems(answer, analysis?.noConfirmedPair ?? false) : null;
+                if (still && hasLogAnswerProblems(still)) api.logger.warn(`threatintel answer gate: the rewritten log analysis still lacks ${[...still.missing, ...(still.falseConfirmed ? ["correct statuses"] : [])].join(", ")}; it is sent as it is.`);
+                return;
+            }
+        }
+
         if (event.stopHookActive || !answer) {
             return;
         }
@@ -600,6 +624,29 @@ export function registerAnswerGate(
                     maxAttempts: 1,
                 },
             };
+        }
+
+        // SOC re-run 2026-12-10: log analyses with no severity or next steps, and a chain called CONFIRMED that nothing confirmed.
+        const analysis = logAnalyses.get(sessionKey);
+        if (analysis && (!analysis.runId || !runId || analysis.runId === runId)) {
+            const problems = logAnswerProblems(answer, analysis.noConfirmedPair);
+
+            if (hasLogAnswerProblems(problems)) {
+                touch(structureRetries, sessionKey, { runId }, MAX_SESSIONS);
+                api.logger.warn(`threatintel answer gate: the log analysis lacks ${[...problems.missing, ...(problems.falseConfirmed ? ["correct statuses (it says CONFIRMED)"] : [])].join(", ")}; asking the model once to rewrite it.`);
+
+                return {
+                    action: "revise" as const,
+                    reason: "The log analysis is missing required sections.",
+                    retry: {
+                        instruction: logStructureInstruction(problems),
+                        idempotencyKey: `threatintel-structure-retry:${event.runId ?? runId ?? event.sessionId}`,
+                        maxAttempts: 1,
+                    },
+                };
+            }
+
+            logAnalyses.delete(sessionKey);
         }
 
         const attack = unsupportedTechniques(answer, techniquesSeen.get(sessionKey));
