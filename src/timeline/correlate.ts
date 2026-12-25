@@ -10,6 +10,7 @@
  * UNMATCHED: a record with no counterpart, or times far apart.
  */
 import { readEvents, type EventTime, type LogEvent } from "./events.js";
+import { observeRecords } from "./observe.js";
 
 export type CorrelationStatus = "CONFIRMED" | "POSSIBLE" | "UNMATCHED";
 
@@ -166,6 +167,57 @@ function pairFlowAuth(flow: LogEvent, auth: LogEvent, year: number): Correlation
     };
 }
 
+/*
+ * One reading of an unknown log clock across all flow/auth pairs: the offset
+ * that puts the most auth events inside their flow windows, and how far out
+ * the rest sit. SOC re-run 2026-12-10, s09: each pair's explanation held its
+ * own offset, and the answer gave none of them.
+ */
+function clockReading(pairs: Array<{ flow: LogEvent; auth: LogEvent }>, year: number): string | null {
+    const usable = pairs
+        .map(({ flow, auth }) => ({ flow, auth, window: flowWindow(flow), local: auth.time && !auth.time.utc ? localAsUtc(auth.time, year) : null }))
+        .filter((p): p is typeof p & { window: { start: number; end: number }; local: number } => p.window !== null && p.local !== null && p.flow.outcome !== "network_reject");
+
+    if (usable.length === 0) return null;
+
+    let best = { offset: 0, inside: -1, spread: Infinity };
+    for (let offset = -12 * 3600; offset <= 14 * 3600; offset += 1800) {
+        const gaps = usable.map((p) => Math.abs(outside(p.local - offset, p.window)));
+        const inside = gaps.filter((g) => g <= WINDOW_TOLERANCE_S).length;
+        const spread = gaps.reduce((sum, g) => sum + g, 0);
+        if (inside > best.inside || (inside === best.inside && spread < best.spread)) best = { offset, inside, spread };
+    }
+
+    const name = (p: (typeof usable)[number]) => `${p.flow.id}/${p.auth.id} ${p.auth.srcIp} port ${p.auth.srcPort}`;
+    const inside = usable.filter((p) => Math.abs(outside(p.local - best.offset, p.window)) <= WINDOW_TOLERANCE_S);
+    const out = usable.filter((p) => !inside.includes(p)).map((p) => Math.abs(outside(p.local - best.offset, p.window)));
+    const insideText = inside.length > 0 ? `${inside.length} of ${usable.length} pair(s) fall inside their flow window (${inside.map(name).join("; ")})` : `no pair falls inside its flow window`;
+    const outText = out.length > 0 ? `; the other ${out.length} sit ${formatDuration(Math.min(...out)).slice(1)} to ${formatDuration(Math.max(...out)).slice(1)} outside theirs` : "";
+
+    const rejected = pairs.filter((p) => p.flow.outcome === "network_reject").map((p) => `${p.flow.id}/${p.auth.id}`);
+    const rejectedText = rejected.length > 0 ? ` (${rejected.join(", ")}, whose flow was REJECTED, left out)` : "";
+
+    return `The auth log has no timezone. Read as ${formatOffset(best.offset)}${rejectedText}, ${insideText}${outText}. This is a reading, not a fact: ask which timezone the host logs in, and call again with it to confirm.`;
+}
+
+/*
+ * The sections every log analysis answer has, in this order. SOC re-run
+ * 2026-12-10: the timelines were right, but s10, s11 and s12 gave no severity
+ * or next steps, s13 called a chain CONFIRMED that nothing confirmed, and
+ * s11/s16 stated who acted as fact.
+ */
+export const ANSWER_SECTIONS = ["What the records show", "Correlation", "Disagreements and gaps", "Hypotheses", "Severity", "Next steps"] as const;
+
+const ANSWER_OUTLINE = [
+    "Write the answer under these bold headings, in this order. Leave out Correlation when there are no correlations.",
+    "**What the records show**: facts only, from observations, the timeline and the events, each with its event id and its UTC time or time difference exactly as given here.",
+    "**Correlation**: each pair with its status exactly as given, and the clock reading when there is one. Never upgrade a status.",
+    "**Disagreements and gaps**: records or sources that disagree (name each side), times with no timezone, missing or unmatched records. Write 'None found' if there are none.",
+    "**Hypotheses**: what it might mean (compromise, persistence, data access, who acted), each as a hypothesis with the evidence that would confirm or rule it out. ATT&CK techniques only here, as hypotheses tied to an event id.",
+    "**Severity**: one level (Low, Medium, High or Critical) and the reason, from the facts above.",
+    "**Next steps**: concrete checks and containment actions, most urgent first.",
+];
+
 /** Applies the analyst's stated syslog timezone and year. */
 function resolveSyslog(events: LogEvent[], offset: number | null, year: number): void {
     if (offset === null) return;
@@ -232,12 +284,14 @@ export function correlateEvents(text: string, options: CorrelateOptions = {}) {
     const auths = events.filter((e) => e.source === "sshd" && e.srcIp);
     const correlations: Correlation[] = [];
     const pairedAuth = new Set<string>();
+    const pairs: Array<{ flow: LogEvent; auth: LogEvent }> = [];
 
     for (const flow of flows) {
         const matches = auths.filter((a) => a.srcIp === flow.srcIp && a.srcPort !== undefined && a.srcPort === flow.srcPort);
 
         for (const auth of matches) {
             correlations.push(pairFlowAuth(flow, auth, year));
+            pairs.push({ flow, auth });
             pairedAuth.add(auth.id);
         }
 
@@ -276,7 +330,22 @@ export function correlateEvents(text: string, options: CorrelateOptions = {}) {
         return `${formatUtc(e.time!.utc!)} ${e.id} (${previous}${i > 1 ? `; ${formatDuration(at - first)} after ${fixed[0].id}` : ""})`;
     });
 
+    const observations = observeRecords(events, formatDuration);
+    const reading = offset === null ? clockReading(pairs, year) : null;
+    const statuses = (["CONFIRMED", "POSSIBLE", "UNMATCHED"] as const)
+        .map((status) => [status, correlations.filter((c) => c.status === status).length] as const)
+        .filter(([, count]) => count > 0);
+    const confirmed = correlations.some((c) => c.status === "CONFIRMED");
+    // Log analysis, not a time conversion: two or more records with something to say about them.
+    const seqs = sequences(events, year);
+    const analysis = events.length >= 2 && (correlations.length > 0 || observations.length > 0 || seqs.length > 0);
+
     return {
+        // First, so they are read before the long lists below.
+        ...(analysis ? { answerOutline: ANSWER_OUTLINE } : {}),
+        ...(observations.length > 0 ? { observations } : {}),
+        ...(reading ? { clockReading: reading } : {}),
+        ...(statuses.length > 0 ? { correlationCounts: Object.fromEntries(statuses), ...(confirmed ? {} : { noConfirmedPair: "No pair is CONFIRMED: never call any pair or chain CONFIRMED." }) } : {}),
         conversions: epochs.map((e) => ({ unix: e.value, utc: formatUtc(e.utc) })),
         timeline,
         events: events.slice(0, 80).map((e) => ({
@@ -291,7 +360,7 @@ export function correlateEvents(text: string, options: CorrelateOptions = {}) {
             ...(e.duplicates ? { seen: e.duplicates } : {}),
         })),
         correlations: correlations.slice(0, 60),
-        sequences: sequences(events, year),
+        sequences: seqs,
         notes,
         rules: [
             "Every UTC time above was computed by code. Quote them exactly; never convert a Unix time or shift a timezone yourself.",

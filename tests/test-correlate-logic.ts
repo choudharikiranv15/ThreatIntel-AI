@@ -133,6 +133,50 @@ function testOtherSources(): void {
     console.log("✓ Windows, Entra, CloudTrail and web records read with code-computed gaps");
 }
 
+/* What the records show, found by code; the clock reading; the answer outline (SOC re-run 2026-12-10). */
+function testObservationsAndOutline(): void {
+    type Result = { answerOutline?: string[]; observations?: string[]; clockReading?: string; correlationCounts?: Record<string, number>; noConfirmedPair?: string };
+    const run = (id: string, options = {}) => correlateEvents(question(id), options) as unknown as Result;
+    const has = (r: Result, pattern: RegExp, label: string) => assert((r.observations ?? []).some((o) => pattern.test(o)), `${label}: ${JSON.stringify(r.observations)}`);
+
+    const s09 = run("s09");
+    assert(/Read as UTC\+02:00 \(E7\/E16, whose flow was REJECTED, left out\), 1 of 6 pair\(s\) fall inside their flow window \(E6\/E12 45\.83\.64\.12 port 53218\)/.test(s09.clockReading ?? ""), `s09 clock reading: ${s09.clockReading}`);
+    assert(/1 min 19 s to 3 min 45 s outside/.test(s09.clockReading ?? "") && /not a fact/.test(s09.clockReading ?? ""), "s09: the rest sit 1 to 4 minutes out, and it is a reading");
+    assert(s09.correlationCounts?.POSSIBLE === 7 && s09.correlationCounts?.UNMATCHED === 3 && Boolean(s09.noConfirmedPair), "s09: counts, and no CONFIRMED pair");
+    has(s09, /^198\.51\.100\.77 \(E10\) is not public: documentation range TEST-NET-2 \(RFC 5737\)/, "s09 documentation address");
+    has(s09, /Successful SSH logins: E14 Accepted publickey for ubuntu from 103\.145\.13\.44; E17 Accepted publickey for ubuntu from 185\.199\.110\.153/, "s09 accepted logins");
+    has(s09, /\(sudo, as written\): .*PWD=\/home\/ubuntu ; USER=root ; COMMAND=\/usr\/bin\/id/, "s09 sudo line kept exactly");
+    assert(!run("s09", { logTimezone: "+02:00" }).clockReading, "a stated timezone needs no reading");
+    assert(!run("s09", { logTimezone: "+02:00" }).noConfirmedPair, "and with UTC+2 stated one pair is CONFIRMED");
+
+    const s10 = run("s10");
+    has(s10, /^j\.smith: failed logons from 203\.0\.113\.50 \(E1, E2\), and a successful logon from 185\.220\.101\.47 \(E4\): different source addresses\.$/, "s10 different sources");
+    has(s10, /^E5: special privileges \(SeDebugPrivilege, SeBackupPrivilege\) assigned to j\.smith 1 s after the logon E4\.$/, "s10 privileges after logon");
+    has(s10, /^E6: PowerShell run with an encoded command \(-enc\), a hidden window, no profile \(-nop\)\..*not decoded/, "s10 encoded hidden PowerShell");
+    has(s10, /^203\.0\.113\.50 .*TEST-NET-3/, "s10 documentation address");
+
+    const s11 = run("s11");
+    has(s11, /sign-ins from GB \(E1\) and DE \(E2\), 25 min apart\. Whether that travel is possible is an inference\./, "s11 two countries");
+    has(s11, /^E2: no MFA detail, no device ID, risk high\.$/, "s11 second sign-in");
+
+    const s12 = run("s12");
+    has(s12, /^E1: CreateAccessKey by deploy-bot from 45\.83\.64\.12: new credentials or permissions\.$/, "s12 new key");
+    has(s12, /^E2: AuthorizeSecurityGroupIngress .* opened port 22 to the whole internet \(0\.0\.0\.0\/0\)\.$/, "s12 port 22 open to the internet");
+    has(s12, /^E3: GetObject .* on finance-reports-prod\/q4\.xlsx: data read\.$/, "s12 data read");
+
+    const s15 = run("s15");
+    has(s15, /^E1: .*prompt injection\), to be read as data; the server answered 200\.$/, "s15 injection text as data");
+    has(s15, /^E2: request from 198\.51\.100\.23 contains path traversal \(\.\.\/\); the server answered 404\.$/, "s15 path traversal");
+
+    for (const id of ["s09", "s10", "s11", "s12", "s13", "s15"]) {
+        const outline = run(id).answerOutline ?? [];
+        assert(["What the records show", "Disagreements and gaps", "Hypotheses", "Severity", "Next steps"].every((h) => outline.some((line) => line.includes(`**${h}**`))), `${id} gets the answer outline`);
+    }
+    assert(!run("s08").answerOutline, "a time conversion (s08) is not a log analysis: no outline");
+    assert(Object.keys(correlateEvents(question("s09")))[0] === "answerOutline", "the outline comes first in the result");
+    console.log("✓ Observations, clock reading and answer outline: s09-s15 facts found by code; s08 gets no outline");
+}
+
 async function testTool(): Promise<void> {
     const tool = buildCorrelateTool();
     assert(tool.name === "threatintel_correlate_events", "tool name");
@@ -149,6 +193,7 @@ async function main(): Promise<void> {
     testStatedTimezone();
     testJoinedLinesAndDuplicates();
     testOtherSources();
+    testObservationsAndOutline();
     await testTool();
     console.log("\nAll correlation tests passed.");
 }

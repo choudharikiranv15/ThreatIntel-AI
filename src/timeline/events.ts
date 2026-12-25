@@ -207,7 +207,7 @@ function jsonEvents(text: string, nextId: () => string): LogEvent[] {
                     time: { text: record.createdDateTime, utc: iso.utc, zone: iso.zone },
                     srcIp: typeof record.ipAddress === "string" ? record.ipAddress : undefined,
                     user: record.userPrincipalName,
-                    action: `sign-in to ${record.appDisplayName ?? "?"} from ${[record.location?.city, record.location?.countryOrRegion].filter(Boolean).join(", ") || "?"}${record.riskLevelDuringSignIn ? `, risk ${record.riskLevelDuringSignIn}` : ""}${record.mfaDetail ? "" : ", no MFA detail"}`,
+                    action: `sign-in to ${record.appDisplayName ?? "?"} from ${[record.location?.city, record.location?.countryOrRegion].filter(Boolean).join(", ") || "?"}${record.riskLevelDuringSignIn ? `, risk ${record.riskLevelDuringSignIn}` : ""}${record.mfaDetail ? "" : ", no MFA detail"}${record.deviceDetail && !record.deviceDetail.deviceId ? ", no device ID" : ""}`,
                     outcome: code === 0 ? "success" : code === undefined ? "unknown" : "failure",
                     raw: JSON.stringify(record).slice(0, 400),
                 });
