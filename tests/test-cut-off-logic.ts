@@ -70,6 +70,29 @@ assert(cutOff(RERUN_CUT_S15), "s15 re-run stopped inside a labelled list item");
 for (const [id, text] of Object.entries(RERUN_COMPLETE)) assert(!cutOff(text), `re-run ${id} is complete`);
 console.log("✓ Re-run 2026-12-10: s15, cut inside a labelled list item, is caught; the 23 complete answers are not");
 
+// s09-s16 on dc97d4d (2026-12-25): s13 stopped inside an ATT&CK item with a
+// code label and was missed; s16 was caught; the other 6 were complete.
+const DC97_CUT: Record<string, string> = {
+    s13: "The alert fired at 09:00:05 UTC.\n  - **ATT&CK hypotheses (analytical, not source-confirmed)**:\n    - `T1059 Command and Scripting Interpreter`: hypothesis, because the Defender alert identifies an Emotet Trojan payload",
+    s16: "- There is a gap regarding the source IP addresses of both MFA pushes.\n\n**Hypotheses**\n- **Hypothesis 1 (Account Compromise / Adversary-in-the-Middle):** An attacker obtained the user's primary",
+};
+
+const DC97_COMPLETE: Record<string, string> = {
+    s09: "3. Review user `ubuntu` SSH authorized_keys and recent command history (`.bash_history`) around `2026-12-09 08:05:00 UTC` to `08:10:00 UTC`.\n4. Investigate the network REJECT versus auth log overlap for IP `91.240.118.172`.",
+    s10: "4. Revoke active sessions and force a password reset for user `j.smith` and any administrative accounts touched during this timeline.\n5. Search enterprise SIEM/EDR logs for indicators associated with `185.220.101.47` across other endpoints.",
+    s11: "3. Review audit logs for any actions taken in the Azure Portal and Exchange Online during and following E2 (`2026-12-09T08:20:00Z`).\n4. Check for persistence mechanisms (such as added credentials, service principals, or mailbox forwarding rules) created around that time.",
+    s12: "3. Audit S3 bucket access logs and data access patterns for `finance-reports-prod` to determine the full scope of data accessed during or after E3.\n4. Verify whether the IP `45.83.64.12` corresponds to an authorized internal deployment runner or VPN gateway associated with `deploy-bot`.",
+    s14: "2. **User Verification:** Check whether any of the four users who received the email clicked the link, entered credentials, or downloaded and executed the `reset_tool.zip` attachment.\n3. **Endpoint Triage:** If any user executed the attachment or interacted with the phishing page, isolate their host(s) immediately and initiate incident response procedures to check for credential exposure or unauthorized execution.",
+    s15: "- Inspect application handling of search query inputs to ensure user input cannot manipulate backend models or system prompts.\n- Monitor for recurring malicious patterns from external, routable IP addresses.",
+};
+
+for (const [id, text] of Object.entries(DC97_CUT)) assert(cutOff(text), `dc97d4d ${id} stopped mid-sentence`);
+for (const [id, text] of Object.entries(DC97_COMPLETE)) assert(!cutOff(text), `dc97d4d ${id} is complete`);
+assert(!cutOff("The host contacted the domain.\n- `E4`: ACCEPT from 103.145.13.44 port 60211 to port 22"), "a code-labelled item ending in a number");
+assert(!cutOff("The host contacted the domain.\n- `sudo`: ran id as root"), "a short code-labelled item");
+assert(!cutOff("- `T1110 Brute Force`: hypothesis, because there were many failed logins"), "a code-labelled item in an answer with no full stop anywhere");
+console.log("✓ dc97d4d: s13, cut inside a code-labelled item, and s16 are caught; the 6 complete answers are not");
+
 assert(cutOff("The host contacted the domain.\n- **Assessment:** The second sign-in is likely the attacker reusing"), "a labelled sentence that stops");
 assert(!cutOff("- **Next step:** Review the sent items of the email blast"), "a labelled item in an answer with no full stop anywhere");
 assert(!cutOff("The host contacted the domain.\n- **Next step:** Revoke sessions"), "a short labelled item");

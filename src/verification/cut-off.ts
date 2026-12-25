@@ -37,12 +37,14 @@ export function cutOff(answer: string | undefined): boolean {
 /*
  * A labelled list item whose text is a sentence that stops: "* **Analysis:**
  * This appears to be an injection attempt targeting" (SOC re-run 2026-12-10,
- * s15). A plain list item may end without a full stop ("* Review the sent
- * items"), so only a bold label followed by 6 or more words ending in a
+ * s15), or "- `T1059 Command and Scripting Interpreter`: hypothesis, because
+ * the Defender alert identifies an Emotet Trojan payload" (s13 on dc97d4d).
+ * A plain list item may end without a full stop ("* Review the sent items"),
+ * so only a bold or code label followed by 6 or more words ending in a
  * lowercase letter counts, and only in an answer that ends its sentences with
  * a full stop elsewhere.
  */
-const LABELLED_ITEM = /^(?:[-*+]|\d+[.)])\s+\*\*[^*]+\*\*:?\s+(.+)$/;
+const LABELLED_ITEM = /^(?:[-*+]|\d+[.)])\s+(?:\*\*[^*]+\*\*|`[^`]+`):?\s+(.+)$/;
 
 function labelledSentenceCut(last: string, text: string): boolean {
     const sentence = LABELLED_ITEM.exec(last)?.[1];
