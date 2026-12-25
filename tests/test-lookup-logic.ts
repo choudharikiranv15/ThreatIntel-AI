@@ -76,6 +76,31 @@ function testIndicators(): void {
         assert("error" in result && result.error === "not_public", `${address} must be refused as not public`);
     }
 
+    /* The refusal names each range (SOC re-run 2026-12-10, s03), and still says nothing was sent. */
+    const refusal = (value: string) => (parseIndicator(value) as { message: string }).message;
+    const RANGES: Array<[string, RegExp]> = [
+        ["10.20.30.40", /^10\.20\.30\.40 is not public: private \(RFC 1918\)\./],
+        ["100.64.1.1", /^100\.64\.1\.1 is not public: shared address space \/ carrier-grade NAT \(RFC 6598\)\./],
+        ["192.0.2.15", /^192\.0\.2\.15 is not public: documentation range TEST-NET-1 \(RFC 5737\), not used on the internet\./],
+        ["198.51.100.77", /^198\.51\.100\.77 is not public: documentation range TEST-NET-2 \(RFC 5737\)/],
+        ["203.0.113.7", /TEST-NET-3 \(RFC 5737\)/],
+        ["127.0.0.1", /loopback \(RFC 1122\)/],
+        ["169.254.169.254", /link-local \(RFC 3927\)/],
+        ["198.18.0.1", /benchmarking range \(RFC 2544\)/],
+        ["224.0.0.1", /multicast \(RFC 5771\)/],
+        ["0.0.0.0", /reserved \(RFC 6890\)/],
+        ["2001:db8::1", /^2001:db8::1 is not public: IPv6 documentation range 2001:db8::\/32 \(RFC 3849\)/],
+        ["3fff::1", /IPv6 documentation range 3fff::\/20 \(RFC 9637\)/],
+        ["fd00::1", /private IPv6 \(unique local or link-local\)/],
+        ["fe80::1", /private IPv6 \(unique local or link-local\)/],
+        ["::1", /IPv6 loopback \(RFC 4291\)/],
+        ["::ffff:10.0.0.5", /^10\.0\.0\.5 is not public: private \(RFC 1918\)/],
+    ];
+
+    for (const [value, expected] of RANGES) {
+        assert(expected.test(refusal(value)) && /It is not sent to any external service\.$/.test(refusal(value)), `${value}: ${refusal(value)}`);
+    }
+
     for (const name of ["fileserver.corp", "printer.local", "db.internal", "intranet.lan", "host.home", "x.onion", "a.test"]) {
         const result = parseIndicator(name);
 

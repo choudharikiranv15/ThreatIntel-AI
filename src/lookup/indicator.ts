@@ -134,6 +134,28 @@ export function ipv6Scope(value: string): Ipv6Scope | null {
     return "reserved";
 }
 
+/** What a non-public IPv6 address is, for an answer to name; null when it is public or not IPv6. */
+export function ipv6RangeLabel(value: string): string | null {
+    const scope = ipv6Scope(value);
+    const bits = ipv6Bits(value);
+
+    if (scope === null || scope === "public" || bits === null) return null;
+    if (scope === "private") return "private IPv6 (unique local or link-local)";
+    if (inPrefix(bits, "2001:db8::", 32)) return "IPv6 documentation range 2001:db8::/32 (RFC 3849), not used on the internet";
+    if (inPrefix(bits, "3fff::", 20)) return "IPv6 documentation range 3fff::/20 (RFC 9637), not used on the internet";
+    if (bits === 1n) return "IPv6 loopback (RFC 4291)";
+    return "reserved IPv6 (special use), not used on the internet";
+}
+
+/*
+ * The refusal names the range, so the answer can tell the analyst what each
+ * address is (SOC re-run 2026-12-10, s03: four addresses came back as one
+ * "private, reserved, or documentation" line, with no range for any).
+ */
+function notPublic(value: string, label: string): IndicatorRejection {
+    return { error: "not_public", message: `${value} is not public: ${label}. It is not sent to any external service.` };
+}
+
 /** The IPv4 address inside an IPv4-mapped IPv6 address (::ffff:a.b.c.d), if it is one. */
 export function mappedIpv4(value: string): string | null {
     const bits = ipv6Bits(value);
@@ -241,9 +263,7 @@ export function parseIndicator(raw: unknown): Indicator | IndicatorRejection {
     if (/^[a-f0-9]{32}$/i.test(value)) return { value: value.toLowerCase(), type: "md5" };
 
     if (IPV4.test(value)) {
-        return isPublicIpv4(value)
-            ? { value, type: "ipv4" }
-            : { error: "not_public", message: `${value} is a private, reserved, or documentation address. It is not sent to any external service.` };
+        return isPublicIpv4(value) ? { value, type: "ipv4" } : notPublic(value, ipv4Range(value)!.label);
     }
 
     if (value.includes(":")) {
@@ -261,9 +281,7 @@ export function parseIndicator(raw: unknown): Indicator | IndicatorRejection {
 
         const canonical = canonicalIpv6(value) as string;
 
-        return scope === "public"
-            ? { value: canonical, type: "ipv6" }
-            : { error: "not_public", message: `${canonical} is a private, link-local, or reserved IPv6 address. It is not sent to any external service.` };
+        return scope === "public" ? { value: canonical, type: "ipv6" } : notPublic(canonical, ipv6RangeLabel(canonical)!);
     }
 
     const domain = domainOf(value);
