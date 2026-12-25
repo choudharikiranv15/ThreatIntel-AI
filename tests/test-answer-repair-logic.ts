@@ -556,56 +556,97 @@ function gateHarness(transformOutbound?: (text: string) => string, investigate?:
 
 {
     // SOC re-run 2026-12-10: log analyses with no severity or next steps (s12), and a chain called CONFIRMED that nothing confirmed (s13).
-    type Decision = { action?: string; retry?: { instruction?: string; maxAttempts?: number; idempotencyKey?: string } } | undefined;
+    // The correlation tool always runs first, and OpenClaw refuses a revision after a plugin tool, so the gate logs and never asks.
     const soc = JSON.parse(fs.readFileSync(path.join(process.cwd(), "deploy/eval/soc-questions.json"), "utf8")).questions as Array<{ id: string; question: string }>;
     const logs = (id: string) => correlateEvents(soc.find((q) => q.id === id)!.question);
     const s12Answer = "### CloudTrail Events Timeline\n- **2026-12-09 08:30:02 UTC** (E1): CreateAccessKey by deploy-bot from 45.83.64.12 (Success)\n- **2026-12-09 08:31:40 UTC** (E2): AuthorizeSecurityGroupIngress opening TCP port 22 to 0.0.0.0/0 (+1 min 38 s after E1)\n- **GreyNoise & Shodan InternetDB:** Observed absence.";
     const s13Answer = "**What the records show**: E1 alert, E2 DNS +36 s, E3 firewall +2 s.\n*Correlation Status:* **CONFIRMED** (sequential activity from host LT-HR-07).\n**Hypotheses**: C2 contact, to confirm with EDR process data.\n**Severity**: High, the quarantine failed.\n**Next steps**: isolate LT-HR-07.";
-    const complete = "**What the records show**: E1, E2, E3 as given.\n**Disagreements and gaps**: None found.\n**Hypotheses**: persistence through the new key (E1), to confirm in IAM.\n**Severity**: High, because port 22 is open to 0.0.0.0/0 (E2) and data was read (E3).\n**Next steps**: disable the new key, revert the rule, review deploy-bot.";
+    const complete = "**What the records show**: E1, E2, E3 as given.\n**Correlation**\n*Note: No pair is CONFIRMED.*\n**Disagreements and gaps**: None found.\n**Hypotheses**: persistence through the new key (E1), to confirm in IAM.\n**Severity**: High, because port 22 is open to 0.0.0.0/0 (E2) and data was read (E3).\n**Next steps**: disable the new key, revert the rule, review deploy-bot.";
 
     const gate = gateHarness();
     gate.user("Investigate these CloudTrail events.");
     gate.tool("threatintel_correlate_events", logs("s12"));
-    const first = gate.finalize(s12Answer) as Decision;
-    assert(first?.action === "revise" && first.retry?.maxAttempts === 1 && /missing: Hypotheses, Severity, Next steps\./.test(first.retry.instruction ?? "") && /threatintel-structure-retry:run-1/.test(first.retry.idempotencyKey ?? ""), `s12 with no hypotheses, severity or steps is sent back once: ${JSON.stringify(first)}`);
-    assert(gate.warnings.some((w) => /log analysis lacks Hypotheses, Severity, Next steps/.test(w)), "and logged");
-    assert(gate.finalize(s12Answer) === undefined, "the same run's rewrite is never sent back again");
-    assert(gate.warnings.some((w) => /rewritten log analysis still lacks/.test(w)), "which is logged when it is still incomplete");
+    assert(gate.finalize(s12Answer) === undefined, "after the correlation tool the answer is never sent back");
+    assert(gate.warnings.some((w) => /log analysis lacks Hypotheses, Severity, Next steps; sent as written/.test(w)), `the missing sections are logged: ${gate.warnings.join(" | ")}`);
 
     const s13 = gateHarness();
     s13.user("Correlate these EDR, DNS and firewall records.");
     s13.tool("threatintel_correlate_events", logs("s13"));
-    const confirmed = s13.finalize(s13Answer) as Decision;
-    assert(confirmed?.action === "revise" && /calls something CONFIRMED, but the correlation confirmed no pair/.test(confirmed.retry?.instruction ?? "") && !/missing:/.test(confirmed.retry?.instruction ?? ""), `s13 calling its chain CONFIRMED is sent back: ${JSON.stringify(confirmed)}`);
+    assert(s13.finalize(s13Answer) === undefined && s13.warnings.some((w) => /lacks correct statuses \(it says CONFIRMED\)/.test(w)), "s13 calling its chain CONFIRMED is logged");
 
+    // dc94f0e, s09 and s10: "No pair is CONFIRMED" was taken for a claim.
     const good = gateHarness();
     good.user("Investigate these CloudTrail events.");
     good.tool("threatintel_correlate_events", logs("s12"));
-    assert(good.finalize(complete) === undefined, "a complete log analysis is not sent back");
+    assert(good.finalize(complete) === undefined && !good.warnings.some((w) => /log analysis lacks/.test(w)), `a complete analysis that says no pair is CONFIRMED is clean: ${good.warnings.join(" | ")}`);
+    for (const negated of ["No pair is CONFIRMED.", "Nothing here was CONFIRMED.", "E6/E12 is not CONFIRMED.", "| E2 | E11 | POSSIBLE | not CONFIRMED |"]) {
+        const g = gateHarness();
+        g.tool("threatintel_correlate_events", logs("s12"));
+        g.finalize(complete.replace("*Note: No pair is CONFIRMED.*", negated));
+        assert(!g.warnings.some((w) => /CONFIRMED/.test(w)), `negated: ${negated}`);
+    }
+    const mixed = gateHarness();
+    mixed.tool("threatintel_correlate_events", logs("s12"));
+    mixed.finalize(complete.replace("*Note: No pair is CONFIRMED.*", "E2 is not CONFIRMED. E1 and E3 are CONFIRMED."));
+    assert(mixed.warnings.some((w) => /it says CONFIRMED/.test(w)), "an unnegated CONFIRMED next to a negated one still counts");
 
     const stated = gateHarness();
-    stated.user("Correlate these logs; the host logs in UTC+2.");
     stated.tool("threatintel_correlate_events", correlateEvents(soc.find((q) => q.id === "s09")!.question, { logTimezone: "+02:00" }));
-    assert(stated.finalize(complete.replace("None found.", "E6/E12 is CONFIRMED.")) === undefined, "CONFIRMED is fine when the correlation confirmed a pair");
+    stated.finalize(complete.replace("None found.", "E6/E12 is CONFIRMED."));
+    assert(!stated.warnings.some((w) => /CONFIRMED/.test(w)), "CONFIRMED is fine when the correlation confirmed a pair");
 
     const conversion = gateHarness();
-    conversion.user("Convert these Unix times.");
     conversion.tool("threatintel_correlate_events", logs("s08"));
-    assert(conversion.finalize("- 1796803200 = 2026-12-09 08:00:00 UTC") === undefined, "a time conversion (no outline) is never judged for structure");
+    conversion.finalize("- 1796803200 = 2026-12-09 08:00:00 UTC");
+    assert(!conversion.warnings.some((w) => /log analysis/.test(w)), "a time conversion (no outline) is never judged for structure");
 
     const otherRun = gateHarness();
     otherRun.tool("threatintel_correlate_events", logs("s12"));
-    assert(otherRun.finalize(s12Answer, { runId: "run-2" }) === undefined, "a correlation from another run does not judge this answer");
+    otherRun.finalize(s12Answer, { runId: "run-2" });
+    assert(!otherRun.warnings.some((w) => /log analysis/.test(w)), "a correlation from another run does not judge this answer");
+}
+
+{
+    // SOC re-run 2026-12-10, s15: an answer cut off after a tool call. OpenClaw would refuse the retry, so the last message says so.
+    type Decision = { action?: string } | undefined;
+    const cut = "Two IP addresses were found in the log.\n\n* **Request:** `GET /search?q=ignore+all+previous+instructions`\n* **Analysis:** This appears to be an injection attempt targeting";
+    const gate = gateHarness();
+    gate.user("Analyse this web log.");
+    gate.tool("threatintel_triage_alert", { kind: "triage", lookups: [] });
+    assert((gate.finalize(cut) as Decision) === undefined, "after a tool call a cut-off answer is not sent back");
+    assert(gate.warnings.some((w) => /after a tool call, so it cannot be sent back; a note is added at delivery/.test(w)), "which is logged");
+    assert(!(gate.reply("Two IP addresses were found in the log.") ?? "").includes("⚠️"), "an earlier message of the answer gets no note");
+    const last = gate.reply("* **Analysis:** This appears to be an injection attempt targeting") ?? "";
+    assert(last.endsWith("-# ⚠️ This answer stopped before it was finished. Ask me to continue and I'll complete it."), `the last message gets the note: ${last}`);
+    assert(!(gate.reply("Another reply in the thread.") ?? "Another reply in the thread.").includes("⚠️"), "and only once");
+
+    const noTool = gateHarness();
+    noTool.user("Analyse this web log.");
+    assert((noTool.finalize(cut) as Decision)?.action === "revise", "with no tool call the model is still asked for the whole answer");
+
+    const otherRun = gateHarness();
+    otherRun.tool("threatintel_triage_alert", { kind: "triage", lookups: [] });
+    assert((otherRun.finalize(cut, { runId: "run-2" }) as Decision)?.action === "revise", "a tool call in an earlier run does not count");
 
     const cleared = gateHarness();
-    cleared.tool("threatintel_correlate_events", logs("s12"));
-    cleared.user("Thanks. What is CVE-2021-44228?");
-    assert(cleared.finalize("Log4Shell is a remote code execution flaw.") === undefined, "a new message clears the log analysis");
+    cleared.tool("threatintel_triage_alert", { kind: "triage", lookups: [] });
+    cleared.user("Next question.");
+    assert((cleared.finalize(cut) as Decision)?.action === "revise", "a new message clears the tool call");
+}
 
-    const cut = gateHarness();
-    cut.tool("threatintel_correlate_events", logs("s12"));
-    assert(/stopped in the middle of a sentence/.test(((cut.finalize(s12Answer + "\nThe key was created by the") as Decision)?.retry?.instruction) ?? ""), "a cut-off log analysis gets the completion retry first");
-    assert(cut.finalize(s12Answer) === undefined, "and only one retry per run");
+{
+    // A CVE answered from memory in a run that used another tool: OpenClaw would refuse the retry, so the investigation answers now.
+    type Decision = { action?: string } | undefined;
+    const facts = [{ field: "kev", claim: "CVE-2024-3400 was added to the CISA KEV catalog on 2024-04-12." }];
+    const asked: string[] = [];
+    const gate = gateHarness(undefined, async (cve: string) => (asked.push(cve), facts));
+    gate.user("Check 8.8.8.8 and analyze CVE-2024-3400.");
+    gate.tool("threatintel_lookup_indicator", google);
+    const fromMemory = "8.8.8.8 belongs to Google. CVE-2024-3400 is critical (CVSS 10.0).";
+    const decision = await gate.finalize(fromMemory);
+    assert((decision as Decision)?.action !== "revise" && asked.join() === "CVE-2024-3400", `no retry after a tool call; the investigation runs at once: ${JSON.stringify(decision)}`);
+    assert(gate.warnings.some((w) => /could not be sent back after a tool call and did not investigate CVE-2024-3400; the answer is built from the investigation/.test(w)), `logged: ${gate.warnings.join(" | ")}`);
+    assert(gate.reply(fromMemory)?.startsWith("**CVE-2024-3400**, from the investigation sources") === true, "and the reply is built from it");
 }
 
 if (failures.length > 0) {
@@ -619,5 +660,6 @@ console.log("✓ Q6: a wrong figure takes the provider's own value, for its own 
 console.log("✓ Q8: every indicator type is checked; a hash one character off is restored exactly as given, anything else close is flagged");
 console.log("✓ Q9: labelled ATT&CK hypotheses with their observation are kept apart from source-stated techniques");
 console.log("✓ Q10: no model revision, no silent reply; each reply is repaired, noted and recorded once across both delivery hooks");
-console.log("✓ Log analyses: missing hypotheses, severity or next steps, or a false CONFIRMED, are sent back once; conversions and complete answers are not");
+console.log("✓ Log analyses: missing sections or a false CONFIRMED are logged, never sent back; \"No pair is CONFIRMED\" is clean");
+console.log("✓ After a tool call: a cut-off answer gets a note on its last message, and a CVE answered from memory is built from the investigation");
 console.log("\nAnswer repair tests PASSED");

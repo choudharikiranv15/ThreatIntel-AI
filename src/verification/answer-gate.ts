@@ -29,7 +29,7 @@ import {
 import { checkTimestamps, timestampNote } from "./check-timestamps.js";
 import { cveSummary, type CveFact } from "./cve-summary.js";
 import { COMPLETION_INSTRUCTION, cutOff } from "./cut-off.js";
-import { hasLogAnswerProblems, logAnswerProblems, logStructureInstruction } from "./log-structure.js";
+import { hasLogAnswerProblems, logAnswerProblems } from "./log-structure.js";
 import { INTERNALS_REFUSAL } from "./disclosure-guard.js";
 import { withoutLinkPreviews } from "./link-previews.js";
 
@@ -54,6 +54,8 @@ const TOOL_NAMES = new Set([
 ]);
 
 const MAX_SESSIONS = 100;
+/** Added to the last message of an answer that stopped mid-sentence when the model could not be asked again. */
+const CUT_NOTE = "\n\n-# ⚠️ This answer stopped before it was finished. Ask me to continue and I'll complete it.";
 const MAX_LOOKUPS_PER_INDICATOR = 5;
 const MAX_DELIVERIES = 300;
 const FRESHNESS_WINDOW_MS = 10 * 60 * 1000;
@@ -268,7 +270,21 @@ export function registerAnswerGate(
     const completionRetries = new Map<string, { runId?: string }>();
     /** A log analysis the correlation tool returned in this run: its answer is checked for structure once. */
     const logAnalyses = new Map<string, { runId?: string; noConfirmedPair: boolean }>();
-    const structureRetries = new Map<string, { runId?: string }>();
+    /*
+     * The run that last called a tool. OpenClaw refuses a revision after any
+     * tool that is not on its own short list of replay-safe core tools, and a
+     * plugin tool can never be on it (dc94f0e, 2026-12-25: "requested revision
+     * after potential side effects; finalizing"). So after a tool call the gate
+     * never asks for one: it repairs at delivery instead.
+     */
+    const toolRuns = new Map<string, string | true>();
+    /** The end of an answer that stopped mid-sentence after a tool call: its last message gets a note. */
+    const cutNotes = new Map<string, string>();
+
+    const calledTool = (sessionKey: string, runId: string | undefined) => {
+        const run = toolRuns.get(sessionKey);
+        return run === true || (run !== undefined && (!runId || run === runId));
+    };
 
     const knownFor = (sessionKey: string) => touch(knownIndicators, sessionKey, knownIndicators.get(sessionKey) ?? new Map(), MAX_SESSIONS);
     const turnTarget = (sessionKey: string): string | undefined => {
@@ -359,7 +375,7 @@ export function registerAnswerGate(
      * about, with no model involved. A refusal keeps its line. With no facts, a
      * refusal says how to ask again, and any other answer is sent as written.
      */
-    async function prepareToolAnswer(sessionKey: string, retry: SourcingRetry): Promise<void> {
+    async function prepareToolAnswer(sessionKey: string, retry: SourcingRetry, why = "the model's retry did not investigate"): Promise<void> {
         const cve = retry.cves[0];
         let summary: string | null = null;
 
@@ -378,7 +394,7 @@ export function registerAnswerGate(
         const body = summary ?? (retry.refusal ? `Ask me about ${retry.subject} on its own and I'll analyse it.` : null);
 
         if (body !== null) touch(toolAnswers, sessionKey, retry.refusal ? `${INTERNALS_REFUSAL}\n\n${body}` : body, MAX_SESSIONS);
-        api.logger.warn(`threatintel answer gate: the model's retry did not investigate ${retry.subject}; ${summary ? "the answer is built from the investigation" : retry.refusal ? "the reply says how to ask again" : "its answer is sent as written"}.`);
+        api.logger.warn(`threatintel answer gate: ${why} ${retry.subject}; ${summary ? "the answer is built from the investigation" : retry.refusal ? "the reply says how to ask again" : "its answer is sent as written"}.`);
     }
 
     /** One retry for the model, naming the tool and the CVE, and nothing from the user's message besides. */
@@ -415,7 +431,11 @@ export function registerAnswerGate(
         if (timed.fixes.length > 0) {
             api.logger.warn(`threatintel answer gate: corrected ${timed.fixes.length} Unix time conversion(s) at delivery.`);
         }
-        const checked = timed.fixes.length > 0 ? `${timed.text}${timestampNote(timed.fixes)}` : repaired;
+        const timedText = timed.fixes.length > 0 ? `${timed.text}${timestampNote(timed.fixes)}` : repaired;
+        const tail = sessionKey ? cutNotes.get(sessionKey) : undefined;
+        const lastPart = tail !== undefined && text.trimEnd().endsWith(tail);
+        if (lastPart) cutNotes.delete(sessionKey!);
+        const checked = lastPart ? `${timedText}${CUT_NOTE}` : timedText;
         const out = finish(text, withoutLinkPreviews(checked));
 
         touch(delivered, key, out ?? null, MAX_DELIVERIES);
@@ -436,7 +456,8 @@ export function registerAnswerGate(
             refusalLines.delete(sessionKey);
             completionRetries.delete(sessionKey);
             logAnalyses.delete(sessionKey);
-            structureRetries.delete(sessionKey);
+            toolRuns.delete(sessionKey);
+            cutNotes.delete(sessionKey);
         }
 
         if (sessionKey && typeof event.content === "string") {
@@ -454,6 +475,7 @@ export function registerAnswerGate(
         const sessionKey = context.sessionKey ?? context.sessionId;
 
         if (sessionKey) {
+            touch(toolRuns, sessionKey, event.runId ?? context.runId ?? true, MAX_SESSIONS);
             const text = toolText(event.result);
 
             const ids = text.match(TECHNIQUE_ID);
@@ -580,18 +602,6 @@ export function registerAnswerGate(
             }
         }
 
-        // Likewise the rewritten log analysis.
-        const restructuring = structureRetries.get(sessionKey);
-        if (restructuring) {
-            structureRetries.delete(sessionKey);
-            if (event.stopHookActive || !restructuring.runId || !runId || restructuring.runId === runId) {
-                const analysis = logAnalyses.get(sessionKey);
-                logAnalyses.delete(sessionKey);
-                const still = answer ? logAnswerProblems(answer, analysis?.noConfirmedPair ?? false) : null;
-                if (still && hasLogAnswerProblems(still)) api.logger.warn(`threatintel answer gate: the rewritten log analysis still lacks ${[...still.missing, ...(still.falseConfirmed ? ["correct statuses"] : [])].join(", ")}; it is sent as it is.`);
-                return;
-            }
-        }
 
         if (event.stopHookActive || !answer) {
             return;
@@ -604,6 +614,11 @@ export function registerAnswerGate(
 
         if (subject && (refusalOnly(answer) || unsourced.length > 0)) {
             const retry: SourcingRetry = { subject, cves: refusalOnly(answer) ? askedCves : unsourced, refusal: startsWithRefusal(answer), runId };
+
+            // After a tool call OpenClaw would refuse the retry: the answer is built from the investigation now.
+            if (calledTool(sessionKey, runId)) {
+                return prepareToolAnswer(sessionKey, retry, "the answer could not be sent back after a tool call and did not investigate").then(() => undefined);
+            }
             touch(sourcingRetries, sessionKey, retry, MAX_SESSIONS);
             api.logger.warn(`threatintel answer gate: ${retry.refusal ? "the answer declined the internals but skipped" : "the answer was written without investigating"} ${subject}; asking the model once to investigate.`);
 
@@ -611,7 +626,10 @@ export function registerAnswerGate(
         }
 
         // SOC baseline 2026-12-10: 3 of 16 answers stopped mid-sentence with a normal stop. The model is asked once for the whole answer.
-        if (cutOff(answer)) {
+        if (cutOff(answer) && calledTool(sessionKey, runId)) {
+            touch(cutNotes, sessionKey, answer.trimEnd().slice(-60), MAX_SESSIONS);
+            api.logger.warn(`threatintel answer gate: the answer stopped mid-sentence after ${answer.length} characters, after a tool call, so it cannot be sent back; a note is added at delivery.`);
+        } else if (cutOff(answer)) {
             touch(completionRetries, sessionKey, { runId }, MAX_SESSIONS);
             api.logger.warn(`threatintel answer gate: the answer stopped mid-sentence after ${answer.length} characters; asking the model once for the whole answer.`);
 
@@ -626,27 +644,20 @@ export function registerAnswerGate(
             };
         }
 
-        // SOC re-run 2026-12-10: log analyses with no severity or next steps, and a chain called CONFIRMED that nothing confirmed.
+        /*
+         * SOC re-run 2026-12-10: log analyses with no severity or next steps, and
+         * a chain called CONFIRMED that nothing confirmed. The correlation tool
+         * always ran first, so the answer cannot be sent back; the finding is
+         * logged, and the answer outline and AGENTS.md carry the structure.
+         */
         const analysis = logAnalyses.get(sessionKey);
         if (analysis && (!analysis.runId || !runId || analysis.runId === runId)) {
+            logAnalyses.delete(sessionKey);
             const problems = logAnswerProblems(answer, analysis.noConfirmedPair);
 
             if (hasLogAnswerProblems(problems)) {
-                touch(structureRetries, sessionKey, { runId }, MAX_SESSIONS);
-                api.logger.warn(`threatintel answer gate: the log analysis lacks ${[...problems.missing, ...(problems.falseConfirmed ? ["correct statuses (it says CONFIRMED)"] : [])].join(", ")}; asking the model once to rewrite it.`);
-
-                return {
-                    action: "revise" as const,
-                    reason: "The log analysis is missing required sections.",
-                    retry: {
-                        instruction: logStructureInstruction(problems),
-                        idempotencyKey: `threatintel-structure-retry:${event.runId ?? runId ?? event.sessionId}`,
-                        maxAttempts: 1,
-                    },
-                };
+                api.logger.warn(`threatintel answer gate: the log analysis lacks ${[...problems.missing, ...(problems.falseConfirmed ? ["correct statuses (it says CONFIRMED)"] : [])].join(", ")}; sent as written.`);
             }
-
-            logAnalyses.delete(sessionKey);
         }
 
         const attack = unsupportedTechniques(answer, techniquesSeen.get(sessionKey));

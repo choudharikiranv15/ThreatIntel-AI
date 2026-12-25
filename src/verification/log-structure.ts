@@ -5,7 +5,9 @@
  * labelled its chain CONFIRMED when the correlation confirmed nothing.
  *
  * Only judged after the correlation tool returned an answer outline in the
- * same run, so a time conversion or an indicator question is never sent back.
+ * same run, so a time conversion or an indicator question is never judged.
+ * The tool ran first, so OpenClaw will not let the answer be sent back: the
+ * finding is logged.
  */
 
 const REQUIRED: Array<[string, RegExp]> = [
@@ -34,15 +36,4 @@ export function logAnswerProblems(answer: string, noConfirmedPair: boolean): Log
 
 export function hasLogAnswerProblems(problems: LogAnswerProblems): boolean {
     return problems.missing.length > 0 || problems.falseConfirmed;
-}
-
-export function logStructureInstruction(problems: LogAnswerProblems): string {
-    const parts = [
-        problems.missing.length > 0 ? `Your log analysis is missing: ${problems.missing.join(", ")}.` : "",
-        problems.falseConfirmed ? "It calls something CONFIRMED, but the correlation confirmed no pair: use only the statuses it gave." : "",
-        "Write the whole answer again under the headings of the answer outline in the correlation result (What the records show, Correlation, Disagreements and gaps, Hypotheses, Severity, Next steps), from the same tool results; call no tool unless one is missing.",
-        "Keep every time, time difference and status exactly as the tool gave it, state who acted only as a hypothesis, and do not mention that the answer was rewritten.",
-    ];
-
-    return parts.filter(Boolean).join(" ");
 }
