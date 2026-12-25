@@ -174,6 +174,7 @@ function testObservationsAndOutline(): void {
     }
     assert(!run("s08").answerOutline, "a time conversion (s08) is not a log analysis: no outline");
     assert(Boolean(run("s13").noConfirmedPair) && !run("s08").noConfirmedPair, "s13 (no pairs at all) is told nothing is CONFIRMED; a conversion is not");
+    assert(!/never|call/i.test(s09.noConfirmedPair ?? "x"), "noConfirmedPair reads as a finding, not an instruction (dc97d4d: it was quoted)");
     assert(Object.keys(correlateEvents(question("s09")))[0] === "answerOutline", "the outline comes first in the result");
     console.log("✓ Observations, clock reading and answer outline: s09-s15 facts found by code; s08 gets no outline");
 }

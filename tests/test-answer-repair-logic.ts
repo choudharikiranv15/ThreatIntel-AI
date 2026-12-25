@@ -14,7 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { summarise, type LookupPayload } from "../src/lookup/lookup.js";
-import { correlateEvents } from "../src/timeline/correlate.js";
+import { correlateEvents, NO_CONFIRMED_PAIR } from "../src/timeline/correlate.js";
 import type { LookupSourceId, SourceResult } from "../src/lookup/sources.js";
 import type { InvestigationView } from "../src/tool-result.js";
 import type { AccuracyEvent } from "../src/verification/accuracy-log.js";
@@ -579,7 +579,7 @@ function gateHarness(transformOutbound?: (text: string) => string, investigate?:
     good.user("Investigate these CloudTrail events.");
     good.tool("threatintel_correlate_events", logs("s12"));
     assert(good.finalize(complete) === undefined && !good.warnings.some((w) => /log analysis lacks/.test(w)), `a complete analysis that says no pair is CONFIRMED is clean: ${good.warnings.join(" | ")}`);
-    for (const negated of ["No pair is CONFIRMED.", "Nothing here was CONFIRMED.", "E6/E12 is not CONFIRMED.", "| E2 | E11 | POSSIBLE | not CONFIRMED |"]) {
+    for (const negated of [NO_CONFIRMED_PAIR, "No pair is CONFIRMED.", "Nothing here was CONFIRMED.", "E6/E12 is not CONFIRMED.", "| E2 | E11 | POSSIBLE | not CONFIRMED |"]) {
         const g = gateHarness();
         g.tool("threatintel_correlate_events", logs("s12"));
         g.finalize(complete.replace("*Note: No pair is CONFIRMED.*", negated));

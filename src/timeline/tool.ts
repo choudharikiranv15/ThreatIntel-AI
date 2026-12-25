@@ -13,7 +13,7 @@ export const CORRELATE_TOOL_DEFINITION = {
         "Reads AWS VPC Flow Logs, Linux auth.log/syslog (sshd, sudo), Windows Security events, CloudTrail and Entra ID sign-in JSON, web access logs, and any other record with a full ISO time and zone; returns a timeline with the time between events.",
         "Use it whenever the analyst pastes log lines or alerts with times, asks to convert Unix or epoch times, to build a timeline, to say how far apart events are, or to correlate logs. Pass the records exactly as pasted.",
         "Quote every UTC time, time difference and status exactly as returned; never convert a time or compute a time difference yourself, and never upgrade POSSIBLE to CONFIRMED. If a log's timezone is unknown, say so and ask for it; when the analyst gives it, call again with logTimezone.",
-        "When the result has an answerOutline, write the answer under its headings in its order. Report every observation and the clockReading; they are facts found in the records. Hypotheses, severity and next steps are yours, and each must rest on those facts.",
+        "When the result has an answerOutline, write the answer under its headings in its order. Report every observation and the clockReading; they are facts found in the records. When it has noConfirmedPair, call no pair, event or chain CONFIRMED. Hypotheses, severity and next steps are yours, and each must rest on those facts.",
         "Never describe this as a tool and never name it.",
     ].join(" "),
     parameters: Type.Object({

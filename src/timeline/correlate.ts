@@ -206,6 +206,8 @@ function clockReading(pairs: Array<{ flow: LogEvent; auth: LogEvent }>, year: nu
  * or next steps, s13 called a chain CONFIRMED that nothing confirmed, and
  * s11/s16 stated who acted as fact.
  */
+export const NO_CONFIRMED_PAIR = "No pair or chain here is CONFIRMED.";
+
 export const ANSWER_SECTIONS = ["What the records show", "Correlation", "Disagreements and gaps", "Hypotheses", "Severity", "Next steps"] as const;
 
 const ANSWER_OUTLINE = [
@@ -346,7 +348,9 @@ export function correlateEvents(text: string, options: CorrelateOptions = {}) {
         ...(observations.length > 0 ? { observations } : {}),
         ...(reading ? { clockReading: reading } : {}),
         ...(statuses.length > 0 ? { correlationCounts: Object.fromEntries(statuses) } : {}),
-        ...(analysis && !confirmed ? { noConfirmedPair: "No pair is CONFIRMED: never call any pair, event or chain CONFIRMED." } : {}),
+        // Written to be quoted: s10, s12 and s13 on dc97d4d copied the earlier rule
+        // ("never call any pair...") into the answer word for word.
+        ...(analysis && !confirmed ? { noConfirmedPair: NO_CONFIRMED_PAIR } : {}),
         conversions: epochs.map((e) => ({ unix: e.value, utc: formatUtc(e.utc) })),
         timeline,
         events: events.slice(0, 80).map((e) => ({
