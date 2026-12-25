@@ -6,9 +6,13 @@
  */
 import { readFileSync } from "node:fs";
 
+import type { Indicator } from "../src/lookup/indicator.js";
+import { summarise, type LookupPayload } from "../src/lookup/lookup.js";
+import { parseVirusTotal, type LookupSourceId, type SourceResult } from "../src/lookup/sources.js";
 import { correlateEvents, formatDuration, parseOffset } from "../src/timeline/correlate.js";
 import { epochToUtc, isoToUtc, readEvents } from "../src/timeline/events.js";
-import { buildCorrelateTool } from "../src/timeline/tool.js";
+import { buildCorrelateTool, recordHashes } from "../src/timeline/tool.js";
+import { triageSettings } from "../src/triage/tool.js";
 
 function assert(condition: unknown, message: string): asserts condition {
     if (!condition) throw new Error(`Assertion failed: ${message}`);
@@ -189,6 +193,97 @@ async function testTool(): Promise<void> {
     console.log("✓ Tool returns the correlation within the result limit");
 }
 
+/* ------------------------ s13: the hash in the records ------------------------ */
+
+const EICAR_SHA256 = "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f";
+const vtFile = () => JSON.parse(readFileSync("tests/fixtures/lookup/virustotal-file.json", "utf8"));
+const source = (id: LookupSourceId, parsed: Pick<SourceResult, "status" | "facts">): SourceResult => ({
+    source: id, checkedAt: "2026-12-25T12:00:00.000Z", reference: `https://example.test/${id}`, error: null, ...parsed,
+});
+const lookupOf = (vt: SourceResult): LookupPayload => ({
+    indicator: EICAR_SHA256, type: "sha256", summary: summarise([vt], "sha256"), sources: [vt], notes: [],
+});
+
+function testHashDisagreements(): void {
+    const eicar = lookupOf(source("virustotal", parseVirusTotal(200, vtFile(), "sha256")));
+    const s13 = correlateEvents(question("s13"), { hashLookups: { results: [], lookups: [eicar] } }) as { disagreements?: string[]; answerOutline?: string[] };
+    const line = s13.disagreements?.[0] ?? "";
+
+    assert(s13.disagreements?.length === 1, `s13: one disagreement: ${JSON.stringify(s13.disagreements)}`);
+    assert(/^E1 names Trojan:Win32\/Emotet, but VirusTotal labels its file hash 275a021b\w+ as virus\.eicar\/test/.test(line), `names the record, the alert's name and the label: ${line}`);
+    assert(/none of these labels mentions Emotet/.test(line) && /EICAR is the standard antivirus test file/.test(line) && /The record and the hash lookup disagree\.$/.test(line), `says what disagrees: ${line}`);
+    assert(s13.answerOutline?.some((l) => l.includes("every entry in disagreements")), "the outline puts disagreements under Disagreements and gaps");
+
+    const named = structuredClone(eicar);
+    (named.sources[0].facts as { threatLabel: string }).threatLabel = "trojan.emotet/doc";
+    assert(!(correlateEvents(question("s13"), { hashLookups: { results: [], lookups: [named] } }) as { disagreements?: string[] }).disagreements, "a label that names Emotet: no disagreement");
+
+    const clean = structuredClone(eicar);
+    Object.assign(clean.sources[0].facts as object, { malicious: 0, engines: 70, threatLabel: null, flaggedMalicious: [] });
+    const cleanLine = (correlateEvents(question("s13"), { hashLookups: { results: [], lookups: [clean] } }) as { disagreements?: string[] }).disagreements?.[0] ?? "";
+    assert(/^E1 names Trojan:Win32\/Emotet, but 0 of 70 VirusTotal engines flag its file hash/.test(cleanLine), `no engine flags it: ${cleanLine}`);
+
+    const absent = lookupOf(source("virustotal", { status: "observed_absence", facts: null }));
+    assert(!(correlateEvents(question("s13"), { hashLookups: { results: [], lookups: [absent] } }) as { disagreements?: string[] }).disagreements, "no VirusTotal record: nothing to compare, no disagreement");
+    assert(!(correlateEvents(question("s13")) as { disagreements?: string[] }).disagreements, "no lookup: no disagreement");
+
+    assert(recordHashes(question("s13")).join() === EICAR_SHA256 && recordHashes(question("s09")).length === 0, "s13 holds one hash; s09 none");
+    console.log("✓ s13: Defender's Trojan:Win32/Emotet against VirusTotal's virus.eicar/test is stated as a disagreement; a matching or missing label is not");
+}
+
+function fakeLookups(options: { hourly?: number; storeFails?: boolean } = {}) {
+    const calls: string[] = [];
+    const recorded: string[] = [];
+    const fetchSource = async (id: LookupSourceId, indicator: Indicator): Promise<SourceResult> => {
+        calls.push(`${id}:${indicator.value}`);
+        return id === "virustotal" ? source(id, parseVirusTotal(200, vtFile(), indicator.type)) : source(id, { status: "observed_absence", facts: null });
+    };
+    const store = {
+        cachedResult: async () => null,
+        callsToday: async () => 0,
+        lookupsLastHour: async () => {
+            if (options.storeFails) throw new Error("connect ECONNREFUSED db.internal:5432 user=threatintel");
+            return (options.hourly ?? 0) + new Set(recorded).size;
+        },
+        recordLookup: async (id: string) => { recorded.push(id); },
+    };
+    return { calls, recorded, deps: { fetchSource, store } };
+}
+
+const LOOKUP_SETTINGS = triageSettings({ abuseipdbApiKey: "test", virustotalApiKey: "test", requestTimeoutMs: 2000 });
+
+async function testToolHashLookup(): Promise<void> {
+    type Out = { hashLookups?: unknown; disagreements?: string[]; answerOutline?: string[]; timeline: string[] };
+    const fake = fakeLookups();
+    const tool = buildCorrelateTool({ requesterSenderId: "discord:111" }, LOOKUP_SETTINGS, fake.deps);
+    const result = await tool.execute("c1", { logs: question("s13") });
+    const out = JSON.parse(result.content[0].text) as Out;
+    const entries = out.hashLookups as Array<{ indicator: string; statement: string }>;
+
+    assert(Array.isArray(entries) && entries.length === 1 && entries[0].indicator === EICAR_SHA256 && /VirusTotal/.test(entries[0].statement), `the hash is looked up and reported: ${JSON.stringify(out.hashLookups).slice(0, 300)}`);
+    assert(/virus\.eicar\/test/.test(out.disagreements?.[0] ?? ""), "and compared with the alert");
+    assert(fake.calls.every((c) => c.endsWith(`:${EICAR_SHA256}`)) && fake.calls.includes(`virustotal:${EICAR_SHA256}`), `only the hash goes out, not the IP or domain: ${fake.calls.join(" ")}`);
+    assert(new Set(fake.recorded).size === 1, "counted as one lookup against the hourly limit");
+    assert((result.details as { kind?: string; lookups?: unknown[] }).kind === "triage" && (result.details as { lookups: unknown[] }).lookups.length === 1, "the full lookup is in details for the answer check");
+    assert(out.timeline.length === 3 && Object.keys(out)[0] === "answerOutline", "the correlation is unchanged around it");
+
+    const none = fakeLookups();
+    const s09 = await buildCorrelateTool({ requesterSenderId: "u" }, LOOKUP_SETTINGS, none.deps).execute("c2", { logs: question("s09") });
+    assert(none.calls.length === 0 && typeof s09.details === "string" && !("hashLookups" in JSON.parse(s09.content[0].text)), "records with no hash: no outside call, no hashLookups");
+
+    const limited = fakeLookups({ hourly: 1000 });
+    const capped = JSON.parse((await buildCorrelateTool({ requesterSenderId: "u" }, LOOKUP_SETTINGS, limited.deps).execute("c3", { logs: question("s13") })).content[0].text) as Out;
+    assert(limited.calls.length === 0 && /^File hashes not looked up: Lookup limit reached/.test(String(capped.hashLookups)) && capped.timeline.length === 3, `over the hourly limit: said so, correlation still returned: ${capped.hashLookups}`);
+
+    const broken = fakeLookups({ storeFails: true });
+    const failed = (await buildCorrelateTool({ requesterSenderId: "u" }, LOOKUP_SETTINGS, broken.deps).execute("c4", { logs: question("s13") })).content[0].text;
+    assert(/File hashes not looked up: the lookup failed/.test(failed) && !/ECONNREFUSED|db\.internal|user=/.test(failed), "a failed lookup is said plainly, with no database detail");
+
+    const local = await buildCorrelateTool().execute("c5", { logs: question("s13") });
+    assert(!("hashLookups" in JSON.parse(local.content[0].text)), "without lookup settings, nothing is looked up");
+    console.log("✓ Tool: the s13 hash is looked up within triage's limits and compared; no hash, the limit or a failure never block the correlation");
+}
+
 async function main(): Promise<void> {
     testConversions();
     testVpcSshdCase();
@@ -197,6 +292,8 @@ async function main(): Promise<void> {
     testOtherSources();
     testObservationsAndOutline();
     await testTool();
+    testHashDisagreements();
+    await testToolHashLookup();
     console.log("\nAll correlation tests passed.");
 }
 

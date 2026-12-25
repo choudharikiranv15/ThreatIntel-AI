@@ -9,7 +9,9 @@
  *            with no timezone) or falls a little outside the window.
  * UNMATCHED: a record with no counterpart, or times far apart.
  */
+import type { LookupPayload } from "../lookup/lookup.js";
 import { readEvents, type EventTime, type LogEvent } from "./events.js";
+import { hashDisagreements } from "./hashes.js";
 import { observeRecords } from "./observe.js";
 
 export type CorrelationStatus = "CONFIRMED" | "POSSIBLE" | "UNMATCHED";
@@ -28,6 +30,8 @@ export type CorrelateOptions = {
     logTimezone?: string;
     /** The year of syslog times, when the analyst gave it. */
     year?: number;
+    /** The file hashes in the records, looked up by the tool: what was found, and the full lookups. */
+    hashLookups?: { results: unknown; lookups: LookupPayload[] };
 };
 
 /** A flow's start and end are approximate (the capture window): a minute either side still counts as inside. */
@@ -214,7 +218,7 @@ const ANSWER_OUTLINE = [
     "Write the answer under these bold headings, in this order. Leave out Correlation when there are no correlations.",
     "**What the records show**: facts only, from observations, the timeline and the events, each with its event id and its UTC time or time difference exactly as given here.",
     "**Correlation**: each pair with its status exactly as given, and the clock reading when there is one. Never upgrade a status.",
-    "**Disagreements and gaps**: records or sources that disagree (name each side), times with no timezone, missing or unmatched records. Write 'None found' if there are none.",
+    "**Disagreements and gaps**: every entry in disagreements, then any other records or sources that disagree (name each side), times with no timezone, missing or unmatched records. Write 'None found' if there are none.",
     "**Hypotheses**: what it might mean (compromise, persistence, data access, who acted), each as a hypothesis with the evidence that would confirm or rule it out. ATT&CK techniques only here, as hypotheses tied to an event id.",
     "**Severity**: one level (Low, Medium, High or Critical) and the reason, from the facts above.",
     "**Next steps**: concrete checks and containment actions, most urgent first.",
@@ -333,6 +337,7 @@ export function correlateEvents(text: string, options: CorrelateOptions = {}) {
     });
 
     const observations = observeRecords(events, formatDuration);
+    const disagreements = hashDisagreements(events, options.hashLookups?.lookups ?? []);
     const reading = offset === null ? clockReading(pairs, year) : null;
     const statuses = (["CONFIRMED", "POSSIBLE", "UNMATCHED"] as const)
         .map((status) => [status, correlations.filter((c) => c.status === status).length] as const)
@@ -340,12 +345,14 @@ export function correlateEvents(text: string, options: CorrelateOptions = {}) {
     const confirmed = correlations.some((c) => c.status === "CONFIRMED");
     // Log analysis, not a time conversion: two or more records with something to say about them.
     const seqs = sequences(events, year);
-    const analysis = events.length >= 2 && (correlations.length > 0 || observations.length > 0 || seqs.length > 0);
+    const analysis = events.length >= 2 && (correlations.length > 0 || observations.length > 0 || seqs.length > 0 || disagreements.length > 0);
 
     return {
         // First, so they are read before the long lists below.
         ...(analysis ? { answerOutline: ANSWER_OUTLINE } : {}),
         ...(observations.length > 0 ? { observations } : {}),
+        ...(options.hashLookups ? { hashLookups: options.hashLookups.results } : {}),
+        ...(disagreements.length > 0 ? { disagreements } : {}),
         ...(reading ? { clockReading: reading } : {}),
         ...(statuses.length > 0 ? { correlationCounts: Object.fromEntries(statuses) } : {}),
         // Written to be quoted: s10, s12 and s13 on dc97d4d copied the earlier rule

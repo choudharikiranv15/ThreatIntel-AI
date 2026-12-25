@@ -51,6 +51,8 @@ const TOOL_NAMES = new Set([
     "threatintel_lookup_indicator",
     "threatintel_analyze_email_headers",
     "threatintel_triage_alert",
+    // Looks up the file hashes in the records; its details carry them as a triage does.
+    "threatintel_correlate_events",
 ]);
 
 const MAX_SESSIONS = 100;

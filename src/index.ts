@@ -147,7 +147,15 @@ function huntingTool() {
 function correlateTool() {
   return {
     ...CORRELATE_TOOL_DEFINITION,
-    factory: () => buildCorrelateTool() as unknown as AnyAgentTool,
+    // File hashes in the records are looked up with triage's settings and limits.
+    factory: ({
+      config,
+      toolContext,
+    }: {
+      config: TriagePluginConfig;
+      toolContext: { requesterSenderId?: string };
+    }) =>
+      buildCorrelateTool(toolContext, triageSettings(config)) as unknown as AnyAgentTool,
   };
 }
 
