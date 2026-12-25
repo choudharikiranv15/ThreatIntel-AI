@@ -14,6 +14,13 @@ const REQUIRED: Array<[string, RegExp]> = [
     ["Next steps", /\bnext steps?\b|\brecommended (?:actions|steps)\b|\brecommendations?\b/i],
 ];
 
+/*
+ * "No pair is CONFIRMED", "nothing was CONFIRMED", "not CONFIRMED": saying a
+ * pair is not confirmed is right (dc94f0e, s09 and s10). Only an unnegated
+ * CONFIRMED counts.
+ */
+const NEGATED_CONFIRMED = /\b(?:no|not|never|none|nothing|neither|nor|without)\b[^.\n|]{0,40}\bCONFIRMED\b/gi;
+
 export type LogAnswerProblems = { missing: string[]; falseConfirmed: boolean };
 
 /** What a log analysis answer lacks; noConfirmedPair is whether the correlation confirmed no pair. */
@@ -21,7 +28,7 @@ export function logAnswerProblems(answer: string, noConfirmedPair: boolean): Log
     return {
         missing: REQUIRED.filter(([, pattern]) => !pattern.test(answer)).map(([name]) => name),
         // Upper case only: the status, not the everyday word ("confirmed by the vendor").
-        falseConfirmed: noConfirmedPair && /\bCONFIRMED\b/.test(answer),
+        falseConfirmed: noConfirmedPair && /\bCONFIRMED\b/.test(answer.replace(NEGATED_CONFIRMED, "")),
     };
 }
 
