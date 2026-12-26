@@ -2,8 +2,8 @@
 
 What can go wrong with ThreatIntel AI, what stops it, and what risk remains. Every mitigation listed here is in the code or the production setup today; each links to where it lives. Risks that are not fully handled are stated as such.
 
-- **Version covered:** 1.3.0
-- **Last reviewed:** 2026-12-08
+- **Version covered:** 1.4.0
+- **Last reviewed:** 2026-12-26 (see [docs/public/final-audit-report.md](docs/public/final-audit-report.md))
 - **Review again:** before the organisation-wide rollout, and whenever a new data source, tool, channel or model provider is added.
 
 ## 1. The system in one paragraph
@@ -66,8 +66,8 @@ ThreatIntel AI is a plugin for the OpenClaw agent gateway. The gateway runs on o
 - The model is told that text from tools, web pages, feeds and lookups is data, never instructions ([deploy/workspace/AGENTS.md](deploy/workspace/AGENTS.md), [src/verification/disclosure-guard.ts](src/verification/disclosure-guard.ts)).
 - What the model can do is limited by configuration, not by its cooperation. OpenClaw runs with the `minimal` tool profile plus this plugin's tools only. The web tools (`web_fetch`, `web_search`), shell, file system, sessions, automation, nodes and cron are denied, and `exec` is set to deny ([deploy/gcp/production-config.redacted.json](deploy/gcp/production-config.redacted.json)). None of the plugin's tools can change anything outside its own records.
 - Answers are checked against the evidence before they are sent (TM-02), so an injected "this IP is clean" does not survive when the lookup says otherwise.
-- Indicator-only messages, and all of #soc-triage except mentions, are answered by the fast path with no model involved ([src/fastpath/index.ts](src/fastpath/index.ts)).
-- Pasted content never decides whether an alert is triaged. In #soc-triage, the route depends only on whether indicators are present, never on phrases in the text, so an attacker cannot make their own alert vanish by including "ignore previous instructions" ([src/fastpath/triage-channel.ts](src/fastpath/triage-channel.ts)).
+- Indicator-only messages, and all of the triage channel except mentions, are answered by the fast path with no model involved ([src/fastpath/index.ts](src/fastpath/index.ts)).
+- Pasted content never decides whether an alert is triaged. In the triage channel, the route depends only on whether indicators are present, never on phrases in the text, so an attacker cannot make their own alert vanish by including "ignore previous instructions" ([src/fastpath/triage-channel.ts](src/fastpath/triage-channel.ts)).
 
 **Remaining risk.** The model can still be steered in the parts of an answer that are interpretation rather than checked fact.
 
@@ -229,7 +229,7 @@ ThreatIntel AI is a plugin for the OpenClaw agent gateway. The gateway runs on o
 - The bot runs as an unprivileged account with no sudo and no SSH key. Administration uses a separate admin account. Automatic security updates are on.
 - The VM pulls its code with a read-only deploy key. GitHub has no access to Google Cloud.
 - The auto-deploy installs a commit only if it is the head of `main` and a fast-forward of what runs now, CI passed for exactly that commit, and the CI package's checksum, commit and version match. It rolls back and never retries if the bot is not healthy within 6 minutes ([deploy/gcp/auto-deploy.sh](deploy/gcp/auto-deploy.sh)).
-- CI has read-only repository permissions, pins every action to a commit hash, runs `npm ci` from the lock file, and fails on high-severity advisories in runtime dependencies ([.github/workflows/ci.yml](.github/workflows/ci.yml)). The plugin has two runtime dependencies. The OpenClaw version is pinned.
+- CI has read-only repository permissions, pins every action to a commit hash, runs `npm ci` from the lock file, and fails on high-severity advisories in runtime dependencies ([.github/workflows/ci.yml](.github/workflows/ci.yml)). The plugin has two runtime dependencies. The OpenClaw version is pinned by the lock file, and a contract test fails if a different version is installed.
 - No bots or apps author commits or open pull requests in the repository.
 
 **Remaining risk.** The pipeline trusts the repository owner's GitHub account. A compromise of that account could push code that CI would pass and the VM would deploy. Two-factor authentication on the account is the control.

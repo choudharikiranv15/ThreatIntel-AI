@@ -29,6 +29,8 @@ It is tuned for a SOC protecting a **Bio/Pharma** organisation: lab systems, man
 
 **Alert triage.** Paste a whole alert, log excerpt, or email and every IP address, domain, URL, and file hash in it is checked at once, defanged or not. Results come back ranked by what the sources reported, with the ones to look at first on top, links to each record, and a clear list of what was not checked and why. Internal hostnames and private addresses are never sent outside.
 
+**Log and alert correlation.** Paste related records, such as firewall or flow logs with authentication logs, Windows events, cloud audit trails or EDR alerts, and the times are converted and compared by code, not by the AI. Records are paired as CONFIRMED, POSSIBLE or UNMATCHED; a log without a timezone is never called confirmed on time alone. File hashes in the records are looked up, and a detection name that the hash's own labels contradict is stated as a disagreement. The answer follows a fixed outline: what the records show, the correlation, disagreements and gaps, hypotheses, severity and next steps.
+
 **Indicator checks.** Paste an IP address, domain, URL, or file hash, defanged or not, and get its reputation from established threat intelligence services: whether it has been reported as malicious, whether it is a known benign service, what is exposed on it, and when each service last saw activity, with reports older than 90 days marked as historical. For an IP address, the network details come first, one per line: ASN, ISP, country, usage type, network range, hostnames, and whether it is a Tor exit node, each with its source. "No reports" is always reported as no reports, never as "safe". Ask to re-check an indicator to get fresh answers instead of recent ones.
 
 **Hunting queries.** Ask for a KQL query and get one for Microsoft Defender XDR advanced hunting or Microsoft Sentinel, either for the indicators you give or for common sign-in hunts (most sign-ins, failed sign-ins, sign-ins by country). Queries come from fixed templates, are never written or edited by AI, and are never run by the assistant. If your tables or columns are named differently, give their names and the query is written for them.
@@ -65,14 +67,14 @@ In the triage channel, no mention is needed: paste an alert or indicators and th
 
 A message that only asks to check indicators (one or several IPs, domains, URLs or hashes) is answered within seconds straight from the sources, without the AI model, so it works even when the model is busy. Ask a question to get discussion and interpretation.
 
-Threat feed posts and watchlist alerts arrive in their own channels automatically.
+Threat feed posts arrive in the feed channel, and watchlist alerts in the channel configured for them, automatically.
 
 ## Principles
 
 - **Evidence first.** Facts come from checked sources, never from the AI's memory. Each answer shows where a fact came from and when.
 - **No false reassurance.** An indicator with no reports is "not reported", not "clean". An email that passes authentication is shown to come from its domain, not declared legitimate.
 - **Checked before sending.** Answers that contradict the evidence, such as a misquoted score or a result from a source that was not checked, are corrected or flagged before they reach you. Every check is recorded, without who asked or what was said, so the project owner can see how often answers needed correcting and why.
-- **Privacy by default.** Private and internal addresses are never sent outside the organisation. Email recipients are never shown, and pasted email headers are not stored. Links from an email are checked without their query strings, which often carry the recipient's address or a personal token. Names, accounts, email addresses, internal hosts and phone numbers in what you paste are replaced with placeholders before anything reaches the AI model, and passwords or keys are removed entirely; the real values appear only in the reply in your own channel.
+- **Privacy by default.** Private and internal addresses are never sent outside the organisation. Email recipients are never shown, and pasted email headers are not stored. Links from an email are checked without their query strings, which often carry the recipient's address or a personal token. Names, accounts, email addresses, internal hosts and phone numbers in what you paste are replaced with placeholders before anything reaches the AI model, and passwords or keys are removed entirely; the real values appear only in the reply in your own channel. This redaction is pattern-based: labelled fields, email addresses, internal host names and private addresses are caught, but a name or host written in free text in an unusual form can pass through. Configured terms (such as team members' names) cover the common misses.
 - **Confidential by design.** The assistant does not discuss how it is built or configured, and it never asks for passwords or API keys. Do not paste credentials into chat.
 
 ## Access
