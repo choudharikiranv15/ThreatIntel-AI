@@ -1,14 +1,12 @@
 /*
  * The watchlist relies on OpenClaw behaviour that its types mark as internal:
- * sendDurableMessageBatch with skipQueue keeps a send out of OpenClaw's own
+ * deliverOutboundPayloads with skipQueue keeps a send out of OpenClaw's own
  * retry queue, so our outbox is the only retry owner. This test fails if an
  * OpenClaw upgrade changes that, before it can cause duplicate alerts.
  *
  * Runs in a child process with a throwaway state directory, because OpenClaw
- * reads its state location once at load. The real Discord channel plugin is
- * loaded, so sends go through OpenClaw's real delivery code. No request leaves
- * the machine: DISCORD_API_URL points at a loopback port that is refused before
- * any connection, so every send fails at the platform step.
+ * reads its state location once at load. No message reaches Discord: without a
+ * gateway, no Discord adapter is loaded, and the send fails after queueing.
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -16,58 +14,7 @@ import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 
-const PINNED_OPENCLAW = "2026.11.35";
-
-/* Refused locally by Node's fetch (a blocked port), so nothing connects. */
-const NO_NETWORK_DISCORD_API = "http://127.0.0.1:9/api/v10";
-
-/*
- * OpenClaw's Discord channel is a separate plugin package. It bundles its own
- * dependencies, which npm ci rejects as a devDependency, so the test fetches
- * the pinned package with npm pack (which checks the registry's integrity
- * hash) into node_modules/.cache. The bundle makes the unpacked copy complete.
- */
-const DISCORD_PLUGIN = path.join(process.cwd(), "node_modules", ".cache", `openclaw-discord-${PINNED_OPENCLAW}`, "package");
-
-function ensureDiscordPlugin(): void {
-    if (fs.existsSync(path.join(DISCORD_PLUGIN, "package.json"))) {
-        return;
-    }
-
-    const dir = path.dirname(DISCORD_PLUGIN);
-    fs.mkdirSync(dir, { recursive: true });
-
-    // Under npm run, npm_execpath is npm's own CLI: running it with node needs no shell.
-    const npmCli = process.env.npm_execpath;
-    const args = ["pack", `@openclaw/discord@${PINNED_OPENCLAW}`, "--silent"];
-    const options = { cwd: dir, encoding: "utf8" as const, timeout: CHILD_TIMEOUT_MS * 3 };
-    const pack = npmCli
-        ? spawnSync(process.execPath, [npmCli, ...args], options)
-        : spawnSync("npm", args, { ...options, shell: process.platform === "win32" });
-    const tarball = (pack.stdout ?? "").trim().split("\n").pop() ?? "";
-
-    assert(
-        pack.status === 0 && tarball.endsWith(".tgz"),
-        `could not fetch @openclaw/discord@${PINNED_OPENCLAW}: ${(pack.stderr ?? "").slice(0, 300)}`,
-    );
-
-    const untar = spawnSync("tar", ["-xzf", tarball], { cwd: dir, encoding: "utf8" });
-    fs.rmSync(path.join(dir, tarball), { force: true });
-
-    assert(untar.status === 0, `could not unpack @openclaw/discord: ${(untar.stderr ?? "").slice(0, 300)}`);
-}
-
-/* A config that loads the installed Discord plugin, with a token Discord would reject. */
-const CONTRACT_CONFIG = JSON.stringify({
-    plugins: { load: { paths: [DISCORD_PLUGIN] }, entries: { discord: { enabled: true } } },
-    channels: { discord: { enabled: true, token: "contract-test-invalid" } },
-});
-
-const CHILD_ENV = (state: string) => ({
-    ...process.env,
-    OPENCLAW_STATE_DIR: state,
-    DISCORD_API_URL: NO_NETWORK_DISCORD_API,
-});
+const PINNED_OPENCLAW = "2026.7.1-2";
 
 function assert(condition: unknown, message: string): asserts condition {
     if (!condition) {
@@ -135,26 +82,24 @@ function sendOnceAttempt(skipQueue: boolean): { error: string; queued: number; t
             "--input-type=module",
             "-e",
             `
-            const { sendDurableMessageBatch } = await import("openclaw/plugin-sdk/channel-outbound");
+            const { deliverOutboundPayloads } = await import("openclaw/plugin-sdk/outbound-runtime");
             try {
-                const result = await sendDurableMessageBatch({
-                    cfg: ${CONTRACT_CONFIG},
+                await deliverOutboundPayloads({
+                    cfg: { channels: { discord: { enabled: true, token: "contract-test-invalid" } } },
                     channel: "discord",
                     to: "channel:100000000000000009",
                     payloads: [{ text: "contract test" }],
                     skipQueue: ${skipQueue},
                 });
-                console.log("RESULT " + (result.status === "failed"
-                    ? (result.stage ?? "no-stage") + ": " + String(result.error && result.error.message)
-                    : result.status));
+                console.log("RESULT sent");
             } catch (error) {
-                console.log("RESULT threw: " + String(error && error.message));
+                console.log("RESULT " + String(error && error.message));
             }
             `,
         ],
         {
             cwd: process.cwd(),
-            env: CHILD_ENV(state),
+            env: { ...process.env, OPENCLAW_STATE_DIR: state },
             encoding: "utf8",
             timeout: CHILD_TIMEOUT_MS,
         },
@@ -195,7 +140,7 @@ function runDelivererAttempt(factory: "createDirectDeliverer" | "createQueueDeli
             `
             const delivery = await import(${JSON.stringify(module)});
             const deliver = delivery.${factory}(
-                () => (${CONTRACT_CONFIG}),
+                () => ({ channels: { discord: { enabled: true, token: "contract-test-invalid" } } }),
                 "channel:100000000000000009",
             );
             console.log("RESULT " + JSON.stringify(await deliver("contract test")));
@@ -203,7 +148,7 @@ function runDelivererAttempt(factory: "createDirectDeliverer" | "createQueueDeli
         ],
         {
             cwd: process.cwd(),
-            env: CHILD_ENV(state),
+            env: { ...process.env, OPENCLAW_STATE_DIR: state },
             encoding: "utf8",
             timeout: CHILD_TIMEOUT_MS,
         },
@@ -239,18 +184,7 @@ function main(): void {
         `OpenClaw ${installed} is installed, but the watchlist's delivery path is verified only on ${PINNED_OPENCLAW}. Re-run this test and the isolated delivery probe before upgrading.`,
     );
 
-    ensureDiscordPlugin();
-
-    const discord = (
-        JSON.parse(fs.readFileSync(path.join(DISCORD_PLUGIN, "package.json"), "utf8")) as { version: string }
-    ).version;
-
-    assert(
-        discord === PINNED_OPENCLAW,
-        `@openclaw/discord ${discord} was fetched, but this test pins it to OpenClaw's ${PINNED_OPENCLAW}.`,
-    );
-
-    console.log(`✓ OpenClaw and its Discord plugin are the pinned ${PINNED_OPENCLAW}`);
+    console.log(`✓ OpenClaw is the pinned ${PINNED_OPENCLAW}`);
 
     /* Control: a normal send is queued, which proves this test can see the queue. */
     const queuedSend = sendOnce(false);
@@ -271,8 +205,8 @@ function main(): void {
     );
 
     assert(
-        directSend.error.startsWith("platform_send: "),
-        `the contract send must reach the Discord adapter and fail there, never deliver (${directSend.error})`,
+        directSend.error.length > 0 && directSend.error !== "sent",
+        "the contract send must fail without a gateway, never deliver",
     );
 
     console.log("✓ skipQueue keeps sends out of OpenClaw's queue, so the outbox is the only retry owner");

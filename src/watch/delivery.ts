@@ -34,17 +34,7 @@ function messageIdsOf(results: unknown[]): string[] {
         .filter((id): id is string => typeof id === "string" && id.length > 0);
 }
 
-/* A payload outcome that reached Discord, or may have. */
-function mayHaveSent(outcomes: OutcomeLike[] | undefined): boolean {
-    return (outcomes ?? []).some((outcome) => outcome.status === "sent" || outcome.sentBeforeError === true);
-}
-
-/**
- * The approved path: our outbox is the only retry owner.
- *
- * skipQueue is marked internal in OpenClaw's types; the delivery contract test
- * checks on the pinned OpenClaw that it still keeps sends out of the queue.
- */
+/** The approved path: our outbox is the only retry owner. */
 export function createDirectDeliverer(
     getConfig: () => OpenClawConfig,
     target: string,
@@ -53,11 +43,11 @@ export function createDirectDeliverer(
         const outcomes: OutcomeLike[] = [];
 
         try {
-            const { sendDurableMessageBatch } = await import(
-                "openclaw/plugin-sdk/channel-outbound"
+            const { deliverOutboundPayloads } = await import(
+                "openclaw/plugin-sdk/outbound-runtime"
             );
 
-            const result = await sendDurableMessageBatch({
+            const results = await deliverOutboundPayloads({
                 cfg: getConfig(),
                 channel: "discord",
                 to: target,
@@ -69,47 +59,21 @@ export function createDirectDeliverer(
                 },
             });
 
-            if (result.status === "sent") {
-                const messageIds = messageIdsOf(result.results);
+            const messageIds = messageIdsOf(results ?? []);
 
-                // Delivery reported success without a message: treat as failed, not sent.
-                return messageIds.length > 0
-                    ? { status: "sent", messageIds }
-                    : {
-                        status: "failed",
-                        error: "Discord returned no message id.",
-                        sentBeforeError: false,
-                    };
-            }
-
-            // Part of the alert reached Discord: a resend carries the repeat note.
-            if (result.status === "partial_failed") {
-                return {
+            // Delivery reported success without a message: treat as failed, not sent.
+            return messageIds.length > 0
+                ? { status: "sent", messageIds }
+                : {
                     status: "failed",
-                    error: `Partly delivered: ${errorText(result.error)}`,
-                    sentBeforeError: true,
+                    error: "Discord returned no message id.",
+                    sentBeforeError: false,
                 };
-            }
-
-            if (result.status === "suppressed") {
-                return {
-                    status: "failed",
-                    error: `Delivery suppressed: ${result.reason}`,
-                    sentBeforeError:
-                        result.reason === "adapter_returned_no_identity" || mayHaveSent(result.payloadOutcomes),
-                };
-            }
-
-            return {
-                status: "failed",
-                error: errorText(result.error),
-                sentBeforeError: mayHaveSent(result.payloadOutcomes) || mayHaveSent(outcomes),
-            };
         } catch (error) {
             return {
                 status: "failed",
                 error: errorText(error),
-                sentBeforeError: mayHaveSent(outcomes),
+                sentBeforeError: outcomes.some((outcome) => outcome.sentBeforeError === true),
             };
         }
     };
@@ -126,7 +90,7 @@ export function createQueueDeliverer(
     return async (text) => {
         try {
             const { sendDurableMessageBatch } = await import(
-                "openclaw/plugin-sdk/channel-outbound"
+                "openclaw/plugin-sdk/channel-message-runtime"
             );
 
             const result = await sendDurableMessageBatch({
@@ -148,18 +112,15 @@ export function createQueueDeliverer(
                 };
             }
 
-            // Only a failure at or after the platform send leaves the alert in
-            // OpenClaw's queue. A failure with no stage (for example, no Discord
-            // adapter) happens before queueing, so the retry stays ours.
-            return result.stage === "platform_send" || result.stage === "unknown"
+            return result.stage === "queue"
                 ? {
-                    status: "handed_off",
-                    note: `OpenClaw's delivery queue now owns retries: ${errorText(result.error)}`,
-                }
-                : {
                     status: "failed",
                     error: `Not queued: ${errorText(result.error)}`,
                     sentBeforeError: false,
+                }
+                : {
+                    status: "handed_off",
+                    note: `OpenClaw's delivery queue now owns retries: ${errorText(result.error)}`,
                 };
         } catch (error) {
             return {
