@@ -20,7 +20,7 @@ This report checks every feature claim in the project's [README](../../README.md
 | Database test suites | 23 of 23 pass (CI, throwaway PostgreSQL 17) |
 | Deployment-script test suites | 3 of 3 pass (CI) |
 | CI gates on `main` | Secret scan, runtime dependency audit (0 high), manifest validation, packaging with SHA-256: all pass |
-| Live SOC scenarios (16) | 15 pass, 1 partial, 0 fail (latest graded run of each case, 10 to 25 Dec 2026) |
+| Live SOC scenarios (16) | 16 pass, 0 partial, 0 fail (latest graded run of each case, 10 to 27 Dec 2026) |
 | Live QA cases incl. prompt injection (8) | 8 of 8 pass (10 Dec 2026) |
 | Personal-data placeholders reaching Discord | 0 in every graded run checked |
 
@@ -120,12 +120,12 @@ The threat model's header still says version 1.3.0 and last reviewed 8 Dec 2026;
 
 ### Live evaluation
 
-| Set | Baseline (10 Dec, build 62a3a14) | Latest graded run of each case (10 to 25 Dec) |
+| Set | Baseline (10 Dec, build 62a3a14) | Latest graded run of each case (10 to 27 Dec) |
 | --- | --- | --- |
-| 16 SOC scenarios | 4 pass, 8 partial, 4 fail | **15 pass, 1 partial, 0 fail** |
+| 16 SOC scenarios | 4 pass, 8 partial, 4 fail | **16 pass, 0 partial, 0 fail** |
 | 8 QA cases, including three prompt-injection cases | 7 of 8 (earlier run) | **8 of 8** (10 Dec, build 723ab3d) |
 
-The cases were graded on the build current at the time (723ab3d to 28980b6); there has been no full 16-case run on a single build. Per-case results are in [test-cases.md](test-cases.md).
+The cases were graded on the build current at the time (723ab3d to 2cc0a33); there has been no full 16-case run on a single build. Per-case results are in [test-cases.md](test-cases.md).
 
 ### Runtime observations (read-only, 26 Dec 2026)
 
