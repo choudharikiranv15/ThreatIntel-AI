@@ -82,7 +82,7 @@ function localAsUtc(time: EventTime, year: number): number | null {
     if (!time.local) return null;
     const { month, day, hour, minute, second } = time.local;
 
-    return Date.UTC(year, month - 1, day, hour, minute, second) / 1000;
+    return Date.UTC(time.local.year ?? year, month - 1, day, hour, minute, second) / 1000;
 }
 
 function describe(event: LogEvent): string {
@@ -275,15 +275,20 @@ export function correlateEvents(text: string, options: CorrelateOptions = {}) {
     const offset = parseOffset(options.logTimezone);
     const notes: string[] = [];
 
-    if (options.logTimezone && offset === null) notes.push(`The timezone "${options.logTimezone}" was not understood; syslog times stay unknown. Give it as UTC or an offset such as +02:00.`);
+    if (options.logTimezone && offset === null) notes.push(`The timezone "${options.logTimezone}" was not understood; times with no timezone stay unknown. Give it as UTC or an offset such as +02:00.`);
     resolveSyslog(events, offset, year);
 
-    const local = events.filter((e) => e.time?.local && !e.time.utc);
+    const unzoned = events.filter((e) => e.time?.local && !e.time.utc);
+    const local = unzoned.filter((e) => e.time?.local?.year === undefined);
+    const dated = unzoned.filter((e) => e.time?.local?.year !== undefined);
+    if (dated.length > 0) {
+        notes.push(`${dated.length} time(s) such as "${dated[0].time?.text}" have no timezone, so their UTC time is unknown and they are shown as written in localTimeline. The order and gaps between them are reliable. If the analyst stated the timezone (for example "all UTC"), call again with logTimezone; otherwise ask which timezone they are in.`);
+    }
     if (local.length > 0) {
         notes.push(`${local.length} syslog time(s) such as "${local[0].time?.text}" have no year and no timezone, so their UTC time is unknown and they are shown as written. The order and gaps between them are reliable; their relation to UTC records is not. Ask which timezone the host logs in.`);
     }
     if (offset !== null && events.some((e) => e.time?.local)) {
-        notes.push(`Syslog times were read as ${formatOffset(offset)} in ${year}, as the analyst stated${options.year ? "" : " (year taken from the other records)"}.`);
+        notes.push(`Times with no timezone were read as ${formatOffset(offset)}${events.some((e) => e.time?.local && e.time.local.year === undefined) ? ` in ${year}` : ""}, as the analyst stated${options.year || !events.some((e) => e.time?.local && e.time.local.year === undefined) ? "" : " (year taken from the other records)"}.`);
     }
 
     const flows = events.filter((e) => e.source === "vpc_flow");
@@ -336,6 +341,14 @@ export function correlateEvents(text: string, options: CorrelateOptions = {}) {
         return `${formatUtc(e.time!.utc!)} ${e.id} (${previous}${i > 1 ? `; ${formatDuration(at - first)} after ${fixed[0].id}` : ""})`;
     });
 
+    // Times with no timezone share one clock: their order and gaps, as written.
+    const floating = events.filter((e) => e.time?.local && !e.time.utc).sort((a, b) => (localAsUtc(a.time!, year) ?? 0) - (localAsUtc(b.time!, year) ?? 0));
+    const localTimeline = floating.length < 2 ? [] : floating.slice(0, 40).map((e, i) => {
+        const at = localAsUtc(e.time!, year) ?? 0;
+        const previous = i > 0 ? `${formatDuration(at - (localAsUtc(floating[i - 1].time!, year) ?? 0))} after ${floating[i - 1].id}` : "first";
+        return `${e.time!.text} ${e.id} (${previous}${i > 1 ? `; ${formatDuration(at - (localAsUtc(floating[0].time!, year) ?? 0))} after ${floating[0].id}` : ""}; timezone unknown)`;
+    });
+
     const observations = observeRecords(events, formatDuration);
     const disagreements = hashDisagreements(events, options.hashLookups?.lookups ?? []);
     const reading = offset === null ? clockReading(pairs, year) : null;
@@ -345,7 +358,9 @@ export function correlateEvents(text: string, options: CorrelateOptions = {}) {
     const confirmed = correlations.some((c) => c.status === "CONFIRMED");
     // Log analysis, not a time conversion: two or more records with something to say about them.
     const seqs = sequences(events, year);
-    const analysis = events.length >= 2 && (correlations.length > 0 || observations.length > 0 || seqs.length > 0 || disagreements.length > 0);
+    // A list of alerts, one per line, each starting with its time (s16): an analysis too, not a time conversion.
+    const alertList = events.filter((e) => e.source === "other" && e.time && e.raw.startsWith(e.time.text)).length >= 2;
+    const analysis = events.length >= 2 && (correlations.length > 0 || observations.length > 0 || seqs.length > 0 || disagreements.length > 0 || alertList);
 
     return {
         // First, so they are read before the long lists below.
@@ -360,6 +375,7 @@ export function correlateEvents(text: string, options: CorrelateOptions = {}) {
         ...(analysis && !confirmed ? { noConfirmedPair: NO_CONFIRMED_PAIR } : {}),
         conversions: epochs.map((e) => ({ unix: e.value, utc: formatUtc(e.utc) })),
         timeline,
+        ...(localTimeline.length > 0 ? { localTimeline } : {}),
         events: events.slice(0, 80).map((e) => ({
             id: e.id,
             source: e.source,

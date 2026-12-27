@@ -137,6 +137,49 @@ function testOtherSources(): void {
     console.log("✓ Windows, Entra, CloudTrail and web records read with code-computed gaps");
 }
 
+/* s16 on b6977ce: an alert list ("2026-12-09 07:58:00 MFA push denied") was not read, so the answer had no time between the alerts. */
+function testAlertList(): void {
+    const list = "2026-12-09 07:58:00 MFA push denied\n2026-12-09 08:00:00 MFA push approved\n2026-12-09 08:03:00 new inbox rule 'move *invoice* to RSS Feeds'\n2026-12-09 08:10:00 mail sent to 40 external recipients";
+
+    const unknown = correlateEvents(list);
+    assert(unknown.events.length === 4 && unknown.events.every((e) => e.source === "other" && e.timezone === "unknown" && e.utc === null), `four alerts read, timezone unknown: ${JSON.stringify(unknown.events)}`);
+    assert(unknown.timeline.length === 0, "no UTC timeline without a timezone");
+    assert((unknown as { localTimeline?: string[] }).localTimeline?.join("\n") === [
+        "2026-12-09 07:58:00 E1 (first; timezone unknown)",
+        "2026-12-09 08:00:00 E2 (+2 min after E1; timezone unknown)",
+        "2026-12-09 08:03:00 E3 (+3 min after E2; +5 min after E1; timezone unknown)",
+        "2026-12-09 08:10:00 E4 (+7 min after E3; +12 min after E1; timezone unknown)",
+    ].join("\n"), `order and gaps as written: ${JSON.stringify((unknown as { localTimeline?: string[] }).localTimeline)}`);
+    assert(unknown.notes.some((n) => /4 time\(s\) such as "2026-12-09 07:58:00" have no timezone/.test(n) && /call again with logTimezone/.test(n)), `the note asks for the timezone: ${unknown.notes.join(" | ")}`);
+    assert(!unknown.notes.some((n) => /No log record was recognised/.test(n)), "the list is recognised");
+    assert(Array.isArray(unknown.answerOutline), "an alert list is an analysis: it gets the outline");
+    assert(unknown.correlations.length === 0 && unknown.rules.some((r) => /no correlation status to report/.test(r)), "no pairs to correlate, so no status");
+
+    const utc = correlateEvents(list, { logTimezone: "UTC" });
+    assert(utc.timeline.join("\n") === [
+        "2026-12-09 07:58:00 UTC E1 (first)",
+        "2026-12-09 08:00:00 UTC E2 (+2 min after E1)",
+        "2026-12-09 08:03:00 UTC E3 (+3 min after E2; +5 min after E1)",
+        "2026-12-09 08:10:00 UTC E4 (+7 min after E3; +12 min after E1)",
+    ].join("\n"), `the stated UTC fixes the times: ${utc.timeline.join(" | ")}`);
+    assert(!("localTimeline" in utc) && utc.notes.some((n) => /^Times with no timezone were read as UTC\+00:00, as the analyst stated\.$/.test(n)), `stated timezone noted: ${utc.notes.join(" | ")}`);
+
+    const plus2 = correlateEvents(list, { logTimezone: "+02:00" });
+    assert(plus2.timeline[0] === "2026-12-09 05:58:00 UTC E1 (first)", `an offset shifts them: ${plus2.timeline[0]}`);
+
+    const minutes = correlateEvents("2026-12-09 23:58 VPN login from new country\n2026-12-10 00:04 admin role granted");
+    assert((minutes as { localTimeline?: string[] }).localTimeline?.[1] === "2026-12-10 00:04 E2 (+6 min after E1; timezone unknown)", `minutes only, across midnight: ${JSON.stringify((minutes as { localTimeline?: string[] }).localTimeline)}`);
+    const zoned = correlateEvents("2026-12-09 08:00:00 UTC alert one\n2026-12-09 08:00:30 UTC alert two");
+    assert(zoned.timeline[1] === "2026-12-09 08:00:30 UTC E2 (+30 s after E1)" && zoned.events.every((e) => e.timezone === "utc"), `a written UTC is kept: ${zoned.timeline.join(" | ")}`);
+    assert(correlateEvents("2026-13-40 08:00:00 not a date\n2026-12-09 25:00:00 not a time").events.length === 0, "impossible dates and times are not read");
+
+    // Not an alert list: times inside prose (a conversion) get no outline.
+    const prose = correlateEvents("Convert 2026-12-09T10:05:12+02:00 to UTC.\nAnd what is 2026-12-09T11:00:00Z in IST?");
+    assert(prose.events.length === 2 && prose.answerOutline === undefined, `times inside sentences are not an alert list: ${prose.events.length}`);
+    assert(correlateEvents(question("s08")).answerOutline === undefined, "s08, a time conversion, still gets no outline");
+    console.log("✓ Alert lists: read with the timezone unknown until stated, order and gaps by code, and the answer outline");
+}
+
 /* What the records show, found by code; the clock reading; the answer outline (SOC re-run 2026-12-10). */
 function testObservationsAndOutline(): void {
     type Result = { answerOutline?: string[]; observations?: string[]; clockReading?: string; correlationCounts?: Record<string, number>; noConfirmedPair?: string };
@@ -290,6 +333,7 @@ async function main(): Promise<void> {
     testStatedTimezone();
     testJoinedLinesAndDuplicates();
     testOtherSources();
+    testAlertList();
     testObservationsAndOutline();
     await testTool();
     testHashDisagreements();

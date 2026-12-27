@@ -19,8 +19,8 @@ export type EventTime = {
     /** For a flow record: the end of its capture window, ISO UTC. */
     endUtc?: string;
     zone: TimeZoneStatus;
-    /** Syslog local wall-clock time as month, day, hour, minute, second (no year, no zone). */
-    local?: { month: number; day: number; hour: number; minute: number; second: number };
+    /** Wall-clock time with no zone: month, day, hour, minute, second, and the year when the record gives one (syslog gives none). */
+    local?: { year?: number; month: number; day: number; hour: number; minute: number; second: number };
 };
 
 export type LogEvent = {
@@ -240,25 +240,38 @@ function webEvents(text: string, nextId: () => string): LogEvent[] {
 }
 
 /*
- * Free-text records with a full ISO time and zone ("DNS log 2026-12-09T09:00:41Z
+ * Free-text records with a full ISO date and time ("DNS log 2026-12-09T09:00:41Z
  * LT-HR-07 query ..."), one per sentence or line, when no other format matched.
  * SOC baseline 2026-12-10, s13: the model put 09:00:43 at 41 s after 09:00:05.
+ *
+ * A time with no zone ("2026-12-09 07:58:00 MFA push denied", an alert list) is
+ * read too, as wall-clock time with its timezone unknown, like a syslog time:
+ * the analyst's stated timezone fixes it. s16 on b6977ce: such a list was not
+ * read at all, so the answer had no timeline and no time between the alerts.
  */
 function isoTextEvents(text: string, nextId: () => string): LogEvent[] {
     const events: LogEvent[] = [];
-    const ISO = /\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:?\d{2})/g;
+    const ISO = /(?<![\d:.-])(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,9})?)?(\s*(?:Z|[+-]\d{2}:?\d{2}|UTC)(?![\w:]))?(?![\d:.])/gi;
 
     for (const piece of text.replace(/```\w*/g, "\n").split(/\r?\n|(?<=\.)\s+(?=[A-Z])/)) {
         for (const m of piece.matchAll(ISO)) {
-            const iso = isoToUtc(m[0].replace(" ", "T"));
-            if (!iso.utc) continue;
+            const [month, day, hour, minute, second] = [m[2], m[3], m[4], m[5], m[6] ?? "0"].map(Number);
+            if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) continue;
+            let time: EventTime;
+            if (m[7]) {
+                const iso = isoToUtc(m[0].replace(" ", "T").replace(/\s+(?=Z|UTC|[+-])/i, ""));
+                if (!iso.utc) continue;
+                time = { text: m[0], utc: iso.utc, zone: iso.zone };
+            } else {
+                time = { text: m[0], zone: "unknown", local: { year: Number(m[1]), month, day, hour, minute, second } };
+            }
             const line = piece.trim();
             const ip = line.match(/(?<![\d.])(\d{1,3}(?:\.\d{1,3}){3})(?::(\d{1,5}))?(?![\d.])/);
 
             events.push({
                 id: nextId(),
                 source: "other",
-                time: { text: m[0], utc: iso.utc, zone: iso.zone },
+                time,
                 srcIp: ip?.[1],
                 srcPort: port(ip?.[2]),
                 action: line.replace(m[0], "").replace(/\s+/g, " ").trim().slice(0, 240),
