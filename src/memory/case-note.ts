@@ -139,7 +139,8 @@ function emailLine(analysis: HeaderAnalysisPayload, recordedAt: string): string 
     const results = auth
         ? `SPF ${auth.spf?.result ?? "not evaluated"}, DKIM ${auth.dkim.length ? auth.dkim.map((d) => d.result).join("/") : "not evaluated"}, DMARC ${auth.dmarc?.result ?? "not evaluated"}`
         : "no receiving-server authentication results";
-    const high = analysis.findings.filter((f) => f.severity === "high").map((f) => f.code.replace(/_/g, " "));
+    // Each kind of sign once: two look-alike sender domains are one sign here.
+    const high = [...new Set(analysis.findings.filter((f) => f.severity === "high").map((f) => f.code.replace(/_/g, " ")))];
     const body = (analysis as HeaderAnalysisPayload & { body?: BodyReport }).body;
     const bodyLines = body
         ? [

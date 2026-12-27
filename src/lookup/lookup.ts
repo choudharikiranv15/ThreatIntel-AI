@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
-import { parseIndicator, type Indicator, type IndicatorRejection } from "./indicator.js";
+import { parseIndicator, refang, type Indicator, type IndicatorRejection } from "./indicator.js";
+import { lookalikeOf, type Lookalike } from "./lookalike.js";
 import {
     COVERS,
     lookupSource,
@@ -74,6 +75,8 @@ export type LookupPayload = {
     history?: TeamHistory;
     /** CVEs Shodan InternetDB lists for the host that are in KEV, watched or posted by the feed. */
     relatedCves?: RelatedCve[];
+    /** For a domain or URL: the brand its name imitates, inferred from the name alone. */
+    lookalike?: Lookalike;
     sources: SourceResult[];
     notes: string[];
 };
@@ -306,14 +309,17 @@ export async function runLookup(
     settings: LookupSettings,
     deps: LookupDeps = {},
     run: LookupRun = {},
-): Promise<LookupPayload | IndicatorRejection | { error: "rate_limited"; message: string }> {
+): Promise<LookupPayload | (IndicatorRejection & { lookalike?: Lookalike }) | { error: "rate_limited"; message: string }> {
     const fetchSource = deps.fetchSource ?? lookupSource;
     const data = deps.store ?? store;
 
     const indicator = parseIndicator(rawIndicator);
 
     if ("error" in indicator) {
-        return indicator;
+        // A reserved name is never looked up, but a name that imitates a brand is still worth saying (s14: micros0ft-support.example).
+        const lookalike = indicator.error === "not_public" && typeof rawIndicator === "string" ? lookalikeOf(refang(rawIndicator)) : null;
+
+        return lookalike ? { ...indicator, message: `${indicator.message} ${lookalike.statement}`, lookalike } : indicator;
     }
 
     if (run.checkUserLimit !== false && (await data.lookupsLastHour(requestedBy)) >= settings.perUserPerHour) {
@@ -356,6 +362,7 @@ export async function runLookup(
     const related = relatedOf && Array.isArray(vulns) && vulns.length > 0 ? await relatedOf(vulns as string[]).catch(() => null) : null;
     const summary = summarise(results, indicator.type);
     const relatedLine = related ? relatedCvesStatement(related) : null;
+    const lookalike = indicator.type === "domain" || indicator.type === "url" ? lookalikeOf(indicator.value) : null;
 
     if (relatedLine) summary.statement = `${summary.statement} ${relatedLine}`;
 
@@ -371,6 +378,7 @@ export async function runLookup(
         ...withHistoryLine(withNetwork(results, indicator.type), history),
         ...(history ? { history } : {}),
         ...(related && related.length ? { relatedCves: related } : {}),
+        ...(lookalike ? { lookalike } : {}),
         sources: results.map((result) => ({
             ...result,
             ...(result.source === "otx" && result.facts ? { untrusted: "facts.pulses names and tags are community-written" } : {}),

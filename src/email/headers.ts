@@ -1,4 +1,5 @@
 import { isPublicIpv4 } from "../lookup/indicator.js";
+import { lookalikeOf } from "../lookup/lookalike.js";
 
 /*
  * Email header analysis, done locally. Nothing here touches the network: the
@@ -339,6 +340,16 @@ function findingsFor(a: HeaderAnalysis): Finding[] {
 
     if (fromDomain && a.replyTo?.domain && !sameOrg(fromDomain, a.replyTo.domain)) {
         add("high", "reply_to_mismatch", `Replies go to ${a.replyTo.domain}, not to the From domain ${fromDomain}: a common sign of phishing and business email compromise.`);
+    }
+
+    // Names that imitate a brand (D14), inferred from the name alone.
+    const named = new Set<string>();
+
+    for (const [role, domain] of [["From", fromDomain], ["Reply-To", a.replyTo?.domain ?? null], ["Return-Path", a.returnPath?.domain ?? null]] as const) {
+        if (!domain || named.has(domain)) continue;
+        named.add(domain);
+        const lookalike = lookalikeOf(domain);
+        if (lookalike) add("high", "lookalike_domain", `${role} domain ${lookalike.statement}`);
     }
 
     const displayAddress = a.from?.display?.match(ADDRESS)?.[0]?.toLowerCase();

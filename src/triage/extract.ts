@@ -1,5 +1,6 @@
 import { organisationalDomain } from "../email/headers.js";
 import { ipv4Range, ipv6RangeLabel, ipv6Scope, mappedIpv4, parseIndicator, type Indicator } from "../lookup/indicator.js";
+import { lookalikeOf } from "../lookup/lookalike.js";
 
 /*
  * Pulls the indicators out of pasted alert text: URLs, IP addresses, file
@@ -40,6 +41,8 @@ export type Extraction = {
     infrastructure: string[];
     /** Found but over the per-triage cap, in the order they would have been checked. */
     overCap: string[];
+    /** Internal or reserved names that imitate a brand (s14: micros0ft-support.example): not checked, but worth saying. Others stay counted only. */
+    lookalikes: string[];
 };
 
 /** Restores defanged text so indicators can be found in it. */
@@ -177,5 +180,6 @@ export function extractIndicators(raw: string, options: { maxIndicators?: number
         notPublic: [...notPublic].map(([value, range]) => ({ value, range })),
         infrastructure: [...skipped].sort(),
         overCap: ordered.slice(max).map((i) => i.value),
+        lookalikes: [...new Map([...internalValues].map((value) => lookalikeOf(value)).filter((l) => l !== null).map((l) => [l.domain, l.statement])).values()].slice(0, 10),
     };
 }

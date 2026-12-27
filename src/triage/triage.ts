@@ -2,6 +2,7 @@ import type { NetworkField } from "../lookup/network.js";
 import { randomUUID } from "node:crypto";
 
 import type { Indicator } from "../lookup/indicator.js";
+import { lookalikeOf } from "../lookup/lookalike.js";
 import { withNetwork, runLookup, summarise, type LookupDeps, type LookupPayload, type LookupSettings } from "../lookup/lookup.js";
 import { SOURCE_NAMES, type SourceResult } from "../lookup/sources.js";
 import * as lookupStore from "../lookup/store.js";
@@ -34,6 +35,8 @@ export type TriageEntry = {
     network?: NetworkField[];
     /** What the team and the feed already know about it. */
     seenBefore?: string;
+    /** For a domain or URL whose name imitates a brand: how, inferred from the name alone. */
+    lookalike?: string;
 };
 
 /** Names each non-public address and its range, so an answer lists it instead of dropping it. */
@@ -74,7 +77,7 @@ export function notIndicators(text: string): string[] {
 
 export type TriagePayload = {
     kind: "triage";
-    found: { checked: number; internal: number; notPublic: Array<{ value: string; range: string }>; skippedInfrastructure: string[]; overCap: string[] };
+    found: { checked: number; internal: number; notPublic: Array<{ value: string; range: string }>; skippedInfrastructure: string[]; overCap: string[]; lookalikes?: string[] };
     lookFirst: string[];
     results: TriageEntry[];
     notes: string[];
@@ -212,7 +215,8 @@ export async function runTriage(
         const lookup = first ? merge(first, second) : second;
 
         if (!lookup) {
-            results.push({ indicator: indicator.value, type: indicator.type, tier: "unchecked", statement: "Not checked.", records: [] });
+            const lookalike = indicator.type === "domain" || indicator.type === "url" ? lookalikeOf(indicator.value) : null;
+            results.push({ indicator: indicator.value, type: indicator.type, tier: "unchecked", statement: "Not checked.", records: [], ...(lookalike ? { lookalike: lookalike.statement } : {}) });
             return;
         }
 
@@ -228,6 +232,7 @@ export async function runTriage(
                 .map((s) => ({ source: SOURCE_NAMES[s.source], url: s.reference as string })),
             // Only worth the room when there is something to say.
             ...(lookup.history && (lookup.history.previousLookups > 0 || lookup.history.feed.length > 0 || lookup.history.feedback) ? { seenBefore: lookup.history.statement.slice(0, 300) } : {}),
+            ...(lookup.lookalike ? { lookalike: lookup.lookalike.statement } : {}),
         });
     });
 
@@ -244,12 +249,15 @@ export async function runTriage(
                 notPublic: extraction.notPublic.slice(0, 30),
                 skippedInfrastructure: extraction.infrastructure,
                 overCap: extraction.overCap.slice(0, 20),
+                ...(extraction.lookalikes.length ? { lookalikes: extraction.lookalikes } : {}),
             },
             lookFirst: results.filter((r) => r.tier === "flagged").map((r) => r.indicator),
             results,
             notes: [
                 ...NOTES,
                 ...(unread.length ? [`Not indicators: ${unread.join("; ")}.`] : []),
+                ...(results.some((r) => r.lookalike) || extraction.lookalikes.length ? [`Look-alike names (inferred from the name alone, not reported by any source): ${[...results.filter((r) => r.lookalike).map((r) => r.indicator), ...extraction.lookalikes.map((s) => s.split(" ")[0])].join(", ")}.`] : []),
+                ...extraction.lookalikes.map((statement) => `Internal or reserved name, not checked: ${statement}`),
                 ...(extraction.overCap.length ? [`${extraction.overCap.length} more indicators were found than the ${settings.maxIndicators} checked; paste them separately to check them.`] : []),
             ],
         },

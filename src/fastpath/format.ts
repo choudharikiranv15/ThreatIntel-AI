@@ -47,6 +47,7 @@ export function formatLookupReply(payload: LookupPayload): string {
         `**${code(payload.indicator)}** · ${TYPE_LABEL[payload.type] ?? payload.type}`,
         ...(payload.network?.fields.length ? [networkBlock(payload.network.fields.map((f) => ({ ...f, value: plain(f.value, 160) })), "discord"), ""] : []),
         plain(payload.summary.statement, 900),
+        ...(payload.lookalike ? [`**Look-alike:** ${plain(payload.lookalike.statement, 400)}`] : []),
         ...(payload.note ? [`-# ${plain(payload.note, 200)}`] : []),
         ...(payload.history && (payload.history.previousLookups > 0 || payload.history.feed.length > 0 || payload.history.feedback) ? [`**Seen before:** ${plain(payload.history.statement, 400)}`] : []),
         ...(records.length ? [`**Records:** ${records.join(" · ")}`] : []),
@@ -73,6 +74,8 @@ export function formatTriageReply(payload: TriagePayload): string {
         if (entry.network?.length) parts.push(networkBlock(entry.network.map((f) => ({ ...f, value: plain(f.value, 160) })), "discord", "  "));
 
         if (entry.seenBefore) parts.push(`  ↳ ${plain(entry.seenBefore, 200)}`);
+
+        if (entry.lookalike) parts.push(`  ↳ **Look-alike:** ${plain(entry.lookalike, 400)}`);
     }
 
     const notSent = [
@@ -81,6 +84,8 @@ export function formatTriageReply(payload: TriagePayload): string {
         ...(payload.found.overCap.length ? [`${payload.found.overCap.length} more over the limit, send them separately`] : []),
     ];
 
+    for (const statement of payload.found.lookalikes ?? []) parts.push(`⚫ **Look-alike, not checked:** ${plain(statement, 400)}`);
+
     if (notSent.length) parts.push("", `-# Not checked: ${notSent.join("; ")}.`);
 
     parts.push(FOOTER);
@@ -88,5 +93,5 @@ export function formatTriageReply(payload: TriagePayload): string {
 }
 
 export function formatRefusal(rejection: IndicatorRejection | { error: string; message: string }): string {
-    return `${plain(rejection.message, 300)}\n${FOOTER}`;
+    return `${plain(rejection.message, 700)}\n${FOOTER}`;
 }

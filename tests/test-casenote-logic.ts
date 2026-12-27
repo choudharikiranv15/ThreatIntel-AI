@@ -115,7 +115,7 @@ async function main(): Promise<void> {
     const mixed = caseNote("thread-d", new Date("2026-11-22T11:00:00Z"))!;
 
     assert(/- CVE-2024-3400: CVSS 10 \(NVD\); severity critical; listed in CISA KEV \(known exploited\); EPSS 94\.4% \(scored 2026-11-21, an estimate\); 3 affected version range\(s\) in NVD\./.test(mixed), `a CVE line states its facts, EPSS as an estimate: ${mixed}`);
-    assert(/From domain `paypa1-secure\.com`: SPF softfail, DKIM none, DMARC fail\. Likely sending server `185\.220\.101\.47`\./.test(mixed) && /High-risk signs: dmarc fail, reply to mismatch, display name spoof/.test(mixed), "an email line gives the authentication results and the high-risk signs");
+    assert(/From domain `paypa1-secure\.com`: SPF softfail, DKIM none, DMARC fail\. Likely sending server `185\.220\.101\.47`\./.test(mixed) && /High-risk signs: dmarc fail, reply to mismatch, lookalike domain, display name spoof/.test(mixed), "an email line gives the authentication results and the high-risk signs, the look-alike sender domain included");
     assert(!/victim\./.test(mixed), "recipients never appear in a note");
 
     /* Determinism: the same evidence gives the same note. */
