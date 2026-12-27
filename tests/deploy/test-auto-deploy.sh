@@ -30,7 +30,8 @@ setup() {
     git init -q --bare "$W/origin.git"
     git clone -q "$W/origin.git" "$W/seed" 2> /dev/null
     (cd "$W/seed" && git config user.email t@t && git config user.name t &&
-        mkdir -p deploy/workspace && echo "agents v1" > deploy/workspace/AGENTS.md &&
+        mkdir -p deploy/workspace deploy/gcp && echo "agents v1" > deploy/workspace/AGENTS.md &&
+        printf '#!/usr/bin/env bash\necho "missed-mentions channels: ${*:3}"\necho "missed mentions during the restart: 2"\n' > deploy/gcp/missed-mentions.sh &&
         echo '{"version":"1.0.0"}' > package.json && lock 1.0.0 8.23.0 > package-lock.json &&
         git add -A && git commit -q -m c0 && git push -q origin HEAD:main 2> /dev/null)
     OLD=$(git -C "$W/seed" rev-parse HEAD)
@@ -73,7 +74,7 @@ else
   echo "[discord] channels resolved: guild/channel"; echo "[plugins] threatintel privacy gateway listening on 127.0.0.1:18790"
 fi
 EOF
-    printf '#!/usr/bin/env bash\nexit 0\n' > "$BIN/openclaw"
+    printf '#!/usr/bin/env bash\necho "$*" >> "$FAKE/openclaw-calls"\nexit 0\n' > "$BIN/openclaw"
     printf '#!/usr/bin/env bash\necho "$*" >> "$FAKE/npm-calls"\nexit 0\n' > "$BIN/npm"
     printf '#!/usr/bin/env bash\nexec "%s" "$@"\n' "$PY" > "$BIN/python3"
     chmod +x "$BIN"/*
@@ -142,6 +143,13 @@ check 'head_is "$OLD" && [ "$(restarts)" = 0 ] && grep -q "is not commit" "$TI_S
 
 setup; git -C "$TI_APP_DIR" fetch -q; git -C "$TI_APP_DIR" merge -q --ff-only origin/main; (cd "$W/seed" && git reset -q --hard HEAD~1 && echo x > other && git add other && git commit -qm rewritten && git push -qf origin HEAD:main 2> /dev/null); run_deploy
 check 'head_is "$NEW" && [ "$(restarts)" = 0 ] && grep -q "not a fast-forward" "$TI_STATE_DIR/deploy.log"' "main rewritten under the running commit: refused"
+
+setup; run_deploy
+check '! grep -q "missed-mentions" "$TI_STATE_DIR/deploy.log"' "no mention channels configured: no missed-mention check"
+
+setup; printf '111111111111111111 abc;touch-x\n222222222222222222\n' > "$HOME/.config/threatintel/mention-channels"; echo "channel:333333333333333333" > "$HOME/.config/threatintel/deploy-notify"; run_deploy
+check 'grep -q "missed-mentions channels: 111111111111111111 222222222222222222 *$" "$TI_STATE_DIR/deploy.log"' "mention channels from the file: only the ids are passed to the check"
+check 'grep -q "2 question(s) to the bot" "$FAKE/openclaw-calls"' "missed questions are reported to the deploy-notify channel"
 
 setup; touch "$FAKE/api-down"; run_deploy
 check 'head_is "$OLD" && [ "$(restarts)" = 0 ] && grep -q "GitHub API refused" "$TI_STATE_DIR/deploy.log"' "GitHub API refuses the token: nothing changes"

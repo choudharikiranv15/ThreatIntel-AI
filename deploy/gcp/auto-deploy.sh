@@ -29,8 +29,13 @@ STATE="${TI_STATE_DIR:-$HOME/.local/state/threatintel-deploy}"
 TOKEN_FILE="${TI_TOKEN_FILE:-$HOME/.config/threatintel/github-token}"
 NOTIFY_FILE="${TI_NOTIFY_FILE:-$HOME/.config/threatintel/deploy-notify}"
 SERVICE="openclaw-gateway.service"
-# Channels checked after a restart for questions sent while the bot was down (space-separated ids).
+# Channels checked after a restart for questions sent while the bot was down:
+# TI_MENTION_CHANNELS (space-separated ids), else ~/.config/threatintel/mention-channels.
+# Only Discord ids are kept: the list goes on a command line.
+MENTION_FILE="${TI_MENTION_FILE:-$HOME/.config/threatintel/mention-channels}"
 MENTION_CHANNELS="${TI_MENTION_CHANNELS:-}"
+if [ -z "$MENTION_CHANNELS" ] && [ -r "$MENTION_FILE" ]; then MENTION_CHANNELS=$(cat "$MENTION_FILE"); fi
+MENTION_CHANNELS=$(printf '%s' "$MENTION_CHANNELS" | tr -s '[:space:]' '\n' | grep -xE '[0-9]{17,20}' | tr '\n' ' ' || true)
 HEALTH_SECONDS="${TI_HEALTH_SECONDS:-360}"
 HEALTH_POLL="${TI_HEALTH_POLL:-10}"
 DRY_RUN=0
