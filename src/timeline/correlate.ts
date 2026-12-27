@@ -325,7 +325,7 @@ export function correlateEvents(text: string, options: CorrelateOptions = {}) {
 
     const duplicates = events.filter((e) => e.duplicates);
     if (duplicates.length > 0) notes.push(`Identical records were folded: ${duplicates.map((e) => `${e.id} x${e.duplicates}`).join(", ")}.`);
-    if (events.length === 0) notes.push("No log record was recognised. Supported: AWS VPC Flow Logs (version 2), Linux syslog/auth.log (sshd, sudo), Windows Security events with an ISO time and event id, CloudTrail and Entra ID sign-in JSON, and web server access logs.");
+    if (events.length === 0) notes.push("No log record was recognised. Supported: AWS VPC Flow Logs (version 2), Linux syslog/auth.log (sshd, sudo), Windows Security events with an ISO time and event id, CloudTrail and Entra ID sign-in JSON, and web server access logs. So nothing was correlated and there is no correlation status: say so, give none, and describe the events only as the analyst gave them.");
 
     // Every event fixed to UTC, in order, with the gaps computed here.
     const fixed = events.filter((e) => e.time?.utc).sort((a, b) => seconds(a.time!.utc!) - seconds(b.time!.utc!));
@@ -376,7 +376,10 @@ export function correlateEvents(text: string, options: CorrelateOptions = {}) {
         notes,
         rules: [
             "Every UTC time above was computed by code. Quote them exactly; never convert a Unix time or shift a timezone yourself.",
-            "Report each correlation with its status as given. Do not upgrade POSSIBLE to CONFIRMED.",
+            // s16 on c2ad5d9: with no correlation the answer still gave a status.
+            correlations.length > 0
+                ? "Report each correlation with its status as given. Do not upgrade POSSIBLE to CONFIRMED."
+                : "No pair of records was correlated, so there is no correlation status to report: say so and give none.",
             "Keep facts (what the records show) apart from hypotheses (what they might mean).",
         ],
     };

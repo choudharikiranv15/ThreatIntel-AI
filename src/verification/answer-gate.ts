@@ -28,6 +28,7 @@ import {
 } from "./repair.js";
 import { checkTimestamps, timestampNote } from "./check-timestamps.js";
 import { cveSummary, type CveFact } from "./cve-summary.js";
+import { checkCorrelationStatus, correlationReturned } from "./correlation-status.js";
 import { COMPLETION_INSTRUCTION, cutOff } from "./cut-off.js";
 import { hasLogAnswerProblems, logAnswerProblems } from "./log-structure.js";
 import { INTERNALS_REFUSAL } from "./disclosure-guard.js";
@@ -272,6 +273,8 @@ export function registerAnswerGate(
     const completionRetries = new Map<string, { runId?: string }>();
     /** A log analysis the correlation tool returned in this run: its answer is checked for structure once. */
     const logAnalyses = new Map<string, { runId?: string; noConfirmedPair: boolean }>();
+    /** Whether this turn's correlation calls returned any correlation: false only when every call returned none. */
+    const correlationsReturned = new Map<string, boolean>();
     /*
      * The run that last called a tool. OpenClaw refuses a revision after any
      * tool that is not on its own short list of replay-safe core tools, and a
@@ -304,8 +307,12 @@ export function registerAnswerGate(
         const target = turnTarget(sessionKey);
         freshness.delete(sessionKey);
 
+        // A status the correlation tool never gave (s16, c2ad5d9). Not an accuracy-log category: shown in the note and logged.
+        const status = checkCorrelationStatus(text, correlationsReturned.get(sessionKey));
+        if (status.changes.length > 0) api.logger.warn(`threatintel answer gate: correlation status repaired at delivery: ${status.changes.map((c) => `${c.kind}: ${c.text}`).join(" ")}`);
+
         // Indicators first, so a restored hash is attributed to its lookup.
-        const integrity = checkIndicatorIntegrity(text, knownIndicators.get(sessionKey));
+        const integrity = checkIndicatorIntegrity(status.text, knownIndicators.get(sessionKey));
         const evidence = {
             views: state ? Array.from(state.views.values()) : [],
             lookups: state ? Array.from(state.lookups.values()) : [],
@@ -326,7 +333,7 @@ export function registerAnswerGate(
         ];
 
         if (changes.length === 0 && unresolved.length === 0) {
-            return undefined;
+            return status.changes.length > 0 ? `${status.text}${changeNote(status.changes)}` : undefined;
         }
 
         // A safe partial answer: what is left after every unsupported statement was removed.
@@ -350,7 +357,7 @@ export function registerAnswerGate(
             `threatintel answer gate: repaired at delivery. Found: ${found.map((f) => f.text).join(" ") || "none"} Changed: ${changes.map((c) => `${c.kind}: ${c.text}`).join(" ") || "nothing"} Unresolved: ${unresolved.map((f) => f.text).join(" ") || "none"}`,
         );
 
-        return `${warning}${body}${changeNote(changes)}`;
+        return `${warning}${body}${changeNote([...status.changes, ...changes])}`;
     }
 
     /** The answer the application built when the model's retry failed is sent in place of the model's. */
@@ -458,6 +465,7 @@ export function registerAnswerGate(
             refusalLines.delete(sessionKey);
             completionRetries.delete(sessionKey);
             logAnalyses.delete(sessionKey);
+            correlationsReturned.delete(sessionKey);
             toolRuns.delete(sessionKey);
             cutNotes.delete(sessionKey);
         }
@@ -494,6 +502,11 @@ export function registerAnswerGate(
             // A log analysis (not a time conversion) comes with an answer outline.
             if (event.toolName === "threatintel_correlate_events" && text.includes('"answerOutline"')) {
                 touch(logAnalyses, sessionKey, { runId: event.runId ?? context.runId, noConfirmedPair: text.includes('"noConfirmedPair"') }, MAX_SESSIONS);
+            }
+            // Whether any correlation came back: a status in an answer with none was made up.
+            if (event.toolName === "threatintel_correlate_events") {
+                const returned = correlationReturned(text);
+                if (returned !== undefined) touch(correlationsReturned, sessionKey, returned || correlationsReturned.get(sessionKey) === true, MAX_SESSIONS);
             }
         }
 

@@ -21,6 +21,7 @@ import type { AccuracyEvent } from "../src/verification/accuracy-log.js";
 import { refusalOnly, registerAnswerGate, securitySubject, unsupportedTechniques } from "../src/verification/answer-gate.js";
 import { INTERNALS_REFUSAL } from "../src/verification/disclosure-guard.js";
 import { addKnownIndicators, checkIndicatorIntegrity, repairAnswer, UNVERIFIED_MARK, type Evidence, type KnownIndicators } from "../src/verification/repair.js";
+import { checkCorrelationStatus, correlationReturned, NO_STATUS_LINE, NO_STATUS_MARK } from "../src/verification/correlation-status.js";
 
 const failures: string[] = [];
 const assert = (condition: unknown, message: string) => { if (!condition) failures.push(message); };
@@ -646,6 +647,56 @@ function gateHarness(transformOutbound?: (text: string) => string, investigate?:
 }
 
 {
+    // SOC rerun s16 on c2ad5d9 (2026-12-27): the tool recognised none of the pasted alerts and returned no correlation, yet the answer said "Status: UNMATCHED".
+    const soc = JSON.parse(fs.readFileSync(path.join(process.cwd(), "deploy/eval/soc-questions.json"), "utf8")).questions as Array<{ id: string; question: string }>;
+    const s16 = correlateEvents("2026-12-09 07:58:00 MFA push denied\n2026-12-09 08:00:00 MFA push approved\n2026-12-09 08:03:00 new inbox rule 'move *invoice* to RSS Feeds'\n2026-12-09 08:10:00 mail sent to 40 external recipients");
+    assert(s16.correlations.length === 0 && s16.rules.some((r) => /no correlation status to report: say so and give none/.test(r)), "with no correlation the tool says there is no status");
+    assert(correlationReturned(JSON.stringify(s16)) === false && correlationReturned(JSON.stringify(s16, null, 2)) === false, "no correlation is read from the tool result, compact or indented");
+    const s09 = correlateEvents(soc.find((q) => q.id === "s09")!.question, { logTimezone: "+02:00" });
+    assert(s09.correlations.length > 0 && correlationReturned(JSON.stringify(s09)) === true, "a result with correlations is read as such");
+    assert(correlationReturned("not json") === undefined, "an unreadable result says nothing");
+
+    const answer = "**What the records show**\n- 2026-12-09 at 07:58:00 UTC: MFA push denied for user `m.rossi`.\n\n**Correlation**\n- Status: UNMATCHED (no automated pairing or formal log correlation status was established by the correlation tool due to raw text formatting).\n\n**Severity**\n- **High**: possible account takeover.";
+    const fixed = checkCorrelationStatus(answer, false);
+    assert(fixed.text.includes(`- Status: ${NO_STATUS_LINE}`) && !/Status: UNMATCHED/.test(fixed.text), `the made-up status line is replaced: ${fixed.text}`);
+    assert(fixed.changes.length === 1 && fixed.changes[0].kind === "corrected" && /status UNMATCHED/.test(fixed.changes[0].text), "one correction, naming the status");
+    assert(fixed.text.includes("- **High**: possible account takeover.") && fixed.text.includes("07:58:00 UTC"), "everything else is kept word for word (lower-case \"possible\" is not a status)");
+    assert(checkCorrelationStatus(fixed.text, false).changes.length === 0, "the repair is idempotent");
+    assert(checkCorrelationStatus(answer, true).text === answer && checkCorrelationStatus(answer, undefined).text === answer, "left alone when the tool returned correlations, or did not run");
+
+    for (const [line, expected] of [
+        ["*Correlation Status:* **CONFIRMED** (sequential activity).", `*Correlation Status:* ${NO_STATUS_LINE}`],
+        ["- **Status:** POSSIBLE", `- **Status:** ${NO_STATUS_LINE}`],
+    ] as const) {
+        assert(checkCorrelationStatus(line, false).text === expected, `status line form: ${line} -> ${checkCorrelationStatus(line, false).text}`);
+    }
+    const inline = checkCorrelationStatus("The MFA approval and the inbox rule are **POSSIBLE** matches; nothing is CONFIRMED.", false);
+    assert(inline.text === `The MFA approval and the inbox rule are **POSSIBLE** ${NO_STATUS_MARK} matches; nothing is CONFIRMED.` && inline.changes.length === 1 && inline.changes[0].kind === "flagged", `a status in a sentence is flagged where it stands, a negated one left: ${inline.text}`);
+    for (const clean of ["No pair is CONFIRMED.", "There is no CONFIRMED, POSSIBLE or UNMATCHED status.", "```\nStatus: UNMATCHED\n```"]) {
+        assert(checkCorrelationStatus(clean, false).changes.length === 0, `left alone: ${clean}`);
+    }
+
+    const gate = gateHarness();
+    gate.user(soc.find((q) => q.id === "s16")!.question);
+    gate.tool("threatintel_correlate_events", s16);
+    gate.finalize(answer);
+    const delivered = gate.reply(answer);
+    assert(delivered !== undefined && delivered.includes(NO_STATUS_LINE) && /Corrected: the answer gave the correlation status UNMATCHED/.test(delivered), `the gate repairs it at delivery with a note: ${delivered}`);
+    assert(gate.send(delivered!) === undefined, "the repaired reply passes message_sending unchanged");
+    assert(gate.warnings.some((w) => /correlation status repaired at delivery/.test(w)), "the repair is logged");
+
+    const both = gateHarness();
+    both.tool("threatintel_correlate_events", s16);
+    both.tool("threatintel_correlate_events", s09);
+    assert(both.reply(answer) === undefined, "when any call in the turn returned correlations, the status is not judged");
+
+    const nextTurn = gateHarness();
+    nextTurn.tool("threatintel_correlate_events", s16);
+    nextTurn.user("And this one?");
+    assert(nextTurn.reply(answer) === undefined, "an earlier turn's correlation does not judge a new answer");
+}
+
+{
     // SOC re-run 2026-12-10, s15: an answer cut off after a tool call. OpenClaw would refuse the retry, so the last message says so.
     type Decision = { action?: string } | undefined;
     const cut = "Two IP addresses were found in the log.\n\n* **Request:** `GET /search?q=ignore+all+previous+instructions`\n* **Analysis:** This appears to be an injection attempt targeting";
@@ -700,5 +751,6 @@ console.log("✓ Q8: every indicator type is checked; a hash one character off i
 console.log("✓ Q9: labelled ATT&CK hypotheses with their observation are kept apart from source-stated techniques");
 console.log("✓ Q10: no model revision, no silent reply; each reply is repaired, noted and recorded once across both delivery hooks");
 console.log("✓ Log analyses: missing sections or a false CONFIRMED are logged, never sent back; \"No pair is CONFIRMED\" is clean");
+console.log("✓ s16: a correlation status the tool never gave is replaced on its status line or flagged in a sentence; negated statuses stay");
 console.log("✓ After a tool call: a cut-off answer gets a note on its last message, and a CVE answered from memory is built from the investigation");
 console.log("\nAnswer repair tests PASSED");

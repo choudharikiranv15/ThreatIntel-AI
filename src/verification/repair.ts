@@ -656,10 +656,10 @@ export function checkIndicatorIntegrity(answer: string, known: ReadonlyMap<strin
 const NOTE_LIMIT = 8;
 
 /** The note under a changed answer: every change, so the reader sees what the check did. */
-export function changeNote(changes: Change[]): string {
+export function changeNote(changes: ReadonlyArray<Pick<Change, "kind" | "text">>): string {
     if (changes.length === 0) return "";
 
-    const label = { corrected: "Corrected", removed: "Removed", flagged: "Flagged" } as const;
+    const label: Record<Change["kind"], string> = { corrected: "Corrected", removed: "Removed", flagged: "Flagged" };
     const lines = changes.slice(0, NOTE_LIMIT).map((change) => `-# ${label[change.kind]}: ${change.text.replace(/\s+/g, " ").trim()}`);
 
     if (changes.length > NOTE_LIMIT) lines.push(`-# …and ${changes.length - NOTE_LIMIT} more, in the accuracy log.`);
