@@ -152,7 +152,7 @@ The cases were graded on the build current at the time (723ab3d to 28980b6); the
 | 9 | Backups are kept on the VM only | Medium | Open (threat model item 2) |
 | 10 | The feed posted 1 threat item and 3 digests in 5 days, with 36 quiet notices | Observation | Source audit on 27 Dec: 16 of 18 sources healthy; ConnectWise is blocked from the server's cloud address, and The DFIR Report's posts are never ingested, likely because their publish dates fall outside the 3-day window. Most of the quiet is the scope rules: about 92% of new items rank below every priority |
 | 11 | Small VM: event-loop degradation reported by the watchdog | Low | Open (VM sizing decision) |
-| 12 | s14 rerun (27 Dec): a shortened hash in the answer had two characters swapped, the URL was not mentioned, and purging the message was not among the steps | Medium | Open |
+| 12 | s14 rerun (27 Dec): a shortened hash in the answer had two characters swapped, the URL was not mentioned, and purging the message was not among the steps | Medium | Hash: fixed in 2e23771 (shortened hashes are checked against the known ones). URL and purge step: open |
 
 ## 8. How to reproduce
 
