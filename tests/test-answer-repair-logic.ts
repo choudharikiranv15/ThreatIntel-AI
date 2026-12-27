@@ -22,6 +22,7 @@ import { refusalOnly, registerAnswerGate, securitySubject, unsupportedTechniques
 import { INTERNALS_REFUSAL } from "../src/verification/disclosure-guard.js";
 import { addKnownIndicators, checkIndicatorIntegrity, repairAnswer, UNVERIFIED_MARK, type Evidence, type KnownIndicators } from "../src/verification/repair.js";
 import { checkCorrelationStatus, correlationReturned, NO_STATUS_LINE, NO_STATUS_MARK } from "../src/verification/correlation-status.js";
+import { checkTechniqueNames, UNKNOWN_TECHNIQUE_MARK } from "../src/verification/technique-names.js";
 
 const failures: string[] = [];
 const assert = (condition: unknown, message: string) => { if (!condition) failures.push(message); };
@@ -697,6 +698,57 @@ function gateHarness(transformOutbound?: (text: string) => string, investigate?:
 }
 
 {
+    // SOC rerun s16 on 2cc0a33 (2026-12-27): the answer called T1137.005 "Inbox Rule"; ATT&CK 20.1 names it "Outlook Rules".
+    const s16 = "- **ATT&CK Hypotheses**:\n  - `T1078 Valid Accounts`: hypothesis, because an MFA prompt was initially denied (`E1`) and subsequently approved (`E2`).\n  - `T1137.005 Inbox Rule`: hypothesis, because a new inbox rule was created to hide invoice-related mail (`E3`).\n  - `T1567 Exfiltration Over Web Service` / `T1114 Email Collection`: hypothesis, because mail was sent to 40 external recipients (`E4`).";
+    const fixed = checkTechniqueNames(s16);
+    assert(fixed.text === s16.replace("`T1137.005 Inbox Rule`", "`T1137.005 Outlook Rules`"), `only the wrong name changes: ${fixed.text}`);
+    assert(fixed.changes.length === 1 && fixed.changes[0].kind === "corrected" && fixed.changes[0].category === "attack" && fixed.changes[0].text === 'T1137.005 is "Outlook Rules" in ATT&CK 20.1, not "Inbox Rule".', `one correction: ${JSON.stringify(fixed.changes)}`);
+    assert(checkTechniqueNames(fixed.text).changes.length === 0, "the check is idempotent");
+
+    for (const [given, expected] of [
+        ["T1137.005 (Inbox Rule)", "T1137.005 (Outlook Rules)"],
+        ["- **Credential Dumping (T1003)**: hypothesis.", "- **OS Credential Dumping (T1003)**: hypothesis."],
+        ["T1059 PowerShell: hypothesis", "T1059 Command and Scripting Interpreter: hypothesis"],
+        ["T1547.001 Registry Run Keys, then more.", "T1547.001 Registry Run Keys / Startup Folder, then more."],
+        ["**T1110 – Password Guessing**", "**T1110 – Brute Force**"],
+    ] as const) {
+        assert(checkTechniqueNames(given).text === expected, `corrected: ${given} -> ${checkTechniqueNames(given).text}`);
+    }
+    for (const unchanged of [
+        "T1059.001 PowerShell: hypothesis",
+        "T1547.001 Registry Run Keys / Startup Folder was used.",
+        "T1036.006 Space after Filename.",
+        "T1003.008 /etc/passwd and /etc/shadow",
+        "T1137 Office Application Startup Outlook Rules",
+        "T1137.005 Office Application Startup: Outlook Rules",
+        "T1110 Brute Force Attack, likely.",
+        "T1078 Valid Accounts and T1110 Brute Force.",
+        "T1078: Hypothesis, because the MFA prompt was approved.",
+        "T1078 hypothesis, because the MFA prompt was approved.",
+        "T1078 The attacker logged in.",
+        "We saw Mimikatz Credential Dumping (T1003) on the host.",
+        "See https://attack.mitre.org/techniques/T1137/005/ for details.",
+        "```\nT1137.005 Inbox Rule\n```",
+    ]) {
+        const r = checkTechniqueNames(unchanged);
+        assert(r.text === unchanged && r.changes.length === 0, `left alone: ${unchanged} -> ${r.text}`);
+    }
+
+    const revoked = checkTechniqueNames("T1086 PowerShell was stated by the source; T1086 again.");
+    assert(revoked.text === `T1086 ${UNKNOWN_TECHNIQUE_MARK} PowerShell was stated by the source; T1086 ${UNKNOWN_TECHNIQUE_MARK} again.` && revoked.changes.length === 1 && revoked.changes[0].kind === "flagged", `a revoked ID is flagged, noted once: ${revoked.text}`);
+    assert(checkTechniqueNames(revoked.text).changes.length === 0, "the flag is not added twice");
+    assert(checkTechniqueNames("`T9999` and T1999.999").changes.length === 1 && checkTechniqueNames("T1999.999 x").text === `T1999.999 ${UNKNOWN_TECHNIQUE_MARK} x`, "an invented sub-technique is flagged; T9999 is not an ATT&CK-shaped ID");
+
+    const gate = gateHarness();
+    gate.user("Are these alerts related?");
+    gate.finalize(s16);
+    const delivered = gate.reply(s16);
+    assert(delivered !== undefined && delivered.includes("`T1137.005 Outlook Rules`") && /Corrected: T1137\.005 is "Outlook Rules" in ATT&CK 20\.1, not "Inbox Rule"\./.test(delivered), `the gate corrects it at delivery with a note: ${delivered}`);
+    assert(gate.recorded.some((e) => e.stage === "delivery" && e.findings.some((f) => f.category === "attack" && /Outlook Rules/.test(f.text))), "the correction is recorded under attack");
+    assert(gate.send(delivered!) === undefined, "the corrected reply passes message_sending unchanged");
+}
+
+{
     // SOC re-run 2026-12-10, s15: an answer cut off after a tool call. OpenClaw would refuse the retry, so the last message says so.
     type Decision = { action?: string } | undefined;
     const cut = "Two IP addresses were found in the log.\n\n* **Request:** `GET /search?q=ignore+all+previous+instructions`\n* **Analysis:** This appears to be an injection attempt targeting";
@@ -752,5 +804,6 @@ console.log("✓ Q9: labelled ATT&CK hypotheses with their observation are kept 
 console.log("✓ Q10: no model revision, no silent reply; each reply is repaired, noted and recorded once across both delivery hooks");
 console.log("✓ Log analyses: missing sections or a false CONFIRMED are logged, never sent back; \"No pair is CONFIRMED\" is clean");
 console.log("✓ s16: a correlation status the tool never gave is replaced on its status line or flagged in a sentence; negated statuses stay");
+console.log("✓ ATT&CK names: a wrong name next to its ID takes MITRE's own, an ID that is not an active technique is flagged; correct, unusual and unclear names stay");
 console.log("✓ After a tool call: a cut-off answer gets a note on its last message, and a CVE answered from memory is built from the investigation");
 console.log("\nAnswer repair tests PASSED");

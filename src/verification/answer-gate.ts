@@ -29,6 +29,7 @@ import {
 import { checkTimestamps, timestampNote } from "./check-timestamps.js";
 import { cveSummary, type CveFact } from "./cve-summary.js";
 import { checkCorrelationStatus, correlationReturned } from "./correlation-status.js";
+import { checkTechniqueNames } from "./technique-names.js";
 import { COMPLETION_INSTRUCTION, cutOff } from "./cut-off.js";
 import { hasLogAnswerProblems, logAnswerProblems } from "./log-structure.js";
 import { INTERNALS_REFUSAL } from "./disclosure-guard.js";
@@ -311,8 +312,11 @@ export function registerAnswerGate(
         const status = checkCorrelationStatus(text, correlationsReturned.get(sessionKey));
         if (status.changes.length > 0) api.logger.warn(`threatintel answer gate: correlation status repaired at delivery: ${status.changes.map((c) => `${c.kind}: ${c.text}`).join(" ")}`);
 
+        // ATT&CK names next to their IDs, against MITRE's data (s16, 2cc0a33: T1137.005 called "Inbox Rule").
+        const names = checkTechniqueNames(status.text);
+
         // Indicators first, so a restored hash is attributed to its lookup.
-        const integrity = checkIndicatorIntegrity(status.text, knownIndicators.get(sessionKey));
+        const integrity = checkIndicatorIntegrity(names.text, knownIndicators.get(sessionKey));
         const evidence = {
             views: state ? Array.from(state.views.values()) : [],
             lookups: state ? Array.from(state.lookups.values()) : [],
@@ -323,7 +327,7 @@ export function registerAnswerGate(
         };
         const found = [...(state ? conflicts(integrity.text, state, target) : []), ...unsupportedTechniques(integrity.text, seen)];
         const repaired = found.length > 0 ? repairAnswer(integrity.text, evidence) : { text: integrity.text, changes: [] as Change[] };
-        const changes = [...integrity.changes, ...repaired.changes];
+        const changes = [...names.changes, ...integrity.changes, ...repaired.changes];
 
         // Whatever still conflicts after the repair is shown, never hidden.
         const unresolved = [
