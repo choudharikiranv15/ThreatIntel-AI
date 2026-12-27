@@ -2,16 +2,18 @@
 
 What to do when something needs doing or something is wrong on the production VM. Every procedure here has been run at least once; the date says when.
 
-**Connect** (always as `tiadmin`, never a plain `gcloud compute ssh`):
+Names in angle brackets are placeholders for your own values: `<vm-name>`, `<zone>`, `<admin-user>` (the account people use for SSH and sudo), `<bot-user>` (the account that runs the gateway) and `<channel-id>` (a Discord channel id).
+
+**Connect** (always as `<admin-user>`, never a plain `gcloud compute ssh`):
 
 ```bash
-gcloud compute ssh tiadmin@threatintel-gateway --zone=us-central1-a --tunnel-through-iap
+gcloud compute ssh <admin-user>@<vm-name> --zone=<zone> --tunnel-through-iap
 ```
 
-**Act as the bot** (from `tiadmin`), which every command below assumes:
+**Act as the bot** (from `<admin-user>`), which every command below assumes:
 
 ```bash
-sudo -u info_dokguru -H bash -l
+sudo -u <bot-user> -H bash -l
 export XDG_RUNTIME_DIR=/run/user/$(id -u) PATH="$HOME/.npm-global/bin:$PATH"
 ```
 
@@ -57,7 +59,7 @@ Healthchecks.io set-up (once): create a check with period 5 minutes and grace 10
 4. **Plugin failed to load** (`threatintel-ai-engine failed during load`): the bot runs without its tools and its privacy gateway, so it cannot answer. Roll back the last deploy (below).
 5. **Slow answers** (over 90 seconds): check the owner health report; Flash-Lite answers first, and the VM's CPU is the usual limit.
 6. **Questions sent during a restart:** a restart keeps the bot off Discord for about 4 minutes, and Discord does not deliver those messages again (2026-12-08: a question sent 17 seconds before the bot reconnected got no answer). After a restart, list them, then answer or ask the analyst to resend:
-   `bash ~/ThreatIntel-AI/deploy/gcp/missed-mentions.sh <restart time, ISO> <now, ISO> 1538206438483165267` (#general; add more channel ids). It reads only, posts nothing, and covers mentions in the channel itself, not follow-ups inside threads. Automatic deploys run it when `TI_MENTION_CHANNELS` lists channel ids, and post the count to the deploy-notify channel.
+   `bash ~/ThreatIntel-AI/deploy/gcp/missed-mentions.sh <restart time, ISO> <now, ISO> <channel id> ...` (the channels the bot answers in). It reads only, posts nothing, and covers mentions in the channel itself, not follow-ups inside threads. Automatic deploys run it when `TI_MENTION_CHANNELS` lists channel ids, and post the count to the deploy-notify channel.
 7. **The model chose silence:** `visible channel turn dispatched with no queued reply payloads` in the journal means the model answered NO_REPLY and nothing was posted. `AGENTS.md` forbids it for a person's message; count them with `journalctl _UID=$(id -u) | grep -c "no queued reply payloads"`.
 
 ## How a release reaches production
@@ -129,7 +131,7 @@ Settings are in `~/.openclaw/openclaw.json` (mode 600, holds keys). Back it up t
 Intelligence is fetched only by the plugin's own provider code. To confirm the model cannot fetch or search the web, as the bot account (`tests/test-exfiltration-logic.ts` checks the same offline):
 
 ```bash
-SK=agent:main:discord:channel:1538206438483165267        # any channel the bot answers in
+SK=agent:main:discord:channel:<channel-id>        # any channel the bot answers in
 openclaw gateway call tools.effective --json --params "{\"sessionKey\":\"$SK\"}"     # no web_fetch or web_search listed
 openclaw gateway call tools.invoke --json --params "{\"name\":\"web_fetch\",\"args\":{\"url\":\"https://example.com/\"},\"sessionKey\":\"$SK\"}"   # "Tool not available: web_fetch"
 openclaw gateway call tools.invoke --json --params "{\"name\":\"threatintel_lookup_indicator\",\"args\":{\"indicator\":\"8.8.8.8\"},\"sessionKey\":\"$SK\"}"   # "ok": true

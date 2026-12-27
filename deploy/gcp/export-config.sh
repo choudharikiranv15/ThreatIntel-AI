@@ -52,15 +52,23 @@ const glob = (pattern) => new RegExp("^" + pattern.split(".").map((p) => p === "
 const allowed = ALLOW.map(glob);
 const isAllowed = (path) => allowed.some((re) => re.test(path));
 
+// The repository is public: Discord ids (guild, channels, people) become
+// <discord-id-N>, the same id always the same N, and home directories hide the
+// account name. Applied to keys and kept values alike.
+const ids = new Map();
+const mask = (text) => text
+  .replace(/\d{17,20}/g, (id) => { if (!ids.has(id)) ids.set(id, `<discord-id-${ids.size + 1}>`); return ids.get(id); })
+  .replace(/^\/home\/[^/]+/, "/home/<bot-user>");
+
 function redact(value, path, key) {
   if (COUNT_ONLY.test(path)) return `<${Array.isArray(value) ? value.length : 0} terms>`;
   if (key && SECRET_KEY.test(key)) return "<redacted>";
   if (Array.isArray(value)) return value.map((v, i) => redact(v, `${path}.${i}`, null));
   if (value && typeof value === "object") {
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, redact(v, path ? `${path}.${k}` : k, k)]));
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [mask(k), redact(v, path ? `${path}.${k}` : k, k)]));
   }
   if (!isAllowed(path)) return typeof value === "string" ? "<redacted>" : typeof value === "number" || typeof value === "boolean" ? "<redacted>" : value;
-  return value;
+  return typeof value === "string" ? mask(value) : value;
 }
 
 const out = JSON.stringify(redact(config, "", null), null, 2);

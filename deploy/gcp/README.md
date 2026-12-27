@@ -4,6 +4,8 @@ This runs the OpenClaw gateway, with this plugin, around the clock on Google Clo
 
 The gateway uses about 350 MB of memory, so the e2-micro's 1 GB plus 2 GB of swap is enough. OpenClaw's own GCP guide builds OpenClaw from source in Docker, which runs out of memory on an e2-micro; these scripts install the prebuilt npm package instead.
 
+Names in angle brackets are placeholders for your own values: `<vm-name>`, `<zone>` and `<region>`, `<admin-user>` (the account people use for SSH and sudo) and `<bot-user>` (the account that runs the gateway).
+
 Expect about 10 minutes of downtime: the Windows gateway stops before the VM's starts, because two gateways with one bot token would answer every chat message twice.
 
 ## 1. Create the VM (on your PC)
@@ -11,8 +13,8 @@ Expect about 10 minutes of downtime: the Windows gateway stops before the VM's s
 Install the [gcloud CLI](https://cloud.google.com/sdk/docs/install) and sign in with `gcloud init`. Then:
 
 ```powershell
-gcloud compute instances create threatintel-gateway `
-  --zone=us-central1-a `
+gcloud compute instances create <vm-name> `
+  --zone=<zone> `
   --machine-type=e2-micro `
   --image-family=ubuntu-2404-lts-amd64 --image-project=ubuntu-os-cloud `
   --boot-disk-size=30GB --boot-disk-type=pd-standard
@@ -26,7 +28,7 @@ No inbound ports are needed: Discord, Supabase, and the advisory feeds are all o
 gcloud services enable iap.googleapis.com
 gcloud compute firewall-rules create allow-ssh-from-iap --network=default --direction=INGRESS --action=ALLOW --rules=tcp:22 --source-ranges=35.235.240.0/20
 # Confirm SSH through IAP works before removing the open rules.
-gcloud compute ssh threatintel-gateway --zone=us-central1-a --tunnel-through-iap --command="echo ok"
+gcloud compute ssh <vm-name> --zone=<zone> --tunnel-through-iap --command="echo ok"
 gcloud compute firewall-rules delete default-allow-ssh default-allow-rdp
 ```
 
@@ -35,7 +37,7 @@ Every `gcloud compute ssh` and `scp` below then needs `--tunnel-through-iap`.
 ## 2. Prepare the VM
 
 ```powershell
-gcloud compute ssh threatintel-gateway --zone=us-central1-a --tunnel-through-iap
+gcloud compute ssh <vm-name> --zone=<zone> --tunnel-through-iap
 ```
 
 On the VM:
@@ -54,7 +56,7 @@ From the repository folder in PowerShell:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File deploy\gcp\export-state.ps1
-gcloud compute scp "$env:USERPROFILE\openclaw-state.tgz" threatintel-gateway:openclaw-state.tgz --zone=us-central1-a --tunnel-through-iap
+gcloud compute scp "$env:USERPROFILE\openclaw-state.tgz" <vm-name>:openclaw-state.tgz --zone=<zone> --tunnel-through-iap
 Remove-Item "$env:USERPROFILE\openclaw-state.tgz"
 ```
 
@@ -108,7 +110,7 @@ gcloud projects add-iam-policy-binding $p --member="serviceAccount:budget-cap@$p
 gcloud iam service-accounts create budget-cap-build --project=$p
 gcloud projects add-iam-policy-binding $p --member="serviceAccount:budget-cap-build@$p.iam.gserviceaccount.com" --role=roles/cloudbuild.builds.builder --condition=None
 
-gcloud functions deploy budget-cap --gen2 --region=us-central1 --runtime=python312 --source=deploy/gcp/budget-cap --entry-point=stop_billing --trigger-topic=budget-cap --service-account=budget-cap@$p.iam.gserviceaccount.com --trigger-service-account=budget-cap@$p.iam.gserviceaccount.com --build-service-account=projects/$p/serviceAccounts/budget-cap-build@$p.iam.gserviceaccount.com --set-env-vars=TARGET_PROJECT_ID=$p --memory=256Mi --max-instances=1 --project=$p
+gcloud functions deploy budget-cap --gen2 --region=<region> --runtime=python312 --source=deploy/gcp/budget-cap --entry-point=stop_billing --trigger-topic=budget-cap --service-account=budget-cap@$p.iam.gserviceaccount.com --trigger-service-account=budget-cap@$p.iam.gserviceaccount.com --build-service-account=projects/$p/serviceAccounts/budget-cap-build@$p.iam.gserviceaccount.com --set-env-vars=TARGET_PROJECT_ID=$p --memory=256Mi --max-instances=1 --project=$p
 
 gcloud billing budgets update $budget --notifications-rule-pubsub-topic=projects/$p/topics/budget-cap --billing-project=$p
 ```
@@ -117,7 +119,7 @@ Test it without shutting anything down: a message with `"dryRun": true` is evalu
 
 ```powershell
 gcloud pubsub topics publish budget-cap --project=$p --message='{\"costAmount\":150,\"budgetAmount\":100,\"currencyCode\":\"INR\",\"dryRun\":true}'
-gcloud functions logs read budget-cap --gen2 --region=us-central1 --project=$p --limit=5
+gcloud functions logs read budget-cap --gen2 --region=<region> --project=$p --limit=5
 ```
 
 The log should say `DRY RUN: spend 150.0 reached budget 100.0; would disable billing`.
@@ -167,23 +169,23 @@ It turns on Discord auto-threads in the listed channels (which become the only o
 
 Two Linux accounts, so the bot never has administrator rights:
 
-- **`info_dokguru`** runs the gateway (a systemd user service, kept running by lingering). It has no sudo (`/etc/sudoers.d/zz-threatintel-bot-no-sudo` denies it, even if Google's guest agent adds it to `google-sudoers` again), is in no administrative group (`lxd`, `adm`, `docker`), and has no SSH key, so nobody logs in as it.
-- **`tiadmin`** is for people: SSH and sudo. Always connect as it, by name:
+- **`<bot-user>`** runs the gateway (a systemd user service, kept running by lingering). It has no sudo (`/etc/sudoers.d/zz-threatintel-bot-no-sudo` denies it, even if Google's guest agent adds it to `google-sudoers` again), is in no administrative group (`lxd`, `adm`, `docker`), and has no SSH key, so nobody logs in as it.
+- **`<admin-user>`** is for people: SSH and sudo. Always connect as it, by name:
 
 ```bash
-gcloud compute ssh tiadmin@threatintel-gateway --zone=us-central1-a --tunnel-through-iap
+gcloud compute ssh <admin-user>@<vm-name> --zone=<zone> --tunnel-through-iap
 ```
 
-A plain `gcloud compute ssh threatintel-gateway` would add your key for the bot account again; the sudo deny rule still holds, but remove the key from the project metadata afterwards. Run the bot's commands from `tiadmin` with `sudo -u info_dokguru`, for example:
+A plain `gcloud compute ssh <vm-name>` would add your key for the bot account again; the sudo deny rule still holds, but remove the key from the project metadata afterwards. Run the bot's commands from `<admin-user>` with `sudo -u <bot-user>`, for example:
 
 ```bash
-B=info_dokguru; U=$(id -u $B)
+B=<bot-user>; U=$(id -u $B)
 sudo -u $B XDG_RUNTIME_DIR=/run/user/$U systemctl --user status openclaw-gateway.service
 ```
 
 ## Everyday operations
 
-Commands run as the bot account (`sudo -u info_dokguru -H bash -l` from `tiadmin`):
+Commands run as the bot account (`sudo -u <bot-user> -H bash -l` from `<admin-user>`):
 
 | Task | Command (on the VM, as the bot account) |
 |---|---|
@@ -193,7 +195,7 @@ Commands run as the bot account (`sudo -u info_dokguru -H bash -l` from `tiadmin
 | Change plugin config | `openclaw config set plugins.entries.threatintel-ai-engine.config.<field> <value>`, then restart |
 | Back up the database now | `bash ~/ThreatIntel-AI/deploy/gcp/backup-db.sh && tail -1 ~/backups/backup.log` |
 
-The repository is private: the VM pulls it over SSH with a read-only deploy key (`~/.ssh/threatintel_deploy` of the bot account, listed under the repository's Settings, Deploy keys as "threatintel-gateway (read-only)"). It can fetch, never push. On a 1 GB VM, `npm ci` needs `NODE_OPTIONS=--max-old-space-size=1800`, and a build takes several minutes.
+The VM pulls the repository over SSH with a read-only deploy key (`~/.ssh/threatintel_deploy` of the bot account, listed under the repository's Settings, Deploy keys as "<vm-name> (read-only)"). It can fetch, never push. On a 1 GB VM, `npm ci` needs `NODE_OPTIONS=--max-old-space-size=1800`, and a build takes several minutes.
 
 Run `npm test` before deploying a version that changes the OpenClaw version: its delivery contract test must pass first.
 

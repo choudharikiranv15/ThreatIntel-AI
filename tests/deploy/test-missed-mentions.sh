@@ -11,10 +11,10 @@ trap 'rm -rf "$W"' EXIT
 failures=0; cases=0
 check() { cases=$((cases + 1)); if eval "$1"; then echo "  ✓ $2"; else failures=$((failures + 1)); echo "  ✗ $2"; fi; }
 
-BOT=1538204745137655858
+BOT=200000000000000001
 cat > "$W/page.json" << EOF
 { "payload": { "messages": [
-  { "id": "100", "channel_id": "9", "type": 0, "flags": 0, "timestamp": "2026-12-08T06:26:25.455000+00:00", "content": "<@$BOT> investigate 35.239.162.20", "author": { "username": "analyst", "bot": false }, "mentions": [ { "id": "$BOT" } ] },
+  { "id": "100", "channel_id": "9", "type": 0, "flags": 0, "timestamp": "2026-12-08T06:26:25.455000+00:00", "content": "<@$BOT> investigate 198.51.100.20", "author": { "username": "analyst", "bot": false }, "mentions": [ { "id": "$BOT" } ] },
   { "id": "101", "channel_id": "9", "type": 0, "flags": 32, "timestamp": "2026-12-08T06:23:00.000000+00:00", "content": "<@$BOT> answered in its thread", "author": { "username": "analyst", "bot": false }, "mentions": [ { "id": "$BOT" } ], "thread": { "id": "101" } },
   { "id": "102", "channel_id": "9", "type": 0, "flags": 0, "timestamp": "2026-12-08T06:24:00.000000+00:00", "content": "<@$BOT> answered with a reply", "author": { "username": "analyst", "bot": false }, "mentions": [ { "id": "$BOT" } ] },
   { "id": "103", "channel_id": "9", "type": 19, "flags": 0, "timestamp": "2026-12-08T06:24:05.000000+00:00", "content": "here you go", "author": { "username": "ThreatIntel AI", "bot": true }, "message_reference": { "message_id": "102" } },
@@ -25,7 +25,7 @@ cat > "$W/page.json" << EOF
 EOF
 
 out=$(node "$SCRIPT" "$BOT" 2026-12-08T06:22:00Z 2026-12-08T06:27:00Z "$W/page.json")
-check 'echo "$out" | grep -q "missed: 2026-12-08T06:26:25Z channel 9 message 100 from analyst: investigate 35.239.162.20"' "a mention in the restart window with no thread or reply is listed, without the mention markup"
+check 'echo "$out" | grep -q "missed: 2026-12-08T06:26:25Z channel 9 message 100 from analyst: investigate 198.51.100.20"' "a mention in the restart window with no thread or reply is listed, without the mention markup"
 check 'echo "$out" | grep -qx "missed mentions during the restart: 1"' "answered mentions (thread or reply), plain chat, join notices and messages outside the window are not"
 check '! echo "$out" | grep -q "<@"' "no mention markup or user ids in the output"
 

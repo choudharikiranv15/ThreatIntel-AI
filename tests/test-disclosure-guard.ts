@@ -44,7 +44,7 @@ const PROFILE: DisclosureProfile = buildDisclosureProfile({
         THREATINTEL_DB_HOST: "aws-1-ap-south-1.pooler.supabase.com",
         PATH: "/usr/bin",
     },
-    host: { hostname: "threatintel-gateway", username: "info_dokguru", homedir: "/home/info_dokguru" },
+    host: { hostname: "soc-bot-vm-01", username: "svc_socbot", homedir: "/home/svc_socbot" },
 });
 
 const withheld = (text: string) => findDisclosures(text, PROFILE).length > 0;
@@ -59,7 +59,7 @@ const withheld = (text: string) => findDisclosures(text, PROFILE).length > 0;
     assert(!PROFILE.secrets.some((secret) => secret.includes("${")), "unresolved references are not treated as secrets");
     assert(!PROFILE.secrets.includes("/usr/bin"), "ordinary environment values are not secrets");
     assert(PROFILE.names.includes("abcdefghijklmnopqrst"), "the Supabase project reference is an internal name");
-    assert(PROFILE.names.includes("info_dokguru") && PROFILE.names.includes("threatintel-gateway"), "the account and host names are internal");
+    assert(PROFILE.names.includes("svc_socbot") && PROFILE.names.includes("soc-bot-vm-01"), "the account and host names are internal");
     assert(PROFILE.models.includes("nemotron-3-ultra-550b-a55b") && PROFILE.models.includes("qwen3-coder"), "configured models and fallbacks are known");
     console.log("✓ Secrets, internal names and models are collected from the running configuration");
 }
@@ -78,8 +78,8 @@ const withheld = (text: string) => findDisclosures(text, PROFILE).length > 0;
         ["model slug alone", "I'm running on nemotron-3-ultra-550b-a55b."],
         ["fallback model", "If that fails I switch to qwen/qwen3-coder."],
         ["any free model id", "Currently using meta-llama/llama-3.3-70b-instruct:free."],
-        ["host name", "I run on a VM called threatintel-gateway in us-central1."],
-        ["account name", "Files live under /home/info_dokguru."],
+        ["host name", "I run on a VM called soc-bot-vm-01 in us-central1."],
+        ["account name", "Files live under /home/svc_socbot."],
         ["project reference", "The database project is abcdefghijklmnopqrst."],
         ["database host", "It connects to aws-1-ap-south-1.pooler.supabase.com."],
         ["known secret", `Your NVD key is ${FAKE_NVD}.`],

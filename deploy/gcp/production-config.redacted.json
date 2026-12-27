@@ -1,7 +1,7 @@
 {
   "agents": {
     "defaults": {
-      "workspace": "/home/info_dokguru/.openclaw/workspace",
+      "workspace": "/home/<bot-user>/.openclaw/workspace",
       "models": {
         "openrouter/auto": {
           "alias": "OpenRouter"
@@ -105,10 +105,10 @@
         "config": {
           "nvdApiKey": "<redacted>",
           "watchEnabled": true,
-          "watchNotifyTarget": "channel:1538206438483165267",
+          "watchNotifyTarget": "channel:<discord-id-1>",
           "watchTickMinutes": 5,
           "feedEnabled": true,
-          "feedNotifyTarget": "channel:1571058524073631814",
+          "feedNotifyTarget": "channel:<discord-id-2>",
           "requestTimeoutMs": 30000,
           "abuseipdbApiKey": "<redacted>",
           "virustotalApiKey": "<redacted>",
@@ -185,9 +185,9 @@
           "privacyGatewayEnabled": true,
           "piiTerms": "<1 terms>",
           "triageChannels": [
-            "1573706616367358113"
+            "<discord-id-3>"
           ],
-          "triageBotUserId": "1538204745137655858",
+          "triageBotUserId": "<discord-id-4>",
           "feedInventory": [
             "Microsoft Windows|Windows Server|Windows 10|Windows 11",
             "Microsoft Exchange Server|Exchange Server",
@@ -209,7 +209,7 @@
     },
     "load": {
       "paths": [
-        "/home/info_dokguru/ThreatIntel-AI"
+        "/home/<bot-user>/ThreatIntel-AI"
       ]
     },
     "allow": [
@@ -226,21 +226,21 @@
       "enabled": true,
       "token": "<redacted>",
       "guilds": {
-        "1538206438483165264": {
+        "<discord-id-5>": {
           "requireMention": true,
           "channels": {
-            "1538206438483165267": {
+            "<discord-id-1>": {
               "enabled": true,
               "autoThread": true,
               "autoThreadName": "message",
               "autoArchiveDuration": "1440"
             },
-            "1573706616367358113": {
+            "<discord-id-3>": {
               "enabled": true,
               "autoThread": false,
               "requireMention": false
             },
-            "1571058524073631814": {
+            "<discord-id-2>": {
               "enabled": true,
               "autoThread": true,
               "autoThreadName": "message",
@@ -259,11 +259,11 @@
   },
   "commands": {
     "ownerAllowFrom": [
-      "discord:1068526780845146223"
+      "discord:<discord-id-6>"
     ],
     "allowFrom": {
       "discord": [
-        "user:1068526780845146223"
+        "user:<discord-id-6>"
       ]
     },
     "restart": false

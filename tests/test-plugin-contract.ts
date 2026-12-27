@@ -1025,7 +1025,7 @@ Upgrade to a fixed release.`;
     {
         const send = hooks.get("message_sending")!;
         const after = hooks.get("after_tool_call")!;
-        const where = { sessionKey: "agent:main:discord:channel:1573706616367358113" };
+        const where = { sessionKey: "agent:main:discord:channel:200000000000000003" };
         const out = buildHuntingQueries({ indicators: ["185.220.101.47"] }) as { queries: { query: string }[] };
         const query = out.queries[0]!.query;
 

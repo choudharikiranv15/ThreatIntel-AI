@@ -18,7 +18,7 @@ const cases: Array<{ error: unknown; forbidden: string[]; kept?: string[] }> = [
     { error: pgError('password authentication failed for user "threatintel_app.abcdefghijkl"', { code: "28P01" }), forbidden: ["threatintel_app", "abcdefghijkl"], kept: ["password authentication failed"] },
     { error: pgError("connect ECONNREFUSED 10.20.30.40:5432", { code: "ECONNREFUSED" }), forbidden: ["10.20.30.40"], kept: ["connect ECONNREFUSED"] },
     { error: pgError("connect ETIMEDOUT [2600:1f18:2148:bc00::1]:6543"), forbidden: ["2600:1f18", "6543"] },
-    { error: pgError('duplicate key value violates unique constraint "idx_analyst_feedback_active"', { code: "23505", detail: "Key (about, target, marked_by)=(indicator, 185.220.101.47, 1068526780845146223) already exists." }), forbidden: ["185.220.101.47", "1068526780845146223"], kept: ['constraint "idx_analyst_feedback_active"'] },
+    { error: pgError('duplicate key value violates unique constraint "idx_analyst_feedback_active"', { code: "23505", detail: "Key (about, target, marked_by)=(indicator, 185.220.101.47, 200000000000000002) already exists." }), forbidden: ["185.220.101.47", "200000000000000002"], kept: ['constraint "idx_analyst_feedback_active"'] },
     { error: pgError("Key (indicator)=(185.220.101.47) already exists."), forbidden: ["185.220.101.47"] },
     { error: pgError('invalid input syntax for type uuid: "not-a-real-uuid-jsmith"', { code: "22P02", where: "SELECT * FROM x WHERE requested_by = 'jsmith'" }), forbidden: ["jsmith", "not-a-real-uuid"], kept: ["invalid input syntax for type uuid"] },
     { error: pgError("no pg_hba.conf entry for host \"34.122.10.5\", user \"postgres\", database \"threatintel\"", { code: "28000" }), forbidden: ["34.122.10.5", "postgres", "threatintel"] },
