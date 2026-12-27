@@ -221,6 +221,45 @@ const google = lookup("8.8.8.8", "ipv4", [
     assert(checkIndicatorIntegrity(ambiguous.text, two).changes.length === 0, "flagging is idempotent");
 }
 
+/* ---------------- s14 rerun: a shortened hash with two characters swapped ---------------- */
+{
+    const SHA = "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f";
+    const known: KnownIndicators = new Map();
+    addKnownIndicators(known, `attachment: reset_tool.zip SHA256 ${SHA}. Three other users received it.`, true);
+    const check = (text: string) => checkIndicatorIntegrity(text, known);
+
+    // The answer as it was sent on 2026-12-27.
+    const sent = "- **Attachment (`reset_tool.zip`, SHA256 `275a021bbfb6489e54d471899f7db9d1663fc695ec2ef...`)**: Flagged by 66 of 68 engines.";
+    const fixed = check(sent);
+    assert(fixed.text === sent.replace("275a021bbfb6489e54d471899f7db9d1663fc695ec2ef...", SHA), `s14: the shortened hash with two characters swapped becomes the full hash: ${fixed.text}`);
+    assert(fixed.changes.length === 1 && fixed.changes[0].kind === "corrected" && /shortened SHA256 had 2 characters different from the one you gave/.test(fixed.changes[0].text), `s14: one correction, explained: ${JSON.stringify(fixed.changes)}`);
+    assert(check(fixed.text).changes.length === 0, "s14: the corrected answer passes the check");
+
+    // Correct abbreviations are left exactly as written: a start, a start and an end, the … character.
+    for (const ok of ["SHA256 275a021bbfb6489e... is the zip.", "SHA256 `275a021b…651fd0f` is the zip.", "Hash 275a021bbfb6489e54d4... flagged."]) {
+        const out = check(ok);
+        assert(out.text === ok && out.changes.length === 0, `a correct abbreviation is left alone: ${ok} -> ${JSON.stringify(out.changes)}`);
+    }
+
+    // A wrong end after the ellipsis is caught too.
+    const tail = check("SHA256 275a021b…651fdf0 is the zip.");
+    assert(tail.text === `SHA256 ${SHA} is the zip.` && tail.changes[0]?.kind === "corrected", `a wrong tail is corrected: ${tail.text}`);
+
+    // Far from every known hash: someone else's value, left alone. Words and URLs are not hashes.
+    for (const other of ["Compare 9f86d081884c7d65... from another case.", "The page said deadbeefcafe... and stopped.", "See https://example.org/275a021bbfb6489e54d4...", "It was effacedfeed... gone."]) {
+        const out = check(other);
+        assert(out.text === other && out.changes.length === 0, `not a copy of a known hash: ${other} -> ${JSON.stringify(out.changes)}`);
+    }
+
+    // Close to two known hashes: flagged, never guessed, and only once.
+    const two: KnownIndicators = new Map();
+    addKnownIndicators(two, `${SHA} and 275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651ffff`, true);
+    const ambiguous = checkIndicatorIntegrity("SHA256 275a021bbfb6489e54d471899f7db9d1663fc695ec2ef... seen.", two);
+    assert(ambiguous.changes[0]?.kind === "flagged" && ambiguous.text.includes(`ec2ef... ${UNVERIFIED_MARK}`), `two candidates: flagged: ${ambiguous.text}`);
+    assert(checkIndicatorIntegrity(ambiguous.text, two).changes.length === 0, "flagging a shortened hash is idempotent");
+    console.log("✓ Shortened hashes are compared with the known ones: copies gone wrong are restored, abbreviations and other values left alone");
+}
+
 /* ---------------- Q9: ATT&CK, source-stated apart from labelled hypotheses (F4) ---------------- */
 {
     const seen = new Set(["T1566.002"]);

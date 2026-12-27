@@ -529,6 +529,40 @@ export function codeSpans(text: string): Array<[number, number]> {
 
 export const UNVERIFIED_MARK = "(⚠ not an exact match for any indicator you gave or a tool returned)";
 
+/*
+ * SOC rerun s14 (2026-12-27): the answer shortened the attachment's SHA-256 to
+ * "275a…fc695ec2ef..." where the hash reads "…fc695ec2fe…", two characters
+ * swapped. A shortened hash (8 or more hex characters, at least one a digit,
+ * before an ellipsis, optionally with a tail after it) is compared with the
+ * known hashes' start and end: a correct abbreviation is left alone; one
+ * within two characters of exactly one known hash becomes that full hash;
+ * one close to several is flagged; one close to nothing is left alone.
+ */
+const SHORT_HASH_TOKEN = /(?<![a-z0-9])([a-f0-9]{8,63})(?:\.{3}|…)([a-f0-9]{4,56})?(?![a-z0-9])/gi;
+
+type ShortHash = { raw: string; index: number; head: string; tail: string };
+
+function shortHashes(text: string): ShortHash[] {
+    const urls = [...text.matchAll(URL_TOKEN)].map((m) => [m.index, m.index + m[0].length] as const);
+    const out: ShortHash[] = [];
+
+    for (const match of text.matchAll(SHORT_HASH_TOKEN)) {
+        const head = match[1].toLowerCase();
+        const tail = (match[2] ?? "").toLowerCase();
+
+        if (!/\d/.test(head + tail) || urls.some(([start, end]) => match.index >= start && match.index < end)) continue;
+        out.push({ raw: match[0], index: match.index, head, tail });
+    }
+
+    return out;
+}
+
+/** Characters that differ between a shortened hash and a full one, or null when the full one is too short to be it. */
+function shortDistance(short: ShortHash, full: string): number | null {
+    if (short.head.length + short.tail.length >= full.length) return null;
+    return hamming(short.head, full.slice(0, short.head.length)) + (short.tail ? hamming(short.tail, full.slice(-short.tail.length)) : 0);
+}
+
 export type IntegrityResult = { text: string; changes: Change[] };
 
 /** Where a mark after an indicator goes: past the end of a markdown link target, so the link still works. */
@@ -580,6 +614,32 @@ export function checkIndicatorIntegrity(answer: string, known: ReadonlyMap<strin
             category: "indicator",
             text: `${token.raw} is close to ${matches.length === 1 ? matches[0][1].exact : `${matches.length} known indicators`} but matches none exactly; left as written for you to check.`,
         });
+    }
+
+    const hashes = entries.filter(([, entry]) => isHash(entry.kind));
+
+    for (const short of hashes.length ? shortHashes(answer) : []) {
+        const end = short.index + short.raw.length;
+
+        // Already handled as a full-length hash, or already marked.
+        if (edits.some((e) => e.index < end && short.index < e.index + Math.max(e.length, 1)) || answer.startsWith(` ${UNVERIFIED_MARK}`, end)) continue;
+
+        const scored = hashes.map(([norm, entry]) => ({ entry, off: shortDistance(short, norm) })).filter((s): s is { entry: KnownIndicator; off: number } => s.off !== null);
+
+        if (scored.some((s) => s.off === 0)) continue;
+
+        const close = scored.filter((s) => s.off <= 2);
+
+        if (close.length === 1) {
+            const { entry, off } = close[0];
+            edits.push({ index: short.index, length: short.raw.length, text: entry.exact });
+            changes.push({ kind: "corrected", category: "indicator", text: `${short.raw} → ${entry.exact}: the shortened ${entry.kind.toUpperCase()} had ${off} character${off > 1 ? "s" : ""} different from the one ${entry.fromUser ? "you gave" : "a tool returned"}.` });
+        } else if (close.length > 1) {
+            const inCode = code.some(([start, stop]) => short.index >= start && short.index < stop);
+
+            if (!inCode) edits.push({ index: end, length: 0, text: ` ${UNVERIFIED_MARK}` });
+            changes.push({ kind: "flagged", category: "indicator", text: `${short.raw} is close to ${close.length} known hashes but matches none exactly; left as written for you to check.` });
+        }
     }
 
     let text = answer;
