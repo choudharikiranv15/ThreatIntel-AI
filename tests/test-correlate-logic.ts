@@ -152,7 +152,8 @@ function testAlertList(): void {
     ].join("\n"), `order and gaps as written: ${JSON.stringify((unknown as { localTimeline?: string[] }).localTimeline)}`);
     assert(unknown.notes.some((n) => /4 time\(s\) such as "2026-12-09 07:58:00" have no timezone/.test(n) && /call again with logTimezone/.test(n)), `the note asks for the timezone: ${unknown.notes.join(" | ")}`);
     assert(!unknown.notes.some((n) => /No log record was recognised/.test(n)), "the list is recognised");
-    assert(Array.isArray(unknown.answerOutline), "an alert list is an analysis: it gets the outline");
+    assert(Array.isArray(unknown.answerOutline) && unknown.answerOutline.some((l) => /Before the first heading, answer the question asked/.test(l)), "an alert list is an analysis: it gets the outline");
+    assert(unknown.answerOutline!.some((l) => /Critical only when the records show the harm already happened at scale/.test(l) && /at most High/.test(l)), "the outline bounds Critical");
     assert(unknown.correlations.length === 0 && unknown.rules.some((r) => /no correlation status to report/.test(r)), "no pairs to correlate, so no status");
 
     const utc = correlateEvents(list, { logTimezone: "UTC" });
@@ -177,7 +178,7 @@ function testAlertList(): void {
     const prose = correlateEvents("Convert 2026-12-09T10:05:12+02:00 to UTC.\nAnd what is 2026-12-09T11:00:00Z in IST?");
     assert(prose.events.length === 2 && prose.answerOutline === undefined, `times inside sentences are not an alert list: ${prose.events.length}`);
     assert(correlateEvents(question("s08")).answerOutline === undefined, "s08, a time conversion, still gets no outline");
-    console.log("✓ Alert lists: read with the timezone unknown until stated, order and gaps by code, and the answer outline");
+    console.log("✓ Alert lists: read with the timezone unknown until stated, order and gaps by code, outline with a direct answer and a bounded severity");
 }
 
 /* What the records show, found by code; the clock reading; the answer outline (SOC re-run 2026-12-10). */

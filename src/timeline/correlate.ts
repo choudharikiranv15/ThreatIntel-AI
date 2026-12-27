@@ -215,12 +215,12 @@ export const NO_CONFIRMED_PAIR = "No pair or chain here is CONFIRMED.";
 export const ANSWER_SECTIONS = ["What the records show", "Correlation", "Disagreements and gaps", "Hypotheses", "Severity", "Next steps"] as const;
 
 const ANSWER_OUTLINE = [
-    "Write the answer under these bold headings, in this order. Leave out Correlation when there are no correlations.",
+    "Write the answer under these bold headings, in this order. Leave out Correlation when there are no correlations. Before the first heading, answer the question asked in one or two sentences: for example whether the events look related, what links them (the same user, host or IP) and the time from the first to the last exactly as the timeline gives it.",
     "**What the records show**: facts only, from observations, the timeline and the events, each with its event id and its UTC time or time difference exactly as given here.",
     "**Correlation**: each pair with its status exactly as given, and the clock reading when there is one. Never upgrade a status.",
     "**Disagreements and gaps**: every entry in disagreements, then any other records or sources that disagree (name each side), times with no timezone, missing or unmatched records. Write 'None found' if there are none.",
     "**Hypotheses**: what it might mean (compromise, persistence, data access, who acted), each as a hypothesis with the evidence that would confirm or rule it out. ATT&CK techniques only here, as hypotheses tied to an event id.",
-    "**Severity**: one level (Low, Medium, High or Critical) and the reason, from the facts above.",
+    "**Severity**: one level (Low, Medium, High or Critical) and the reason, from the facts above. Critical only when the records show the harm already happened at scale (several accounts or hosts, data confirmed taken, ransomware, an administrator account taken over); while the compromise is a hypothesis, at most High.",
     "**Next steps**: concrete checks and containment actions, most urgent first.",
 ];
 
