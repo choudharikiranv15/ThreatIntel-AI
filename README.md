@@ -15,7 +15,7 @@ In security work, a confident wrong answer is worse than no answer. ThreatIntel 
 - When it does not know, it says so.
 - Answers are checked against the evidence before they are sent.
 
-It is tuned for a SOC protecting a **Bio/Pharma** organisation: lab systems, manufacturing and OT environments, and the security products such a team relies on.
+Its threat feed is tuned to the organisation it protects: the industry terms, lab, manufacturing and OT systems, and security products the team names in its configuration.
 
 ## What it helps with
 
