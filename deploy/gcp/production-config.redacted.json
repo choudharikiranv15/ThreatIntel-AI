@@ -253,8 +253,10 @@
         "mode": "off",
         "progress": {
           "toolProgress": false
-        }
-      }
+        },
+        "chunkMode": "newline"
+      },
+      "maxLinesPerMessage": 40
     }
   },
   "commands": {

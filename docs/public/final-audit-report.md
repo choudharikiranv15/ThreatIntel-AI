@@ -145,13 +145,14 @@ The cases were graded on the build current at the time (723ab3d to 28980b6); the
 | 2 | README says watchlist alerts have their own channel (F2) | Low (documentation) | README corrected |
 | 3 | Threat-model header out of date (1.3.0, 8 Dec) | Low (documentation) | Updated to 1.4.0, 26 Dec |
 | 4 | Log and alert correlation is not described in the README | Low (documentation) | Added to the README |
-| 5 | The gateway runtime (OpenClaw 2026.7.1-2) has published advisories in its dependency tree; the plugin's own runtime dependencies have none | Medium | An upgrade to OpenClaw 2026.11.35 is prepared and passes all tests and CI; it changes the production runtime and is pending a planned deployment |
-| 6 | Look-alike domain detection is not built (s14 partial) | Medium (capability) | Open, on the roadmap |
-| 7 | Long replies can split near Discord's 2000-character limit, leaving a short trailing message | Low | Open |
+| 5 | The gateway runtime (OpenClaw 2026.7.1-2) has published advisories in its dependency tree; the plugin's own runtime dependencies have none | Medium | An upgrade to OpenClaw 2026.11.35 passes all tests and CI, but its deployment on 26 Dec did not finish its state migration on the VM and was rolled back; it is kept for a later attempt on a larger VM |
+| 6 | Look-alike domain detection is not built (s14 partial) | Medium (capability) | Built and deployed in c2ad5d9 (27 Dec): named as an inference in lookups, triage and email checks; s04 passes and s14 names it (s14 stays partial for other reasons, item 12) |
+| 7 | Long replies can split near Discord's 2000-character limit, leaving a short trailing message | Low | Fixed in c2ad5d9 (27 Dec): replies split at paragraphs, headings stay with their sections; s16 arrived in three complete messages |
 | 8 | The model provider sometimes stops mid-answer; the bot then adds a note asking the analyst to continue | Low | Mitigated, not preventable by the bot |
 | 9 | Backups are kept on the VM only | Medium | Open (threat model item 2) |
-| 10 | The feed posted 1 threat item and 3 digests in 5 days, with 36 quiet notices | Observation | A quiet holiday week explains part of this; source health should be checked in the owner's health report |
+| 10 | The feed posted 1 threat item and 3 digests in 5 days, with 36 quiet notices | Observation | Source audit on 27 Dec: 16 of 18 sources healthy; ConnectWise is blocked from the server's cloud address, and The DFIR Report's posts are never ingested, likely because their publish dates fall outside the 3-day window. Most of the quiet is the scope rules: about 92% of new items rank below every priority |
 | 11 | Small VM: event-loop degradation reported by the watchdog | Low | Open (VM sizing decision) |
+| 12 | s14 rerun (27 Dec): a shortened hash in the answer had two characters swapped, the URL was not mentioned, and purging the message was not among the steps | Medium | Open |
 
 ## 8. How to reproduce
 
