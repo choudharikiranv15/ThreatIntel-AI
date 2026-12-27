@@ -28,7 +28,7 @@ const ALLOW = [
   "commands.**",
   "session.**",
   "gateway.bind", "gateway.port", "gateway.mode", "gateway.controlUi.enabled", "gateway.tailscale.mode", "gateway.nodes.commands.**", "gateway.nodes.denyCommands.**",
-  "channels.discord.enabled", "channels.discord.groupPolicy", "channels.discord.dmPolicy", "channels.discord.streaming.**",
+  "channels.discord.enabled", "channels.discord.groupPolicy", "channels.discord.dmPolicy", "channels.discord.streaming.**", "channels.discord.maxLinesPerMessage", "channels.discord.textChunkLimit",
   "channels.discord.guilds.*.requireMention", "channels.discord.guilds.*.channels.*.*",
   "plugins.allow.**", "plugins.deny.**", "plugins.load.paths.**",
   "plugins.entries.*.enabled",

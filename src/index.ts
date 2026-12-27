@@ -77,6 +77,7 @@ import { buildFeedbackTool, FEEDBACK_TOOL_DEFINITION } from "./feedback/feedback
 import { buildHuntingTool, HUNTING_TOOL_DEFINITION } from "./hunting/kql.js";
 import { buildCorrelateTool, CORRELATE_TOOL_DEFINITION } from "./timeline/tool.js";
 import { registerHuntingGuard } from "./hunting/guard.js";
+import { registerMessageSplit } from "./delivery/message-split.js";
 import { buildReportTool, REPORT_TOOL_DEFINITION } from "./report/weekly.js";
 import { cveTeamContext } from "./correlation/team-context.js";
 import { buildHealthTool, databaseHealthRecorder, HEALTH_TOOL_DEFINITION, modelChainFrom, registerHealthLog, setModelChain } from "./health/health.js";
@@ -1089,6 +1090,8 @@ entry.register = (api) => {
   registerAttachedEmailCapture(api as never);
   // Hunting queries reach chat exactly as the templates wrote them.
   registerHuntingGuard(api as never);
+  // Each heading stays with its section when a long reply is split into Discord messages.
+  registerMessageSplit(api as never);
   // Registered last and runs last, so nothing internal reaches chat.
   registerDisclosureGuard(api);
 
