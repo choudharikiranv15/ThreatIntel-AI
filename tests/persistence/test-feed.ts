@@ -596,7 +596,13 @@ async function testHuntingQueries(): Promise<void> {
     const [post, hunt] = rows;
 
     assert(rows.length === 2 && post.field === "feed" && hunt.field === "feed_hunt", `the post, then its hunting query: ${rows.map((r) => r.field).join(", ")}`);
-    assert(hunt.target === post.target && new Date(hunt.observed_at) > new Date(post.observed_at), "the query belongs to the post and is delivered after it");
+    // Compared in the database: the two times can be less than a millisecond apart, below a JavaScript Date's precision.
+    const { rows: [order] } = await db.query(
+        `SELECT (SELECT observed_at FROM public.watch_events WHERE channel = 'feed' AND field = 'feed_hunt' AND target = $1)
+              > (SELECT observed_at FROM public.watch_events WHERE channel = 'feed' AND field = 'feed' AND target = $1) AS after_post`,
+        [post.target],
+    );
+    assert(hunt.target === post.target && order.after_post === true, "the query belongs to the post and is delivered after it");
     assert(hunt.delivery_status === "pending" && hunt.message.includes("```kql") && hunt.message.includes('"CVE-2026-7101"') && hunt.message.includes("DeviceTvmSoftwareVulnerabilities"), "it waits in the outbox, a Defender exposure query for the CVE");
 
     /* The same cycle again: nothing new, no second query. */
