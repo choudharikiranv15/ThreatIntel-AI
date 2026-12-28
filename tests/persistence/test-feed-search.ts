@@ -164,6 +164,14 @@ async function testFilters(): Promise<void> {
     assert(keys(await feedStore.searchItems([], 30, 10, { alternatives: either, severities: ["high"] })) === "fortinet:high,fortinet:os", "alternatives with a severity filter");
     assert(keys(await feedStore.searchItems([], 30, 10, { alternatives: [...either, [likePattern("nothing"), likePattern("none")]] })) === "", "every list must match");
 
+    // Several names for one product: any one name, with every one of its terms.
+    const p = (term: string) => [likePattern(term)];
+    const byNames = (names: string[][][], extra: feedStore.SearchFilters = {}) => feedStore.searchItems([], 30, 10, { names, ...extra });
+    assert(keys(await byNames([[p("fortiweb")], [p("fortigate"), p("xss")]])) === "fortinet:med,fortinet:web", `any name: ${keys(await byNames([[p("fortiweb")], [p("fortigate"), p("xss")]]))}`);
+    assert(keys(await byNames([[p("stored"), p("nothing")]])) === "", "every term of a name");
+    assert(keys(await byNames([[p("fortiweb")], [[likePattern("nomatch"), likePattern("fortios")]]])) === "fortinet:os,fortinet:web", "a term by any of its patterns");
+    assert(keys(await byNames([[p("fortiweb")], [p("ssl-vpn")]], { severities: ["high"] })) === "fortinet:web", "names with a severity filter");
+
     console.log("✓ Severity and CISA KEV filters narrow the stored search; coverage still counts the whole window");
 }
 

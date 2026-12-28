@@ -15,6 +15,8 @@ import {
     likePattern,
     LIVE_READS_PER_HOUR,
     MAX_TERMS,
+    matchedName,
+    otherNameTerms,
     ownFeedsFor,
     parseQuery,
     rawItemMatches,
@@ -481,8 +483,42 @@ async function testProductFilters(): Promise<void> {
     console.log("✓ Product search: request words dropped, severity, CISA KEV and count filters on both places searched, the vendor's own feed named");
 }
 
+/* A product searched by the other names the model knows: Azure AD is now Microsoft Entra ID. */
+async function testOtherNames(): Promise<void> {
+    const azure = parseQuery("Azure AD").terms;
+    const names = otherNameTerms(["Microsoft Entra ID", "entra id", "Azure AD", "", 42, "the of", "Entra", "AAD", "Microsoft Entra", "Entra Connect"], azure);
+    assert(names.map((name) => name.name).join("|") === "Microsoft Entra ID|entra id|Entra|AAD|Microsoft Entra", `each name once, none the query, nothing empty, at most five: ${names.map((name) => name.name).join("|")}`);
+    assert(otherNameTerms("Entra ID", azure).length === 0 && otherNameTerms(undefined, azure).length === 0, "only a list is read");
+    assert(otherNameTerms(["x".repeat(500)], azure)[0].name.length === 60, "a name is capped");
+    assert(matchedName(raw({ itemKey: "m", title: "Microsoft Entra ID elevation of privilege" }), [{ name: "Azure AD", terms: azure }, ...names]) === "Microsoft Entra ID", "the first name that matches is reported");
+    assert(matchedName(raw({ itemKey: "n", title: "Okta Verify" }), [{ name: "Azure AD", terms: azure }, ...names]) === null, "no name, no match");
+
+    const calls: unknown[][] = [];
+    const rows = [row({ itemKey: "msrc:1", source: "msrc", title: "Microsoft Entra ID Elevation of Privilege Vulnerability", products: ["Microsoft Entra ID"] })];
+    const items = [raw({ itemKey: "thn:1", source: "thehackernews", title: "Azure AD tokens stolen", publishedAt: daysAgo(1) }), raw({ itemKey: "thn:2", source: "thehackernews", title: "Entra Connect sync flaw", publishedAt: daysAgo(1) })];
+    const result = await searchFeed(
+        { query: "Azure AD", otherNames: ["Microsoft Entra ID", "Entra ID"], checkSourcesNow: true },
+        { id: "a", isOwner: true },
+        deps({ sources: ["msrc", "thehackernews"], live: fixedReader(items), searchStored: async (...args) => { calls.push(args); return stored(rows); } }),
+    );
+    assert(JSON.stringify(calls[0]) === JSON.stringify([[], 30, 10, { names: [[["%azure%"], ["%ad%"]], [["%microsoft%"], ["%entra%"], ["%id%"]], [["%entra%"], ["%id%"]]] }]), `every name goes to the stored search: ${JSON.stringify(calls[0])}`);
+    assert(String(result.summary).startsWith('Found 1 item matching "Azure AD" or "Microsoft Entra ID", "Entra ID" in'), String(result.summary));
+    assert(JSON.stringify(result.otherNamesSearched) === JSON.stringify(["Microsoft Entra ID", "Entra ID"]), "the names searched are reported");
+    const collected = (result.collected as { items: Array<{ matchedAs: string | null }> }).items;
+    const now = (result.sourcesNow as { items: Array<{ title: string; matchedAs: string | null }> }).items;
+    assert(collected[0].matchedAs === "Microsoft Entra ID", `a stored item says which name matched: ${collected[0].matchedAs}`);
+    assert(now.length === 1 && now[0].title === "Azure AD tokens stolen" && now[0].matchedAs === "Azure AD", `current feeds match any name, and a related product (Entra Connect) is not one: ${JSON.stringify(now)}`);
+    assert(JSON.stringify((result.coverage as { ownFeedForQuery: string[] }).ownFeedForQuery) === JSON.stringify(["Microsoft"]), "the vendor's feed is found from any of the names");
+
+    const plain = await searchFeed({ query: "okta" }, { id: "a", isOwner: false }, deps({ searchStored: async (...args) => { calls.push(args); return stored([row({ itemKey: "okta:1", title: "Okta" })]); } }));
+    assert(plain.otherNamesSearched === undefined && !("matchedAs" in (plain.collected as { items: object[] }).items[0]), "without other names the result is as before");
+
+    console.log("✓ Other names: each searched like the query in both places, capped and deduplicated, and every item says which name it matched");
+}
+
 async function main(): Promise<void> {
     testQueries();
+    await testOtherNames();
     await testProductFilters();
     await testLiveReader();
     await testStoredHit();

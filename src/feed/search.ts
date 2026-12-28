@@ -237,7 +237,61 @@ export type SearchParams = {
     minSeverity?: string;
     kevOnly?: boolean;
     limit?: number;
+    /** Other names of the product, from the model: former names, vendor-prefixed and family names. */
+    otherNames?: unknown;
 };
+
+export const MAX_OTHER_NAMES = 5;
+const OTHER_NAME_CHARS = 60;
+
+export type SearchName = { name: string; terms: string[] };
+
+/*
+ * The other names a product goes by, as the model knows them (Azure AD for
+ * Microsoft Entra ID): each searched like the query, each name once, none the
+ * same as the query. They widen what matches, so every item says which name
+ * it matched.
+ */
+export function otherNameTerms(otherNames: unknown, queryTerms: string[]): SearchName[] {
+    if (!Array.isArray(otherNames)) return [];
+    const seen = new Set([queryTerms.join(" ")]);
+    const names: SearchName[] = [];
+    for (const value of otherNames) {
+        if (typeof value !== "string") continue;
+        const name = value.replace(/\s+/g, " ").trim().slice(0, OTHER_NAME_CHARS);
+        const { terms } = parseQuery(name);
+        const key = terms.join(" ");
+        if (terms.length === 0 || seen.has(key)) continue;
+        seen.add(key);
+        names.push({ name, terms });
+        if (names.length === MAX_OTHER_NAMES) break;
+    }
+    return names;
+}
+
+/** The first name whose every term the item matches, or null. */
+export function matchedName(item: RawItem, names: SearchName[]): string | null {
+    return names.find((name) => rawItemMatches(item, name.terms))?.name ?? null;
+}
+
+/** A stored row in the shape matching reads (article text is not stored). */
+const rowAsItem = (row: store.SearchRow): RawItem => ({
+    source: row.source as FeedSourceId,
+    itemKey: row.itemKey,
+    title: row.title,
+    url: row.url,
+    publishedAt: row.publishedAt,
+    text: "",
+    cves: row.cves,
+    severity: row.severity,
+    exploitationClaim: null,
+    products: row.products,
+    platforms: row.platforms,
+    sectors: [],
+    iocs: row.iocs,
+    kevListed: false,
+    attack: row.attack,
+});
 
 const SEVERITY_RANK: Record<Severity, number> = { critical: 4, high: 3, medium: 2, low: 1, unknown: 0 };
 const RATED: Severity[] = ["critical", "high", "medium", "low"];
@@ -344,6 +398,8 @@ type LiveOutcome =
 
 export type SummaryInput = {
     query: string;
+    /** Other names the product was searched by. */
+    otherNames?: string[];
     /** The filters in words ("high or critical severity, in CISA KEV"), when any were set. */
     filters?: string;
     days: number;
@@ -359,7 +415,8 @@ export type SummaryInput = {
 /** The plain answer, written by code so a miss is always stated with its limits. */
 export function summarizeSearch(input: SummaryInput): string {
     const parts: string[] = [];
-    const quoted = `"${input.query}"${input.filters ? ` (${input.filters})` : ""}`;
+    const others = input.otherNames && input.otherNames.length > 0 ? ` or ${input.otherNames.map((name) => `"${name}"`).join(", ")}` : "";
+    const quoted = `"${input.query}"${others}${input.filters ? ` (${input.filters})` : ""}`;
     const scope = `what the feed collected from its ${input.sourceCount} trusted sources over the last ${input.days} days`;
     const stored = input.stored.status === "searched" ? input.stored.result : null;
     const storedMatches = stored?.total ?? 0;
@@ -426,6 +483,7 @@ export const HOW_TO_READ = [
     "This search says which articles mention something. For a CVE's details, investigate the CVE; for an indicator's reputation, look the indicator up.",
     "When matches exceed the items shown, say how many were not shown.",
     "For a product or vendor search, say from coverage whether the vendor's own advisories are among the sources; when they are not, say that matches come only from CISA, CISA KEV, research and news, so the list may be incomplete.",
+    "otherNamesSearched are names you gave, not names the sources confirmed: say the product was also searched by them, give each item's matchedAs, and treat an item matched only by another name with care if that name could mean something else.",
     "A severity filter leaves out items with no stated severity, such as CISA KEV entries; say so when it applies. kevOnly keeps items whose CVEs CISA KEV lists, as the feed recorded them.",
 ];
 
@@ -449,6 +507,11 @@ export async function searchFeed(params: SearchParams, requester: Requester, dep
         };
     }
 
+    const others = otherNameTerms(params.otherNames, terms);
+    const names: SearchName[] = [{ name: query, terms }, ...others];
+    const matchesAny = (item: RawItem) => names.some((name) => rawItemMatches(item, name.terms));
+    const asPatterns = (list: string[]) => list.map((term) => namesOf(term).map(likePattern));
+
     /* 1. What the feed collected. */
     let stored: StoredOutcome;
 
@@ -457,7 +520,9 @@ export async function searchFeed(params: SearchParams, requester: Requester, dep
         const alternatives = terms.filter((term) => namesOf(term).length > 1).map((term) => namesOf(term).map(likePattern));
         stored = {
             status: "searched",
-            result: await deps.searchStored(plain.map(likePattern), days, limit, { ...filters, ...(alternatives.length > 0 ? { alternatives } : {}) }),
+            result: others.length > 0
+                ? await deps.searchStored([], days, limit, { ...filters, names: names.map((name) => asPatterns(name.terms)) })
+                : await deps.searchStored(plain.map(likePattern), days, limit, { ...filters, ...(alternatives.length > 0 ? { alternatives } : {}) }),
         };
     } catch (error) {
         stored = { status: "unavailable", error: safeDatabaseError("Reading the feed's collected items", error) };
@@ -480,7 +545,7 @@ export async function searchFeed(params: SearchParams, requester: Requester, dep
             const shownKeys = new Set(stored.status === "searched" ? stored.result.rows.map((row) => row.itemKey) : []);
             const matches = reading.items
                 .filter((item) => !item.publishedAt || new Date(item.publishedAt).getTime() >= since)
-                .filter((item) => !shownKeys.has(item.itemKey) && rawItemMatches(item, terms))
+                .filter((item) => !shownKeys.has(item.itemKey) && matchesAny(item))
                 .filter((item) => (!severities || severities.includes(item.severity)) && (!kevOnly || inKev(item)))
                 .sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""));
             let collected: Set<string> | null = null;
@@ -506,13 +571,15 @@ export async function searchFeed(params: SearchParams, requester: Requester, dep
      * matches only by its summary, or is not collected, is new to the answer.
      */
     const inStoredCount = (item: RawItem) =>
-        live.status === "read" && stored.status === "searched" && live.collected?.has(item.itemKey) === true && rawItemMatches({ ...item, text: "" }, terms);
+        live.status === "read" && stored.status === "searched" && live.collected?.has(item.itemKey) === true && matchesAny({ ...item, text: "" });
     const liveNew = liveMatches.filter((item) => !inStoredCount(item));
     const liveNotCollected = live.status === "read" && live.collected ? liveNew.filter((item) => !live.collected!.has(item.itemKey)).length : 0;
 
-    const ownFeeds = ownFeedsFor(terms, deps.sources);
+    const ownFeeds = ownFeedsFor(names.flatMap((name) => name.terms), deps.sources);
+    const matchedAs = (item: RawItem) => (others.length > 0 ? { matchedAs: matchedName(item, names) } : {});
     const summary = summarizeSearch({
         query,
+        ...(others.length > 0 ? { otherNames: others.map((name) => name.name) } : {}),
         ...(filterWords ? { filters: filterWords } : {}),
         days,
         sourceCount: deps.sources.length,
@@ -530,6 +597,7 @@ export async function searchFeed(params: SearchParams, requester: Requester, dep
         query,
         terms,
         ...(dropped > 0 ? { termsNotUsed: dropped } : {}),
+        ...(others.length > 0 ? { otherNamesSearched: others.map((name) => name.name) } : {}),
         ...(terms.some((term) => namesOf(term).length > 1)
             ? { alsoSearchedAs: Object.fromEntries(terms.filter((term) => namesOf(term).length > 1).map((term) => [term, namesOf(term).slice(1)])) }
             : {}),
@@ -554,7 +622,7 @@ export async function searchFeed(params: SearchParams, requester: Requester, dep
                       matches: stored.result.total,
                       shown: storedRows.length,
                       retention: "Posted items are kept; items never posted are kept for 30 days after their source last listed them.",
-                      items: storedRows.map((row) => storedView(row, terms)),
+                      items: storedRows.map((row) => ({ ...storedView(row, terms), ...matchedAs(rowAsItem(row)) })),
                   }
                 : { status: "unavailable", error: stored.error },
         sourcesNow:
@@ -569,7 +637,7 @@ export async function searchFeed(params: SearchParams, requester: Requester, dep
                           .map((source) => ({ source: labelOf(source.source), error: source.error })),
                       matches: liveNew.length,
                       shown: Math.min(liveNew.length, limit),
-                      items: liveNew.slice(0, limit).map((item) => liveView(item, terms, live.collected ? live.collected.has(item.itemKey) : null)),
+                      items: liveNew.slice(0, limit).map((item) => ({ ...liveView(item, terms, live.collected ? live.collected.has(item.itemKey) : null), ...matchedAs(item) })),
                   }
                 : { status: live.status },
         times: TIMES_NOTE,
@@ -588,6 +656,7 @@ export const SEARCH_FEED_TOOL_DEFINITION = {
         "Set checkSourcesNow=true when the analyst asks for the latest or says something was just published.",
         "Pass the analyst's search words as query, without filler words; days sets how far back to search (default 30).",
         "For a product or vendor search ('FortiGate vulnerabilities this week', 'Exchange flaws added to CISA KEV this month', 'recent critical vCenter advisories'), put only the product or vendor in query and use the filters: minSeverity for a severity ('critical', or 'high' for high and critical), kevOnly=true for CISA KEV, days for the period, limit for how many to show.",
+        "When the product has other names, pass up to five in otherNames: its current and former names, the vendor-prefixed name and the system it runs (for 'Azure AD': 'Microsoft Entra ID', 'Entra ID'; for 'FortiGate': 'FortiOS'). Give only names you know refer to the same product, never related products.",
         "Start the answer from the result's summary and follow its howToRead rules. A miss covers only those sources, dates and fields; never present it as proof that nothing was reported or that something is safe.",
         "It cannot search the wider web.",
     ].join(" "),
@@ -613,6 +682,12 @@ export const SEARCH_FEED_TOOL_DEFINITION = {
         ),
         limit: Type.Optional(
             Type.Integer({ minimum: 1, maximum: MAX_ITEMS_SHOWN, default: MAX_ITEMS_SHOWN, description: "The most items to show from each place searched." }),
+        ),
+        otherNames: Type.Optional(
+            Type.Array(Type.String({ minLength: 1, maxLength: OTHER_NAME_CHARS }), {
+                maxItems: MAX_OTHER_NAMES,
+                description: "Other names of the same product, current or former (Azure AD and Microsoft Entra ID). An item matching any of them is found, and says which name it matched.",
+            }),
         ),
     }),
 } as const;

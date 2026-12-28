@@ -593,7 +593,15 @@ export type SearchFilters = {
     kevOnly?: boolean;
     /** Terms with other names ("fortigate" or "fortios"): each list needs one of its LIKE patterns to match. */
     alternatives?: string[][];
+    /**
+     * A product searched by several names (Azure AD, Microsoft Entra ID): an item matches when every
+     * term of any one name matches, a term by any of its patterns. Used instead of the plain patterns.
+     */
+    names?: string[][][];
 };
+
+/* Separates a name's terms; a LIKE pattern from likePattern never holds it either. */
+const TERM_SEPARATOR = "\u001e";
 
 /* Joins a term's patterns into one array element; a LIKE pattern from likePattern never holds it. */
 const ALTERNATIVE_SEPARATOR = "\u001f";
@@ -613,6 +621,13 @@ export async function searchItems(patterns: string[], days: number, limit: numbe
                    WHERE NOT EXISTS (
                        SELECT 1 FROM unnest(string_to_array(term.alternatives, chr(31))) AS one(pattern)
                        WHERE ${HAYSTACK} LIKE one.pattern))
+               AND ($7::text[] IS NULL OR EXISTS (
+                   SELECT 1 FROM unnest($7::text[]) AS name(terms)
+                   WHERE NOT EXISTS (
+                       SELECT 1 FROM unnest(string_to_array(name.terms, chr(30))) AS term(alternatives)
+                       WHERE NOT EXISTS (
+                           SELECT 1 FROM unnest(string_to_array(term.alternatives, chr(31))) AS one(pattern)
+                           WHERE ${HAYSTACK} LIKE one.pattern))))
              ORDER BY ${ITEM_DATE} DESC, f.item_key
              LIMIT $3`,
             [
@@ -623,6 +638,10 @@ export async function searchItems(patterns: string[], days: number, limit: numbe
                 filters.kevOnly === true,
                 filters.alternatives && filters.alternatives.length > 0
                     ? filters.alternatives.map((list) => list.filter((p) => !p.includes(ALTERNATIVE_SEPARATOR)).join(ALTERNATIVE_SEPARATOR))
+                    : null,
+                filters.names && filters.names.length > 0
+                    ? filters.names.map((terms) =>
+                        terms.map((list) => list.filter((p) => !p.includes(ALTERNATIVE_SEPARATOR) && !p.includes(TERM_SEPARATOR)).join(ALTERNATIVE_SEPARATOR)).join(TERM_SEPARATOR))
                     : null,
             ],
         ),
