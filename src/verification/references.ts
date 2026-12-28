@@ -107,6 +107,12 @@ function groupLine(title: string, first: string[], listed: string[], shown: numb
     return `- ${title}: ${links.join(", ")}${more > 0 ? ` and ${more} more in the NVD record` : ""}`;
 }
 
+/** The feed articles an investigate result names in teamContext.articleLinks, at most three. */
+function feedArticles(view: InvestigationView): string[] {
+    const links = (view as { teamContext?: { articleLinks?: unknown } | null }).teamContext?.articleLinks;
+    return Array.isArray(links) ? links.filter((url): url is string => typeof url === "string" && safeUrl(url)).slice(0, 3) : [];
+}
+
 /** The section for a CVE investigation, or null for any other target. */
 export function referencesSection(view: InvestigationView, listed?: ListedReferences): string | null {
     if (!/^CVE-\d{4}-\d{4,}$/i.test(view.target)) return null;
@@ -149,12 +155,14 @@ export function referencesSection(view: InvestigationView, listed?: ListedRefere
     const remediation = groupLine("Remediation", fixes, groups.remediation, SHOWN.remediation + fixes.length);
     if (remediation) lines.push(remediation);
 
-    const research = groupLine("Technical research", [], groups.research, SHOWN.research);
+    // Articles the threat feed collected about this CVE (the investigation's teamContext) come first.
+    const articles = feedArticles(view).map((url) => link(`feed: ${linkLabel(url)}`, url));
+    const research = groupLine("Technical research", articles, groups.research, SHOWN.research + articles.length);
     if (research) lines.push(research);
 
     const listedCount = groups.vendor.length + groups.remediation.length + groups.research.length;
     if (listedCount > 0) {
-        lines.push("-# Advisory, remediation and research links are the ones the NVD record lists, not opened by ThreatIntel AI; NVD's tags or the address decide the group.");
+        lines.push(`-# ${articles.length > 0 ? "Links marked feed are articles the threat feed collected. The other advisory" : "Advisory"}, remediation and research links are the ones the NVD record lists, not opened by ThreatIntel AI; NVD's tags or the address decide the group.`);
     }
 
     return [REFERENCES_HEADING, ...lines].join("\n");

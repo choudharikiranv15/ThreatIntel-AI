@@ -101,6 +101,11 @@ const variant = (summary: Partial<InvestigationView["summary"]>, providerResults
     assert(tagged.includes("- Vendor advisory: [Red Hat](<https://access.redhat.com/security/cve/CVE-2021-44228>), [logging.apache.org/log4j/2.x](<https://logging.apache.org/log4j/2.x/security.html>)\n"), `the Red Hat page once, the Apache advisory after it: ${tagged}`);
     assert(tagged.includes("- Remediation: [OSV package fixes](<https://osv.dev/vulnerability/CVE-2021-44228>), [github.com/apache/logging-log4j2](<https://github.com/apache/logging-log4j2/pull/608>)\n") && tagged.includes("- Technical research: [packetstormsecurity.com/files/165225](<http://packetstormsecurity.com/files/165225/x.html>)\n"), `tagged groups: ${tagged}`);
 
+    // The threat feed's own articles about the CVE lead the research group.
+    const withFeed = { ...log4shell, teamContext: { statement: "", articleLinks: ["https://www.bleepingcomputer.com/news/security/log4shell-x/", "javascript:alert(1)"] } } as InvestigationView;
+    const fed = referencesSection(withFeed, listed)!;
+    assert(fed.includes("- Technical research: [feed: www.bleepingcomputer.com/news/security](<https://www.bleepingcomputer.com/news/security/log4shell-x/>), ") && !fed.includes("javascript") && fed.includes("-# Links marked feed are articles the threat feed collected."), `feed articles first, unsafe ones dropped: ${fed}`);
+
     rememberReferences("cve-2021-44228", result.evidence);
     assert(JSON.stringify(referencesFor("CVE-2021-44228")) === JSON.stringify(listed), "the full list is kept by CVE");
     console.log("✓ The section: first-hand sources linked, listed links grouped and counted, missing and failed sources said");
