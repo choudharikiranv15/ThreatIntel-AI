@@ -6,7 +6,7 @@ Planned improvements and open items, in priority order. Nothing in this file is 
 
 | Order | Enhancement | New external dependency | Expected value | Today |
 |---|---|---|---|---|
-| 1 | EPSS integration | FIRST EPSS API (already called for CVE investigations) | Very high | Partly built |
+| 1 | EPSS integration | FIRST EPSS API (already called for CVE investigations) | Very high | Built, not yet deployed |
 | 2 | Bulk CVE comparison | None beyond the existing providers | Very high | Not built |
 | 3 | Categorised references | None | High | Not built |
 | 4 | Product-based search | Possibly none | High | Partly built (feed search) |
@@ -25,20 +25,22 @@ EPSS estimates the probability that a CVE is exploited in the wild in the next 3
 
 CVE B has the stronger case for urgent attention, subject to the organisation's own exposure.
 
-**Today:** CVE investigations call the FIRST EPSS API and report the probability, the percentile and the score date, labelled as an estimate and never as proof of exploitation. When EPSS has no score, the answer says so, and a failed call is reported as a limitation. Not built: EPSS on feed entries, and a fixed output block.
-
-**To do:**
-- Show EPSS in a fixed block in CVE answers (illustrative values):
+**Today (built, not yet deployed):**
+- CVE investigations call the FIRST EPSS API and report the probability, the percentile and the score date, labelled as an estimate and never as proof of exploitation. When EPSS has no score, the answer says so, and a failed call is reported as a limitation.
+- A CVE answer carries a fixed block, built by code from the investigation and added after the paragraph that names the CVE:
   ```
   Exploitation intelligence
-  - CVSS: 9.8 (Critical)
-  - EPSS: 84.2%, higher than 98.7% of scored CVEs
-  - CISA KEV: listed
-  - Source: FIRST EPSS, scored YYYY-MM-DD
+  - CVSS: 9.8 (Critical), CVSS 3.1, from nvd@nist.gov
+  - EPSS: 84.2%, the estimated chance of exploitation in the next 30 days
+  - EPSS percentile: 98.7th
+  - CISA KEV: listed, known to be exploited (catalog 2026.12.07)
+  - Source: FIRST EPSS, scored 2026-12-27; an estimate, not evidence of exploitation
   ```
-- Add EPSS to feed entries that name CVEs, where it does not slow the feed cycle.
-- Check that a stored investigation reused from the cache is refreshed when a newer EPSS score date exists.
-- Keep stating a missing or unavailable score explicitly.
+  A missing, failed or unchecked score is stated on its line, never left out.
+- A stored investigation whose EPSS check was made on an earlier UTC day is refreshed instead of reused, because FIRST rescores daily.
+- Feed posts list up to five of their CVEs with EPSS, and the CISA KEV digest adds the score next to each scored CVE, from one request per cycle. A failed request is said on the post. EPSS never changes what is selected.
+
+**To do:** nothing further planned; check the live posts and answers after the deploy.
 
 Do not build a combined risk score. Show each signal on its own and let analysts weigh them against their exposure.
 
