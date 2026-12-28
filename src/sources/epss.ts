@@ -120,11 +120,14 @@ export function percent(probability: number): string {
 
 /** 0.987 -> "98.7th", 0.21 -> "21st", 1 -> "100th". */
 export function percentileText(percentile: number): string {
-    const value = Number((percentile * 100).toFixed(1));
+    let text = (percentile * 100).toFixed(1);
+    // 0.99997 is the 99.997th, never rounded up to the 100th.
+    if (text === "100.0" && percentile < 1) text = (percentile * 100).toPrecision(6).replace(/0+$/, "");
+    const value = Number(text);
     const whole = Number.isInteger(value);
     const suffix = !whole || [11, 12, 13].includes(value % 100) ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[value % 10] ?? "th";
 
-    return `${whole ? value.toFixed(0) : value.toFixed(1)}${suffix}`;
+    return `${whole ? value.toFixed(0) : text.replace(/\.0$/, "")}${suffix}`;
 }
 
 /** At most this many CVEs in one request; the API pages at 100. */
