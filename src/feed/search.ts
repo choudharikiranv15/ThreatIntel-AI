@@ -7,7 +7,8 @@ import { toToolText } from "../tool-result.js";
 import type { FeedSettings } from "./runtime.js";
 import { createSourceFetcher, type SourceFetcher } from "./sources.js";
 import * as store from "./store.js";
-import { NEWS_SOURCES, RESEARCH_SOURCES, SOURCE_LABELS, type FeedSourceId, type Ioc, type RawItem } from "./types.js";
+import { BUNDLE_LIMIT } from "./classify.js";
+import { NEWS_SOURCES, RESEARCH_SOURCES, SOURCE_LABELS, type FeedSourceId, type Ioc, type RawItem, type Severity } from "./types.js";
 
 /*
  * Search what the feed's trusted sources have published, in two places:
@@ -54,6 +55,11 @@ const STOPWORDS = new Set([
     "what", "which", "with",
     "article", "articles", "feed", "feeds", "item", "items", "mention", "mentioned", "mentions", "news",
     "post", "posted", "posts", "published", "report", "reported", "reporting", "reports", "source", "sources",
+    // How a product search is asked ("vulnerabilities published for FortiGate in the last seven days"):
+    // the product is the search; severity, KEV and dates are filters of their own.
+    "advisories", "advisory", "bug", "bugs", "flaw", "flaws", "issue", "issues", "security", "vuln", "vulnerabilities",
+    "vulnerability", "vulns", "added", "day", "days", "last", "month", "months", "past", "today", "week", "weeks",
+    "year", "yesterday", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "fourteen", "thirty",
 ]);
 
 /** Lowercased and refanged, so "evil[.]com" and "hxxps://" match their plain forms. */
@@ -209,11 +215,59 @@ export function createLiveLimiter(perHour: number = LIVE_READS_PER_HOUR, now: ()
 
 /* --------------------------------- Search ---------------------------------- */
 
-export type SearchParams = { query: string; days?: number; checkSourcesNow?: boolean };
+/** Product search filters (to-do item 4): at least this severity, only CISA KEV, at most this many items. */
+export type SearchParams = {
+    query: string;
+    days?: number;
+    checkSourcesNow?: boolean;
+    minSeverity?: string;
+    kevOnly?: boolean;
+    limit?: number;
+};
+
+const SEVERITY_RANK: Record<Severity, number> = { critical: 4, high: 3, medium: 2, low: 1, unknown: 0 };
+const RATED: Severity[] = ["critical", "high", "medium", "low"];
+
+/** The severities at or above the one asked for, or undefined for no filter. */
+export function severitiesFrom(minSeverity: unknown): Severity[] | undefined {
+    const wanted = String(minSeverity ?? "").trim().toLowerCase() as Severity;
+    if (!RATED.includes(wanted)) return undefined;
+    return RATED.filter((severity) => SEVERITY_RANK[severity] >= SEVERITY_RANK[wanted]);
+}
+
+/*
+ * The vendors that one of the feed's sources publishes advisories for, by the
+ * names analysts use for them and their main products. A product search for
+ * any other vendor sees it only through CISA, CISA KEV, research and news.
+ */
+const OWN_FEED: Partial<Record<FeedSourceId, RegExp>> = {
+    msrc: /^(?:microsoft|msrc|windows|exchange|sharepoint|outlook|azure|entra|defender|hyper-v)$/,
+    paloalto: /^(?:palo|paloalto|pan-os|panos|globalprotect|prisma|cortex|xsoar)$/,
+    fortinet: /^(?:fortinet|forti[a-z]+)$/,
+    cisco: /^(?:cisco|webex|meraki|asa|ftd|firepower|ios-xe)$/,
+    aws: /^(?:aws|amazon)$/,
+    gcp: /^(?:gcp|gke)$/,
+    splunk: /^splunk$/,
+    okta: /^okta$/,
+    connectwise: /^(?:connectwise|screenconnect)$/,
+    chrome: /^(?:chrome|chromium)$/,
+    fluency: /^fluency$/,
+};
+
+/** Which of the configured sources is the searched vendor's own advisory feed. */
+export function ownFeedsFor(terms: string[], sources: FeedSourceId[]): FeedSourceId[] {
+    const joined = terms.join(" ");
+    return sources.filter((source) => {
+        const names = OWN_FEED[source];
+        return names !== undefined && (terms.some((term) => names.test(term)) || (source === "gcp" && /\bgoogle cloud\b/.test(joined)));
+    });
+}
 export type Requester = { id: string; isOwner: boolean };
 
 export type SearchDeps = {
-    searchStored: (patterns: string[], days: number, limit: number) => Promise<store.StoredSearch>;
+    searchStored: (patterns: string[], days: number, limit: number, filters?: store.SearchFilters) => Promise<store.StoredSearch>;
+    /** The CVEs in CISA KEV, for the sources' current feeds when only KEV items are asked for. */
+    kevCves?: () => Promise<ReadonlySet<string> | null>;
     storedKeys: (keys: string[]) => Promise<Set<string>>;
     live: LiveReader;
     limiter: LiveLimiter;
@@ -257,6 +311,7 @@ function liveView(item: RawItem, terms: string[], collected: boolean | null) {
         kind: kindOf(item.source),
         url: item.url,
         published: item.publishedAt,
+        severity: item.severity,
         collectedByFeed: collected,
         cves: item.cves.slice(0, MAX_LIST),
         products: item.products.slice(0, MAX_LIST),
@@ -275,6 +330,8 @@ type LiveOutcome =
 
 export type SummaryInput = {
     query: string;
+    /** The filters in words ("high or critical severity, in CISA KEV"), when any were set. */
+    filters?: string;
     days: number;
     sourceCount: number;
     feedEnabled: boolean;
@@ -288,7 +345,7 @@ export type SummaryInput = {
 /** The plain answer, written by code so a miss is always stated with its limits. */
 export function summarizeSearch(input: SummaryInput): string {
     const parts: string[] = [];
-    const quoted = `"${input.query}"`;
+    const quoted = `"${input.query}"${input.filters ? ` (${input.filters})` : ""}`;
     const scope = `what the feed collected from its ${input.sourceCount} trusted sources over the last ${input.days} days`;
     const stored = input.stored.status === "searched" ? input.stored.result : null;
     const storedMatches = stored?.total ?? 0;
@@ -354,11 +411,21 @@ export const HOW_TO_READ = [
     "An item with collectedByFeed false is listed by its source but not yet in the feed's records; the next collection evaluates it. collectedByFeed null means the records could not be checked.",
     "This search says which articles mention something. For a CVE's details, investigate the CVE; for an indicator's reputation, look the indicator up.",
     "When matches exceed the items shown, say how many were not shown.",
+    "For a product or vendor search, say from coverage whether the vendor's own advisories are among the sources; when they are not, say that matches come only from CISA, CISA KEV, research and news, so the list may be incomplete.",
+    "A severity filter leaves out items with no stated severity, such as CISA KEV entries; say so when it applies. kevOnly keeps items whose CVEs CISA KEV lists, as the feed recorded them.",
 ];
 
 export async function searchFeed(params: SearchParams, requester: Requester, deps: SearchDeps): Promise<Record<string, unknown>> {
     const query = String(params.query ?? "").trim().slice(0, MAX_QUERY_CHARS);
     const days = Math.min(MAX_DAYS, Math.max(1, Math.trunc(Number(params.days ?? DEFAULT_DAYS)) || DEFAULT_DAYS));
+    const limit = Math.min(MAX_ITEMS_SHOWN, Math.max(1, Math.trunc(Number(params.limit ?? MAX_ITEMS_SHOWN)) || MAX_ITEMS_SHOWN));
+    const severities = severitiesFrom(params.minSeverity);
+    const kevOnly = params.kevOnly === true;
+    const filters = { ...(severities ? { severities } : {}), ...(kevOnly ? { kevOnly } : {}) };
+    const filterWords = [
+        severities ? (severities.length === 1 ? "critical severity" : `${severities[severities.length - 1]} severity or higher`) : null,
+        kevOnly ? "in CISA KEV" : null,
+    ].filter(Boolean).join(", ");
     const { terms, dropped } = parseQuery(query);
 
     if (terms.length === 0) {
@@ -372,7 +439,7 @@ export async function searchFeed(params: SearchParams, requester: Requester, dep
     let stored: StoredOutcome;
 
     try {
-        stored = { status: "searched", result: await deps.searchStored(terms.map(likePattern), days, MAX_ITEMS_SHOWN) };
+        stored = { status: "searched", result: await deps.searchStored(terms.map(likePattern), days, limit, filters) };
     } catch (error) {
         stored = { status: "unavailable", error: safeDatabaseError("Reading the feed's collected items", error) };
     }
@@ -386,11 +453,16 @@ export async function searchFeed(params: SearchParams, requester: Requester, dep
             live = { status: "limited" };
         } else {
             const { reading, reused } = await deps.live.read();
+            // KEV as the feed's evaluation decides it: a catalog entry, or a listed CVE outside a large bundle.
+            const kev = kevOnly ? ((await deps.kevCves?.().catch(() => null)) ?? null) : null;
+            const inKev = (item: RawItem) =>
+                item.kevListed || (kev !== null && item.cves.length <= BUNDLE_LIMIT && item.cves.some((cve) => kev.has(cve.toUpperCase())));
             const since = (deps.now?.() ?? new Date()).getTime() - Math.min(days, LIVE_WINDOW_DAYS) * 86_400_000;
             const shownKeys = new Set(stored.status === "searched" ? stored.result.rows.map((row) => row.itemKey) : []);
             const matches = reading.items
                 .filter((item) => !item.publishedAt || new Date(item.publishedAt).getTime() >= since)
                 .filter((item) => !shownKeys.has(item.itemKey) && rawItemMatches(item, terms))
+                .filter((item) => (!severities || severities.includes(item.severity)) && (!kevOnly || inKev(item)))
                 .sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""));
             let collected: Set<string> | null = null;
 
@@ -419,8 +491,10 @@ export async function searchFeed(params: SearchParams, requester: Requester, dep
     const liveNew = liveMatches.filter((item) => !inStoredCount(item));
     const liveNotCollected = live.status === "read" && live.collected ? liveNew.filter((item) => !live.collected!.has(item.itemKey)).length : 0;
 
+    const ownFeeds = ownFeedsFor(terms, deps.sources);
     const summary = summarizeSearch({
         query,
+        ...(filterWords ? { filters: filterWords } : {}),
         days,
         sourceCount: deps.sources.length,
         feedEnabled: deps.feedEnabled,
@@ -437,6 +511,12 @@ export async function searchFeed(params: SearchParams, requester: Requester, dep
         query,
         terms,
         ...(dropped > 0 ? { termsNotUsed: dropped } : {}),
+        ...(filterWords ? { filters: { minSeverity: severities?.[severities.length - 1] ?? null, kevOnly, limit } } : limit < MAX_ITEMS_SHOWN ? { filters: { limit } } : {}),
+        coverage: {
+            ownFeedForQuery: ownFeeds.map(labelOf),
+            vendorsWithOwnFeed: deps.sources.filter((source) => OWN_FEED[source] !== undefined).map(labelOf),
+            otherwise: "CISA advisories, CISA ICS, the CISA KEV catalog, research and news",
+        },
         searched: {
             sources: deps.sources.map(labelOf),
             days,
@@ -466,8 +546,8 @@ export async function searchFeed(params: SearchParams, requester: Requester, dep
                           .filter((source) => source.status === "failed")
                           .map((source) => ({ source: labelOf(source.source), error: source.error })),
                       matches: liveNew.length,
-                      shown: Math.min(liveNew.length, MAX_ITEMS_SHOWN),
-                      items: liveNew.slice(0, MAX_ITEMS_SHOWN).map((item) => liveView(item, terms, live.collected ? live.collected.has(item.itemKey) : null)),
+                      shown: Math.min(liveNew.length, limit),
+                      items: liveNew.slice(0, limit).map((item) => liveView(item, terms, live.collected ? live.collected.has(item.itemKey) : null)),
                   }
                 : { status: live.status },
         times: TIMES_NOTE,
@@ -485,6 +565,7 @@ export const SEARCH_FEED_TOOL_DEFINITION = {
         "It searches the items the feed collected (titles and the CVEs, products, platforms, indicators and ATT&CK techniques it extracted), and reads the sources' current feeds when that finds nothing or when checkSourcesNow is set.",
         "Set checkSourcesNow=true when the analyst asks for the latest or says something was just published.",
         "Pass the analyst's search words as query, without filler words; days sets how far back to search (default 30).",
+        "For a product or vendor search ('FortiGate vulnerabilities this week', 'Exchange flaws added to CISA KEV this month', 'recent critical vCenter advisories'), put only the product or vendor in query and use the filters: minSeverity for a severity ('critical', or 'high' for high and critical), kevOnly=true for CISA KEV, days for the period, limit for how many to show.",
         "Start the answer from the result's summary and follow its howToRead rules. A miss covers only those sources, dates and fields; never present it as proof that nothing was reported or that something is safe.",
         "It cannot search the wider web.",
     ].join(" "),
@@ -500,15 +581,26 @@ export const SEARCH_FEED_TOOL_DEFINITION = {
         checkSourcesNow: Type.Optional(
             Type.Boolean({ default: false, description: "Also read the sources' current feeds now, for the latest items." }),
         ),
+        minSeverity: Type.Optional(
+            Type.Union([Type.Literal("critical"), Type.Literal("high"), Type.Literal("medium"), Type.Literal("low")], {
+                description: "Only items of this severity or higher, as the source rated them. Items with no stated severity are left out.",
+            }),
+        ),
+        kevOnly: Type.Optional(
+            Type.Boolean({ default: false, description: "Only items whose CVEs are in the CISA KEV catalog, including the catalog's own entries." }),
+        ),
+        limit: Type.Optional(
+            Type.Integer({ minimum: 1, maximum: MAX_ITEMS_SHOWN, default: MAX_ITEMS_SHOWN, description: "The most items to show from each place searched." }),
+        ),
     }),
 } as const;
 
 type ToolContext = { senderIsOwner?: boolean; requesterSenderId?: string };
 
 /* One reader and one limit for every session, so readings are shared and limits hold across conversations. */
-let shared: { key: string; live: LiveReader; limiter: LiveLimiter } | null = null;
+let shared: { key: string; live: LiveReader; limiter: LiveLimiter; kevCves: () => Promise<ReadonlySet<string> | null> } | null = null;
 
-function sharedSearch(settings: FeedSettings): { live: LiveReader; limiter: LiveLimiter } {
+function sharedSearch(settings: FeedSettings): { live: LiveReader; limiter: LiveLimiter; kevCves: () => Promise<ReadonlySet<string> | null> } {
     const key = `${settings.sources.join(",")}|${settings.requestTimeoutMs}`;
 
     if (!shared || shared.key !== key) {
@@ -524,7 +616,13 @@ function sharedSearch(settings: FeedSettings): { live: LiveReader; limiter: Live
             pages: false,
         });
 
-        shared = { key, live: createLiveReader({ sources: settings.sources, fetchSource }), limiter: createLiveLimiter() };
+        // The catalog the KEV source has just read, cached for an hour: no request of its own.
+        const kevCves = async () => {
+            const { catalog } = await kevCatalog();
+            return new Set((catalog.vulnerabilities ?? []).map((entry) => entry.cveID?.toUpperCase() ?? "").filter(Boolean));
+        };
+
+        shared = { key, live: createLiveReader({ sources: settings.sources, fetchSource }), limiter: createLiveLimiter(), kevCves };
     }
 
     return shared;

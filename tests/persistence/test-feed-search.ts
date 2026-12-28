@@ -34,20 +34,24 @@ type Seed = {
     posted?: boolean;
     state?: string;
     priority?: string;
+    severity?: string;
+    exploitation?: string;
 };
 
 async function seed(item: Seed): Promise<void> {
     await db.query(
         `INSERT INTO public.feed_items (
              item_key, source, title, url, published_at, first_seen_at, cves, products, platforms, iocs,
-             attack_techniques, priority, confidence, content_hash, state, last_published_at, expires_at
+             attack_techniques, priority, confidence, content_hash, state, last_published_at, expires_at,
+             severity, exploitation
          ) VALUES (
              $1, $2, $3, $4,
              CASE WHEN $5::int IS NULL THEN NULL ELSE now() - make_interval(days => $5::int) END,
              now() - make_interval(days => $6::int),
              $7::text[], $8::text[], $9::text[], $10::jsonb, $11::text[], $12, 'high', 'test', $13,
              CASE WHEN $14::boolean THEN now() - make_interval(days => $6::int) ELSE NULL END,
-             now() + interval '3 days'
+             now() + interval '3 days',
+             $15, $16
          )`,
         [
             item.key,
@@ -64,6 +68,8 @@ async function seed(item: Seed): Promise<void> {
             item.priority ?? "P2",
             item.state ?? (item.posted ? "published" : "ignored"),
             item.posted === true,
+            item.severity ?? "unknown",
+            item.exploitation ?? "none",
         ],
     );
 }
@@ -130,6 +136,27 @@ async function testEscapingAndCoverage(): Promise<void> {
     console.log("✓ LIKE characters are literal, totals count every match, and coverage is reported even for a miss");
 }
 
+/* To-do item 4: the severity and CISA KEV filters, in SQL. */
+async function testFilters(): Promise<void> {
+    await reset();
+    await seed({ key: "fortinet:crit", source: "fortinet", title: "FortiGate SSL-VPN overflow", publishedDaysAgo: 1, severity: "critical", exploitation: "confirmed" });
+    await seed({ key: "fortinet:high", source: "fortinet", title: "FortiGate admin bypass", publishedDaysAgo: 2, severity: "high" });
+    await seed({ key: "fortinet:med", source: "fortinet", title: "FortiGate XSS", publishedDaysAgo: 3, severity: "medium", exploitation: "reported" });
+    await seed({ key: "cisa-kev:1", source: "cisa-kev", title: "Fortinet FortiGate added", publishedDaysAgo: 4, exploitation: "confirmed" });
+
+    const filtered = (severities?: string[], kevOnly?: boolean) =>
+        feedStore.searchItems([likePattern("fortigate")], 30, 10, { ...(severities ? { severities: severities as never } : {}), ...(kevOnly ? { kevOnly } : {}) });
+
+    assert(keys(await filtered()) === "cisa-kev:1,fortinet:crit,fortinet:high,fortinet:med", "no filter: every match");
+    assert(keys(await filtered(["critical", "high"])) === "fortinet:crit,fortinet:high", "severity: only those listed; unrated items left out");
+    assert(keys(await filtered(undefined, true)) === "cisa-kev:1,fortinet:crit", "KEV: confirmed exploitation only, reported is not enough");
+    const both = await filtered(["critical"], true);
+    assert(keys(both) === "fortinet:crit" && both.total === 1 && both.searched === 4, `both filters, with the window still counted whole: ${keys(both)} ${both.searched}`);
+    assert(keys(await feedStore.searchItems([likePattern("fortigate")], 30, 10, { severities: [] })) === "cisa-kev:1,fortinet:crit,fortinet:high,fortinet:med", "an empty severity list is no filter");
+
+    console.log("✓ Severity and CISA KEV filters narrow the stored search; coverage still counts the whole window");
+}
+
 async function testWholeSearch(): Promise<void> {
     await reset();
     await seed({ key: "dfir-report:collected", source: "dfir-report", title: "Akira ransomware intrusion", publishedDaysAgo: 2 });
@@ -186,6 +213,7 @@ async function main(): Promise<void> {
     try {
         await testFields();
         await testEscapingAndCoverage();
+        await testFilters();
         await testWholeSearch();
 
         console.log("Feed search database tests PASSED");

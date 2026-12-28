@@ -15,9 +15,11 @@ import {
     likePattern,
     LIVE_READS_PER_HOUR,
     MAX_TERMS,
+    ownFeedsFor,
     parseQuery,
     rawItemMatches,
     searchFeed,
+    severitiesFrom,
     type LiveReader,
     type LiveReading,
     type SearchDeps,
@@ -159,7 +161,7 @@ function testQueries(): void {
     assert(parseQuery("\"Akira\" ransomware!").terms.join(" ") === "akira ransomware", "quotes and punctuation around words are dropped");
     assert(parseQuery("the of a").terms.length === 0, "a query of filler words has no terms");
 
-    const many = parseQuery("one two three four five six seven eight");
+    const many = parseQuery("alpha bravo charlie delta echo foxtrot golf hotel");
 
     assert(many.terms.length === MAX_TERMS && many.dropped === 2, `terms are capped and the rest counted: ${many.terms.length}/${many.dropped}`);
 
@@ -427,8 +429,57 @@ async function testOnlyFeedDocumentsAreRead(): Promise<void> {
     console.log("✓ Reading the sources requests only their fixed feed addresses: no article page, no other site");
 }
 
+/* To-do item 4: a product search with severity, CISA KEV and count filters. */
+async function testProductFilters(): Promise<void> {
+    assert(parseQuery("vulnerabilities published for FortiGate in the last seven days").terms.join(" ") === "fortigate", `request words are not search terms: ${parseQuery("vulnerabilities published for FortiGate in the last seven days").terms.join(" ")}`);
+    assert(parseQuery("Microsoft Exchange vulnerabilities added to CISA KEV this month").terms.join(" ") === "microsoft exchange cisa kev", parseQuery("Microsoft Exchange vulnerabilities added to CISA KEV this month").terms.join(" "));
+    assert(severitiesFrom("high")?.join(",") === "critical,high" && severitiesFrom("Critical")?.join(",") === "critical" && severitiesFrom("low")?.length === 4, "a minimum severity keeps it and those above");
+    assert(severitiesFrom(undefined) === undefined && severitiesFrom("unknown") === undefined && severitiesFrom("severe") === undefined, "no filter for anything else");
+    assert(ownFeedsFor(["fortigate"], ["cisa-kev", "fortinet", "cisco"]).join() === "fortinet" && ownFeedsFor(["exchange"], ["msrc"]).join() === "msrc" && ownFeedsFor(["google", "cloud"], ["gcp"]).join() === "gcp", "the vendor's own feed is found from its products");
+    assert(ownFeedsFor(["vcenter"], ["cisa-kev", "fortinet", "msrc"]).length === 0 && ownFeedsFor(["fortigate"], ["cisa-kev"]).length === 0, "none for a vendor without one, or one not configured");
+
+    // The filters reach the stored search; the count limits what is shown.
+    const calls: unknown[][] = [];
+    const rows = [row({ itemKey: "fortinet:1", source: "fortinet", title: "FortiOS heap overflow", severity: "critical", exploitation: "confirmed", products: ["FortiGate"] })];
+    const narrowed = await searchFeed(
+        { query: "FortiGate", days: 7, minSeverity: "high", kevOnly: true, limit: 3 },
+        { id: "a", isOwner: false },
+        deps({ sources: ["cisa-kev", "fortinet"], searchStored: async (...args) => { calls.push(args); return stored(rows, 1); } }),
+    );
+    assert(JSON.stringify(calls[0]) === JSON.stringify([["%fortigate%"], 7, 3, { severities: ["critical", "high"], kevOnly: true }]), `stored search arguments: ${JSON.stringify(calls[0])}`);
+    assert(String(narrowed.summary).startsWith('Found 1 item matching "FortiGate" (high severity or higher, in CISA KEV) in what the feed collected from its 2 trusted sources over the last 7 days'), String(narrowed.summary));
+    assert(JSON.stringify(narrowed.filters) === JSON.stringify({ minSeverity: "high", kevOnly: true, limit: 3 }), `filters reported: ${JSON.stringify(narrowed.filters)}`);
+    const coverage = narrowed.coverage as { ownFeedForQuery: string[]; vendorsWithOwnFeed: string[] };
+    assert(coverage.ownFeedForQuery.join() === "Fortinet" && coverage.vendorsWithOwnFeed.join() === "Fortinet", `coverage: ${JSON.stringify(coverage)}`);
+
+    const plain = await searchFeed({ query: "okta" }, { id: "a", isOwner: false }, deps({ searchStored: async (...args) => { calls.push(args); return stored([row({ itemKey: "okta:1", title: "Okta" })]); } }));
+    assert(JSON.stringify(calls[1]) === JSON.stringify([["%okta%"], 30, 10, {}]) && plain.filters === undefined && String(plain.summary).startsWith('Found 1 item matching "okta" in'), `no filters by default: ${JSON.stringify(calls[1])}`);
+    const clamped = await searchFeed({ query: "okta", limit: 99, minSeverity: "severe" }, { id: "a", isOwner: false }, deps({ searchStored: async (...args) => { calls.push(args); return stored([]); } }));
+    assert(calls[2][2] === 10 && JSON.stringify(calls[2][3]) === "{}" && clamped.filters === undefined, `an out-of-range count is capped and an unknown severity ignored: ${JSON.stringify(calls[2])}`);
+
+    // The sources' current feeds are filtered the same way.
+    const items = [
+        raw({ itemKey: "fortinet:crit", source: "fortinet", title: "FortiGate SSL-VPN overflow", severity: "critical", cves: ["CVE-2026-1"] }),
+        raw({ itemKey: "fortinet:med", source: "fortinet", title: "FortiGate XSS", severity: "medium", cves: ["CVE-2026-2"] }),
+        raw({ itemKey: "cisa-kev:1", source: "cisa-kev", title: "Fortinet FortiGate added to KEV", severity: "unknown", kevListed: true, cves: ["CVE-2026-3"] }),
+        raw({ itemKey: "fortinet:bundle", source: "fortinet", title: "FortiGate bundle", severity: "critical", cves: Array.from({ length: 11 }, (_, i) => `CVE-2026-${100 + i}`) }),
+    ];
+    const kevCves = async () => new Set(["CVE-2026-1", "CVE-2026-100"]);
+    const liveKeys = async (params: Parameters<typeof searchFeed>[0], extra: Partial<SearchDeps> = {}) => {
+        const result = await searchFeed(params, { id: "a", isOwner: true }, deps({ sources: ["cisa-kev", "fortinet"], live: fixedReader(items), kevCves, ...extra }));
+        return ((result.sourcesNow as { items: Array<{ url: string }> }).items).map((item) => decodeURIComponent(item.url.split("/").pop()!)).sort().join(",");
+    };
+    assert(await liveKeys({ query: "fortigate", minSeverity: "high" }) === "fortinet:bundle,fortinet:crit", "severity filters the current feeds; unrated items are left out");
+    assert(await liveKeys({ query: "fortigate", kevOnly: true }) === "cisa-kev:1,fortinet:crit", "KEV: catalog entries and listed CVEs, not a large bundle");
+    assert(await liveKeys({ query: "fortigate", kevOnly: true }, { kevCves: async () => { throw new Error("down"); } }) === "cisa-kev:1", "without the catalog, only its own entries");
+    assert((await liveKeys({ query: "fortigate", limit: 1 })).split(",").length === 1, "the count limits the current feeds too");
+
+    console.log("✓ Product search: request words dropped, severity, CISA KEV and count filters on both places searched, the vendor's own feed named");
+}
+
 async function main(): Promise<void> {
     testQueries();
+    await testProductFilters();
     await testLiveReader();
     await testStoredHit();
     await testNotCollectedYet();

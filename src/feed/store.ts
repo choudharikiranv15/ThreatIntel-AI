@@ -587,17 +587,22 @@ const HAYSTACK = `replace(replace(replace(replace(lower(concat_ws(' ', f.title, 
 
 const ITEM_DATE = "coalesce(f.published_at, f.first_seen_at)";
 
+/** Narrower stored searches: only these severities, or only items whose exploitation CISA KEV confirms. */
+export type SearchFilters = { severities?: Severity[]; kevOnly?: boolean };
+
 /** Items in the window whose fields contain every pattern (LIKE patterns, already escaped). */
-export async function searchItems(patterns: string[], days: number, limit: number): Promise<StoredSearch> {
+export async function searchItems(patterns: string[], days: number, limit: number, filters: SearchFilters = {}): Promise<StoredSearch> {
     const [matches, coverage] = await Promise.all([
         db.query<ItemRow & { first_seen_at: Date; total: string }>(
             `SELECT f.*, count(*) OVER () AS total
              FROM public.feed_items f
              WHERE ${ITEM_DATE} >= now() - make_interval(days => $2::int)
                AND ${HAYSTACK} LIKE ALL ($1::text[])
+               AND ($4::text[] IS NULL OR f.severity = ANY ($4::text[]))
+               AND (NOT $5::boolean OR f.exploitation = 'confirmed')
              ORDER BY ${ITEM_DATE} DESC, f.item_key
              LIMIT $3`,
-            [patterns, days, limit],
+            [patterns, days, limit, filters.severities && filters.severities.length > 0 ? filters.severities : null, filters.kevOnly === true],
         ),
         db.query<{ searched: string; earliest: Date | null; latest: Date | null }>(
             `SELECT count(*) AS searched, min(${ITEM_DATE}) AS earliest, max(${ITEM_DATE}) AS latest
