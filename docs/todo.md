@@ -40,7 +40,9 @@ CVE B has the stronger case for urgent attention, subject to the organisation's 
 - A stored investigation whose EPSS check was made on an earlier UTC day is refreshed instead of reused, because FIRST rescores daily.
 - Feed posts list up to five of their CVEs with EPSS, and the CISA KEV digest adds the score next to each scored CVE, from one request per cycle. A failed request is said on the post. EPSS never changes what is selected.
 
-**To do:** nothing further planned; check the live posts and answers after the deploy.
+**Live (deployed 28 Dec in `37b8bfa`):** a CVE-2024-3400 answer carried the block (EPSS 99.999%, 100th percentile, scored 2026-12-27, CISA KEV listed). The model's own text also gave the score as 100.0%; the tool now asks for it as FIRST gives it (not yet deployed).
+
+**To do:** check the next feed cycle's posts.
 
 Do not build a combined risk score. Show each signal on its own and let analysts weigh them against their exposure.
 
@@ -69,7 +71,7 @@ The table is followed by known exploitation evidence, affected products, availab
 - The model reads a compact summary of each CVE (at most 2,400 characters). The full investigations are kept for the answer check, so a wrong figure for any compared CVE is corrected as it is for a single CVE.
 - A table built by code (CVSS, EPSS and its percentile, CISA KEV, one row per CVE in the order given, with no ranking) is added after the answer's first paragraph. A CVE whose investigation failed is shown as not available, with its error under the table.
 
-**To do:** check a live comparison after the deploy.
+**Live (deployed 28 Dec in `37b8bfa`):** CVE-2024-3400, CVE-2023-4966 and CVE-2021-44228 compared in one call, with the table after the first paragraph and the EPSS note under it.
 
 ### 3. Categorised references (P2)
 
@@ -91,7 +93,7 @@ References are kept with every fact. Grouping them by purpose makes an answer ea
 - The NVD record, Red Hat, CISA KEV, FIRST EPSS and OSV are linked as the investigation retrieved them. The other links are the ones the NVD record lists. They are grouped by NVD's reference tags (Vendor Advisory, Patch, Mitigation, Release Notes, Exploit) or, for records stored without tags, by the address, and are marked as not opened.
 - Each group shows at most three links (two for research), one per site before a second from any, and counts the rest. A source that failed or was not checked is said to be.
 
-**To do:** check a live answer after the deploy.
+**Live (deployed 28 Dec in `37b8bfa`):** the CVE-2024-3400 answer ended with the section: the NVD record, three Palo Alto Networks advisories, CISA KEV, FIRST EPSS and two research links. The KEV catalog page was also listed under research; it is now listed once (not yet deployed).
 
 ### 4. Product-based search (P1)
 
@@ -113,7 +115,11 @@ Example requests:
 - The result names the vendor's own advisory feed when one of the sources is it (Microsoft, Palo Alto Networks, Fortinet, Cisco, AWS, Google Cloud, Splunk, Okta, ConnectWise, Google Chrome, Fluency), found from the vendor or its main products. Any other vendor is seen only through CISA, CISA ICS, CISA KEV, research and news, and the answer says the list may be incomplete.
 - Request words ("vulnerabilities", "advisories", "last seven days") are not search terms.
 
-**To do:** check live product searches after the deploy.
+**Live (deployed 28 Dec in `37b8bfa`):**
+- "Were any Microsoft Exchange vulnerabilities added to CISA KEV in the last 90 days?" used the KEV filter and named the one CVE, added on 7 December, which a read-only check of the feed's records confirms.
+- "FortiGate vulnerabilities in the last 30 days, high severity or above" found nothing, although the feed held 13 high and critical Fortinet advisories from that period. Fortinet's titles name only the flaw and the items kept only "Fortinet" as the product. Fixed, not yet deployed: Fortinet items take their product names from the advisory text, and FortiGate and FortiOS are searched as one product.
+
+**To do:** deploy the fix and repeat the FortiGate search.
 
 Do not build a full CPE matching engine or an asset inventory.
 
