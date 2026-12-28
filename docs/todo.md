@@ -125,7 +125,11 @@ Example requests:
 - The FortiGate search still found nothing: the current feed names FortiOS, but its copy of an advisory already stored was dropped as counted.
 - Fixed, not yet deployed: short words match whole, and an item counts as already found only when the stored search had more matches than it showed.
 
-**To do:** deploy the fix and repeat both searches.
+**Live (deployed 28 Dec in `2c1a7f5`):**
+- FortiGate, high severity or above, 30 days: found "Missing release of memory after effective lifetime in iked" (FortiOS, CVSS 7.5, 9 December) in Fortinet's current feed, by FortiOS. Fortinet's feed confirms it is the only high or critical FortiOS advisory in that period; the others are for FortiManager, FortiAnalyzer, FortiSIEM and FortiMail. The answer said it was posted, but the result only says the feed has it; the tool's reading rules now say so (not yet deployed).
+- Azure AD, 30 days: five items, all about Entra ID, including Microsoft's CVE-2026-109489 advisory; the earlier false matches are gone.
+
+**To do:** after the next feed cycle refreshes the stored Fortinet items, check that the stored search finds them too.
 
 Do not build a full CPE matching engine or an asset inventory.
 
