@@ -7,7 +7,7 @@ Planned improvements and open items, in priority order. Nothing in this file is 
 | Order | Enhancement | New external dependency | Expected value | Today |
 |---|---|---|---|---|
 | 1 | EPSS integration | FIRST EPSS API (already called for CVE investigations) | Very high | Built, not yet deployed |
-| 2 | Bulk CVE comparison | None beyond the existing providers | Very high | Not built |
+| 2 | Bulk CVE comparison | None beyond the existing providers | Very high | Built, not yet deployed |
 | 3 | Categorised references | None | High | Not built |
 | 4 | Product-based search | Possibly none | High | Partly built (feed search) |
 
@@ -63,13 +63,13 @@ Example answer (illustrative data):
 
 The table is followed by known exploitation evidence, affected products, available fixes, missing information and references.
 
-**Today:** the investigation tool takes one CVE per call.
+**Today (built, not yet deployed):**
+- One request compares up to five CVEs. Duplicates are removed, the order given is kept, and any CVEs over the limit, or values that are not CVE IDs, are named in the answer.
+- Each CVE goes through the single-CVE investigation, with its reuse of recent investigations and its persistence, one at a time: no parallel bursts on the 1 GB VM and no separate model call per CVE.
+- The model reads a compact summary of each CVE (at most 2,400 characters). The full investigations are kept for the answer check, so a wrong figure for any compared CVE is corrected as it is for a single CVE.
+- A table built by code (CVSS, EPSS and its percentile, CISA KEV, one row per CVE in the order given, with no ranking) is added after the answer's first paragraph. A CVE whose investigation failed is shown as not available, with its error under the table.
 
-**To do:**
-- Accept up to five CVE IDs per request at first, with duplicates removed.
-- Reuse the single-CVE investigation and its cached evidence for each CVE.
-- Produce one combined answer, and keep each CVE's lookup failures visible in it.
-- On the current 1 GB VM: run the CVEs one at a time or with a small limit, never with unlimited parallelism, and never a separate model call per CVE.
+**To do:** check a live comparison after the deploy.
 
 ### 3. Categorised references (P2)
 
