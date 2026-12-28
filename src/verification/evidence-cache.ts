@@ -1,4 +1,5 @@
 import type { VendorImpactAssessment } from "../types.js";
+import { listedReferences, type ListedReferences } from "./references.js";
 
 /*
  * Tool results show only a few vendor rows, but a claim about one product must
@@ -44,4 +45,32 @@ export function vendorRowsFor(target: string): ProductRow[] | undefined {
 
 export function clearVendorRows(): void {
     rowsByTarget.clear();
+}
+
+/*
+ * The same for the links a CVE's evidence lists (to-do item 3): the tool result
+ * shows a few per source, the answer's Evidence and references section groups
+ * them all. Grouped here so only addresses are kept.
+ */
+const referencesByTarget = new Map<string, ListedReferences>();
+
+export function rememberReferences(
+    target: string,
+    evidence: ReadonlyArray<{ references?: unknown; sourceReferences?: unknown }>,
+): void {
+    const key = target.toUpperCase();
+
+    referencesByTarget.delete(key);
+    referencesByTarget.set(
+        key,
+        listedReferences(evidence.map((item) => ({ references: item.references ?? item.sourceReferences }))),
+    );
+
+    if (referencesByTarget.size > MAX_TARGETS) {
+        referencesByTarget.delete(referencesByTarget.keys().next().value as string);
+    }
+}
+
+export function referencesFor(target: string): ListedReferences | undefined {
+    return referencesByTarget.get(target.toUpperCase());
 }

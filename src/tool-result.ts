@@ -476,8 +476,9 @@ function render(source: ViewSource, tier: Tier): InvestigationView {
         inferences: source.inferences,
         evidence: source.evidence.map((item) => ({
             ...item,
+            // Tags only group the links in code (references.ts); the model is not shown them.
             references: capped(
-                classifyEvidenceReferences(item.references),
+                classifyEvidenceReferences(item.references.map(({ tags: _tags, ...reference }) => reference)),
                 tier.references,
             ),
         })),

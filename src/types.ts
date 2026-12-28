@@ -80,6 +80,8 @@ export type EvidenceReference = {
   title: string;
   url: string;
   retrieved: boolean;
+  /** The source's own labels for the link, such as NVD's "Vendor Advisory" or "Patch". */
+  tags?: string[];
 };
 
 export type Evidence = {

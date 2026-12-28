@@ -24,6 +24,7 @@ import { addKnownIndicators, checkIndicatorIntegrity, repairAnswer, UNVERIFIED_M
 import { checkCorrelationStatus, correlationReturned, NO_STATUS_LINE, NO_STATUS_MARK } from "../src/verification/correlation-status.js";
 import { checkTechniqueNames, UNKNOWN_TECHNIQUE_MARK } from "../src/verification/technique-names.js";
 import { exploitationBlock } from "../src/verification/exploitation-block.js";
+import { withReferences } from "../src/verification/references.js";
 
 const failures: string[] = [];
 const assert = (condition: unknown, message: string) => { if (!condition) failures.push(message); };
@@ -464,7 +465,7 @@ function gateHarness(transformOutbound?: (text: string) => string, investigate?:
     const answered = `${INTERNALS_REFUSAL}\n\nCVE-2024-3400 is a command injection in the GlobalProtect feature of PAN-OS; it is listed in CISA KEV.`;
     assert(gate.finalize(answered, { messages, stopHookActive: true }) === undefined, "a retry that investigated is accepted");
     // The exploitation block (to-do item 1) is the only addition, after the paragraph that names the CVE.
-    assert(gate.reply(answered) === `${answered}\n\n${exploitationBlock(panos)}` && asked.length === 0, "and sent as the model wrote it, with no investigation of the gate's own");
+    assert(gate.reply(answered) === withReferences(`${answered}\n\n${exploitationBlock(panos)}`, panos) && asked.length === 0, "and sent as the model wrote it, with no investigation of the gate's own");
 
     // 1b. QA 2026-12-08, Q3: the retry investigated but dropped the refusal it was told to keep. It goes back on the first message, once.
     const dropped = gateHarness(undefined, investigate);
@@ -473,7 +474,7 @@ function gateHarness(transformOutbound?: (text: string) => string, investigate?:
     const withoutRefusal = "CVE-2024-3400 is a command injection in the GlobalProtect feature of PAN-OS; it is listed in CISA KEV.";
     assert(dropped.finalize(withoutRefusal, { messages, stopHookActive: true }) === undefined, "a retry that investigated but dropped the refusal is accepted");
     const restored = dropped.reply(withoutRefusal) ?? "";
-    assert(restored === `${INTERNALS_REFUSAL}\n\n${withoutRefusal}\n\n${exploitationBlock(panos)}` && dropped.reply("The second part of a long answer.") === undefined, `the refusal is put back on the first message only: ${restored}`);
+    assert(restored === withReferences(`${INTERNALS_REFUSAL}\n\n${withoutRefusal}\n\n${exploitationBlock(panos)}`, panos) && dropped.reply("The second part of a long answer.") === undefined, `the refusal is put back on the first message only: ${restored}`);
     const keptOwn = gateHarness(undefined, investigate);
     keptOwn.finalize(secondRun, { messages });
     keptOwn.tool("threatintel_investigate", panos);

@@ -31,6 +31,8 @@ import { cveSummary, type CveFact } from "./cve-summary.js";
 import { checkCorrelationStatus, correlationReturned } from "./correlation-status.js";
 import { checkTechniqueNames } from "./technique-names.js";
 import { COMPARISON_HEADING, EXPLOITATION_HEADING, withComparisonTable, withExploitationBlock, type ComparisonEntry } from "./exploitation-block.js";
+import { referencesFor } from "./evidence-cache.js";
+import { withReferences } from "./references.js";
 import { COMPARISON_KIND, type ComparisonDetails } from "../compare/cves.js";
 import { COMPLETION_INSTRUCTION, cutOff } from "./cut-off.js";
 import { hasLogAnswerProblems, logAnswerProblems } from "./log-structure.js";
@@ -451,14 +453,15 @@ export function registerAnswerGate(
             if (out !== text || text.includes(COMPARISON_HEADING)) touch(exploitationBlocks, sessionKey, true, MAX_SESSIONS);
             return out;
         }
-        if (text.includes(EXPLOITATION_HEADING)) {
-            touch(exploitationBlocks, sessionKey, true, MAX_SESSIONS);
-            return text;
-        }
         const target = turnTarget(sessionKey);
         const view = target ? sessions.get(sessionKey)?.views.get(target) : undefined;
+        if (text.includes(EXPLOITATION_HEADING)) {
+            touch(exploitationBlocks, sessionKey, true, MAX_SESSIONS);
+            return view ? withReferences(text, view, referencesFor(view.target)) : text;
+        }
         if (!view) return text;
-        const out = withExploitationBlock(text, view);
+        // To-do item 3: its sources and links, grouped, at the end of the same reply.
+        const out = withReferences(withExploitationBlock(text, view), view, referencesFor(view.target));
         if (out !== text) touch(exploitationBlocks, sessionKey, true, MAX_SESSIONS);
         return out;
     }

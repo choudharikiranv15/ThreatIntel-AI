@@ -1,5 +1,6 @@
 import type {
   Evidence,
+  EvidenceReference,
   ProviderResult,
 } from "../types.js";
 import { ENGINE_VERSION } from "../version.js";
@@ -32,11 +33,7 @@ function isTimeoutError(error: unknown): boolean {
 
 function extractReferences(
   vulnerability: Record<string, unknown>,
-): Array<{
-  title: string;
-  url: string;
-  retrieved: boolean;
-}> {
+): EvidenceReference[] {
   const references =
     vulnerability.references;
 
@@ -44,11 +41,7 @@ function extractReferences(
     return [];
   }
 
-  const result: Array<{
-    title: string;
-    url: string;
-    retrieved: boolean;
-  }> = [];
+  const result: EvidenceReference[] = [];
 
   for (const reference of references) {
     if (
@@ -68,10 +61,18 @@ function extractReferences(
       continue;
     }
 
+    // NVD's labels (Vendor Advisory, Patch, Exploit...) let code group the links.
+    const tags = Array.isArray(object.tags)
+      ? object.tags
+        .filter((tag): tag is string => typeof tag === "string" && tag.length <= 40)
+        .slice(0, 8)
+      : [];
+
     result.push({
       title: url,
       url,
       retrieved: false,
+      ...(tags.length > 0 ? { tags } : {}),
     });
   }
 
