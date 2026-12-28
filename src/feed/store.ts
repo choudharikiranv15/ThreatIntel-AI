@@ -603,6 +603,17 @@ export type SearchFilters = {
 /* Separates a name's terms; a LIKE pattern from likePattern never holds it either. */
 const TERM_SEPARATOR = "\u001e";
 
+/*
+ * A pattern from termPattern: a LIKE pattern, or a short word (chr(2) and up to three letters or
+ * digits) matched as a whole word, so "ad" in "Azure AD" does not match "advisory" or "read".
+ */
+const WORD_MARK = "\u0002";
+const matchesPattern = (pattern: string) =>
+    `(CASE WHEN left(${pattern}, 1) = chr(2) THEN ${HAYSTACK} ~ ('(^|[^a-z0-9])' || substr(${pattern}, 2) || '([^a-z0-9]|$)') ELSE ${HAYSTACK} LIKE ${pattern} END)`;
+
+/** Only letters and digits follow the mark, so a word is never read as a regular expression. */
+const safePattern = (pattern: string) => (pattern.startsWith(WORD_MARK) && !/^\u0002[a-z0-9]{1,3}$/.test(pattern) ? pattern.slice(1) : pattern);
+
 /* Joins a term's patterns into one array element; a LIKE pattern from likePattern never holds it. */
 const ALTERNATIVE_SEPARATOR = "\u001f";
 
@@ -613,35 +624,35 @@ export async function searchItems(patterns: string[], days: number, limit: numbe
             `SELECT f.*, count(*) OVER () AS total
              FROM public.feed_items f
              WHERE ${ITEM_DATE} >= now() - make_interval(days => $2::int)
-               AND ${HAYSTACK} LIKE ALL ($1::text[])
+               AND NOT EXISTS (SELECT 1 FROM unnest($1::text[]) AS plain(pattern) WHERE NOT ${matchesPattern("plain.pattern")})
                AND ($4::text[] IS NULL OR f.severity = ANY ($4::text[]))
                AND (NOT $5::boolean OR f.exploitation = 'confirmed')
                AND NOT EXISTS (
                    SELECT 1 FROM unnest(coalesce($6::text[], '{}')) AS term(alternatives)
                    WHERE NOT EXISTS (
                        SELECT 1 FROM unnest(string_to_array(term.alternatives, chr(31))) AS one(pattern)
-                       WHERE ${HAYSTACK} LIKE one.pattern))
+                       WHERE ${matchesPattern("one.pattern")}))
                AND ($7::text[] IS NULL OR EXISTS (
                    SELECT 1 FROM unnest($7::text[]) AS name(terms)
                    WHERE NOT EXISTS (
                        SELECT 1 FROM unnest(string_to_array(name.terms, chr(30))) AS term(alternatives)
                        WHERE NOT EXISTS (
                            SELECT 1 FROM unnest(string_to_array(term.alternatives, chr(31))) AS one(pattern)
-                           WHERE ${HAYSTACK} LIKE one.pattern))))
+                           WHERE ${matchesPattern("one.pattern")}))))
              ORDER BY ${ITEM_DATE} DESC, f.item_key
              LIMIT $3`,
             [
-                patterns,
+                patterns.map(safePattern),
                 days,
                 limit,
                 filters.severities && filters.severities.length > 0 ? filters.severities : null,
                 filters.kevOnly === true,
                 filters.alternatives && filters.alternatives.length > 0
-                    ? filters.alternatives.map((list) => list.filter((p) => !p.includes(ALTERNATIVE_SEPARATOR)).join(ALTERNATIVE_SEPARATOR))
+                    ? filters.alternatives.map((list) => list.filter((p) => !p.includes(ALTERNATIVE_SEPARATOR)).map(safePattern).join(ALTERNATIVE_SEPARATOR))
                     : null,
                 filters.names && filters.names.length > 0
                     ? filters.names.map((terms) =>
-                        terms.map((list) => list.filter((p) => !p.includes(ALTERNATIVE_SEPARATOR) && !p.includes(TERM_SEPARATOR)).join(ALTERNATIVE_SEPARATOR)).join(TERM_SEPARATOR))
+                        terms.map((list) => list.filter((p) => !p.includes(ALTERNATIVE_SEPARATOR) && !p.includes(TERM_SEPARATOR)).map(safePattern).join(ALTERNATIVE_SEPARATOR)).join(TERM_SEPARATOR))
                     : null,
             ],
         ),

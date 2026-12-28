@@ -87,6 +87,19 @@ export function parseQuery(query: string): ParsedQuery {
 }
 
 /** A LIKE pattern matching the term anywhere, with LIKE's own characters escaped. */
+/* Terms this short match only as whole words: "ad" in "Azure AD" must not match "advisory". */
+const WORD_TERM = /^[a-z0-9]{1,3}$/;
+
+/** The stored search's pattern for a term: a whole-word mark for a short word, else a LIKE pattern. */
+export function termPattern(term: string): string {
+    return WORD_TERM.test(term) ? `\u0002${term}` : likePattern(term);
+}
+
+/** Whether folded text contains the term, a short word only as a whole word. */
+export function containsTerm(haystack: string, term: string): boolean {
+    return WORD_TERM.test(term) ? new RegExp(`(^|[^a-z0-9])${term}([^a-z0-9]|$)`).test(haystack) : haystack.includes(term);
+}
+
 export function likePattern(term: string): string {
     return `%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 }
@@ -110,7 +123,7 @@ export function rawItemMatches(item: RawItem, terms: string[]): boolean {
         [item.title, item.text, item.source, ...item.cves, ...item.products, ...item.platforms, ...(item.attack ?? []), ...item.iocs.map((ioc) => ioc.value)].join(" "),
     );
 
-    return terms.every((term) => namesOf(term).some((name) => haystack.includes(name)));
+    return terms.every((term) => namesOf(term).some((name) => containsTerm(haystack, name)));
 }
 
 export type SourceKind = "kev" | "advisory" | "research" | "news";
@@ -510,19 +523,19 @@ export async function searchFeed(params: SearchParams, requester: Requester, dep
     const others = otherNameTerms(params.otherNames, terms);
     const names: SearchName[] = [{ name: query, terms }, ...others];
     const matchesAny = (item: RawItem) => names.some((name) => rawItemMatches(item, name.terms));
-    const asPatterns = (list: string[]) => list.map((term) => namesOf(term).map(likePattern));
+    const asPatterns = (list: string[]) => list.map((term) => namesOf(term).map(termPattern));
 
     /* 1. What the feed collected. */
     let stored: StoredOutcome;
 
     try {
         const plain = terms.filter((term) => namesOf(term).length === 1);
-        const alternatives = terms.filter((term) => namesOf(term).length > 1).map((term) => namesOf(term).map(likePattern));
+        const alternatives = terms.filter((term) => namesOf(term).length > 1).map((term) => namesOf(term).map(termPattern));
         stored = {
             status: "searched",
             result: others.length > 0
                 ? await deps.searchStored([], days, limit, { ...filters, names: names.map((name) => asPatterns(name.terms)) })
-                : await deps.searchStored(plain.map(likePattern), days, limit, { ...filters, ...(alternatives.length > 0 ? { alternatives } : {}) }),
+                : await deps.searchStored(plain.map(termPattern), days, limit, { ...filters, ...(alternatives.length > 0 ? { alternatives } : {}) }),
         };
     } catch (error) {
         stored = { status: "unavailable", error: safeDatabaseError("Reading the feed's collected items", error) };
@@ -570,8 +583,11 @@ export async function searchFeed(params: SearchParams, requester: Requester, dep
      * count (just not among the items shown): not counted again. One that
      * matches only by its summary, or is not collected, is new to the answer.
      */
+    // Only when the stored search had matches it did not show: a collected item whose stored copy
+    // predates a parser change (Fortinet products, 28 Dec) matched nothing there and is new here.
+    const storedHasMore = stored.status === "searched" && stored.result.total > stored.result.rows.length;
     const inStoredCount = (item: RawItem) =>
-        live.status === "read" && stored.status === "searched" && live.collected?.has(item.itemKey) === true && matchesAny({ ...item, text: "" });
+        live.status === "read" && storedHasMore && live.collected?.has(item.itemKey) === true && matchesAny({ ...item, text: "" });
     const liveNew = liveMatches.filter((item) => !inStoredCount(item));
     const liveNotCollected = live.status === "read" && live.collected ? liveNew.filter((item) => !live.collected!.has(item.itemKey)).length : 0;
 

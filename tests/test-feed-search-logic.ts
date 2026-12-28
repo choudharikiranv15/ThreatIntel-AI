@@ -15,6 +15,7 @@ import {
     likePattern,
     LIVE_READS_PER_HOUR,
     MAX_TERMS,
+    containsTerm,
     matchedName,
     otherNameTerms,
     ownFeedsFor,
@@ -22,6 +23,7 @@ import {
     rawItemMatches,
     searchFeed,
     severitiesFrom,
+    termPattern,
     type LiveReader,
     type LiveReading,
     type SearchDeps,
@@ -501,7 +503,7 @@ async function testOtherNames(): Promise<void> {
         { id: "a", isOwner: true },
         deps({ sources: ["msrc", "thehackernews"], live: fixedReader(items), searchStored: async (...args) => { calls.push(args); return stored(rows); } }),
     );
-    assert(JSON.stringify(calls[0]) === JSON.stringify([[], 30, 10, { names: [[["%azure%"], ["%ad%"]], [["%microsoft%"], ["%entra%"], ["%id%"]], [["%entra%"], ["%id%"]]] }]), `every name goes to the stored search: ${JSON.stringify(calls[0])}`);
+    assert(JSON.stringify(calls[0]) === JSON.stringify([[], 30, 10, { names: [[["%azure%"], ["\u0002ad"]], [["%microsoft%"], ["%entra%"], ["\u0002id"]], [["%entra%"], ["\u0002id"]]] }]), `every name goes to the stored search, short words whole: ${JSON.stringify(calls[0])}`);
     assert(String(result.summary).startsWith('Found 1 item matching "Azure AD" or "Microsoft Entra ID", "Entra ID" in'), String(result.summary));
     assert(JSON.stringify(result.otherNamesSearched) === JSON.stringify(["Microsoft Entra ID", "Entra ID"]), "the names searched are reported");
     const collected = (result.collected as { items: Array<{ matchedAs: string | null }> }).items;
@@ -513,11 +515,45 @@ async function testOtherNames(): Promise<void> {
     const plain = await searchFeed({ query: "okta" }, { id: "a", isOwner: false }, deps({ searchStored: async (...args) => { calls.push(args); return stored([row({ itemKey: "okta:1", title: "Okta" })]); } }));
     assert(plain.otherNamesSearched === undefined && !("matchedAs" in (plain.collected as { items: object[] }).items[0]), "without other names the result is as before");
 
+    // Live check 28 Dec: "Azure AD" matched ASP.NET and ICS advisories through "ad" inside other words.
+    assert(!rawItemMatches(raw({ itemKey: "x", title: "Critical vulnerabilities in ASP.NET require immediate patching", text: "Azure customers should read the advisory" }), azure), "a short word matches only as a whole word");
+    assert(rawItemMatches(raw({ itemKey: "y", title: "Azure AD tokens stolen" }), azure) && rawItemMatches(raw({ itemKey: "z", title: "Flaw in Azure (AD) sync" }), azure), "but does as one, next to punctuation too");
+    assert(containsTerm("ad", "ad") && containsTerm("x ad", "ad") && !containsTerm("read", "ad") && containsTerm("advisory", "advisory"), "containsTerm");
+    assert(termPattern("ad") === "\u0002ad" && termPattern("okta") === "%okta%" && termPattern("a_v") === "%a\\_v%" && termPattern("7.4") === "%7.4%", "short words get the whole-word mark, others a LIKE pattern");
+
     console.log("✓ Other names: each searched like the query in both places, capped and deduplicated, and every item says which name it matched");
+}
+
+/*
+ * Live check 28 Dec: a Fortinet advisory stored before the parser named its products matched
+ * nothing stored, and the current feed's copy (which names FortiOS) was dropped as already counted.
+ */
+async function testStaleStoredCopy(): Promise<void> {
+    const advisory = raw({ itemKey: "fortinet:FG-IR-26-900", source: "fortinet", title: "Missing release of memory after effective lifetime in iked", severity: "high", products: ["Fortinet", "FortiOS"], text: "A vulnerability in FortiOS may allow..." });
+    const result = await searchFeed(
+        { query: "FortiGate", minSeverity: "high" },
+        { id: "a", isOwner: true },
+        deps({ sources: ["fortinet"], live: fixedReader([advisory]), searchStored: async () => stored([], 0), storedKeys: async () => new Set([advisory.itemKey]) }),
+    );
+    const now = result.sourcesNow as { matches: number; items: Array<{ title: string; collectedByFeed: boolean | null }> };
+    assert(now.matches === 1 && now.items[0].collectedByFeed === true, `found in the current feed and marked collected: ${JSON.stringify(now)}`);
+    assert(String(result.summary).includes("list 1 matching item"), String(result.summary));
+
+    // When the stored search showed every match it had, nothing else is "already counted" either.
+    const shown = row({ itemKey: "fortinet:other", source: "fortinet", title: "FortiOS heap overflow", products: ["Fortinet", "FortiOS"] });
+    const both = await searchFeed(
+        { query: "FortiOS", checkSourcesNow: true },
+        { id: "a", isOwner: true },
+        deps({ sources: ["fortinet"], live: fixedReader([advisory]), searchStored: async () => stored([shown], 1), storedKeys: async () => new Set([advisory.itemKey]) }),
+    );
+    assert((both.sourcesNow as { matches: number }).matches === 1, "all stored matches shown: the current feed's extra match is new");
+
+    console.log("✓ A stored copy from before a parser change does not hide the current feed's match");
 }
 
 async function main(): Promise<void> {
     testQueries();
+    await testStaleStoredCopy();
     await testOtherNames();
     await testProductFilters();
     await testLiveReader();

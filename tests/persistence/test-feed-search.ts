@@ -164,6 +164,11 @@ async function testFilters(): Promise<void> {
     assert(keys(await feedStore.searchItems([], 30, 10, { alternatives: either, severities: ["high"] })) === "fortinet:high,fortinet:os", "alternatives with a severity filter");
     assert(keys(await feedStore.searchItems([], 30, 10, { alternatives: [...either, [likePattern("nothing"), likePattern("none")]] })) === "", "every list must match");
 
+    // Short words match whole (live check 28 Dec: "ad" matched "advisory").
+    assert(keys(await feedStore.searchItems(["\u0002xss"], 30, 10)) === "fortinet:med,fortinet:web", "a short word as a whole word");
+    assert(keys(await feedStore.searchItems(["\u0002ss"], 30, 10)) === "", "not inside another word");
+    assert(keys(await feedStore.searchItems(["\u0002x.*"], 30, 10)) === "", "a malformed word is never read as a regular expression");
+
     // Several names for one product: any one name, with every one of its terms.
     const p = (term: string) => [likePattern(term)];
     const byNames = (names: string[][][], extra: feedStore.SearchFilters = {}) => feedStore.searchItems([], 30, 10, { names, ...extra });
