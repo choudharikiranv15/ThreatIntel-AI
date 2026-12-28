@@ -215,6 +215,15 @@ function parseMsrc(entries: FeedEntry[]): RawItem[] {
 
 type VendorSource = "paloalto" | "fortinet" | "cisco" | "aws" | "gcp" | "splunk" | "okta" | "connectwise" | "chrome";
 
+/* FortiGuard is the advisories' publisher and FortiCare a support plan, not affected products. */
+const NOT_FORTINET_PRODUCTS = new Set(["FortiGuard", "FortiCare"]);
+
+/** Fortinet product names in an advisory (FortiOS, FortiProxy, FortiClientEMS...), each once, at most eight. */
+export function fortinetProductsIn(text: string): string[] {
+    const names = text.match(/\bForti[A-Z][A-Za-z]{1,20}\b/g) ?? [];
+    return [...new Set(names.filter((name) => !NOT_FORTINET_PRODUCTS.has(name)))].slice(0, 8);
+}
+
 const VENDOR_NAMES: Record<VendorSource, string> = {
     paloalto: "Palo Alto Networks",
     fortinet: "Fortinet",
@@ -266,6 +275,10 @@ function parseVendor(
             ? entry.title.replace(CVE, "").match(/^\s*([^:]+):/)?.[1]?.trim()
             : undefined;
 
+        // Fortinet titles name the flaw only ("Out-of-bound write"); the text names the
+        // products ("... in FortiOS and FortiSASE bgp daemon"), so a product search finds them.
+        const fortinetProducts = source === "fortinet" ? fortinetProductsIn(`${entry.title}\n${text}`) : [];
+
         // Google Cloud gives severity in a table cell of its own.
         const tableSeverity = source === "gcp"
             ? fromWord(entry.html.match(/<td\b[^<>]*>\s*(?:<p>)?\s*(Critical|High|Medium|Low)\s*(?:<\/p>)?\s*<\/td>/i)?.[1])
@@ -280,7 +293,7 @@ function parseVendor(
             // Only Palo Alto states the product in a fixed place. For the others the
             // vendor is what the feed establishes; the title, shown as the heading,
             // carries the detail, and in-scope products are added when matched.
-            products: [product ?? VENDOR_NAMES[source]],
+            products: [product ?? VENDOR_NAMES[source], ...fortinetProducts],
             platforms: source === "aws" ? ["AWS"] : source === "gcp" ? ["Google Cloud"] : [],
         });
     });

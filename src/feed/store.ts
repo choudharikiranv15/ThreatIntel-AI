@@ -588,7 +588,15 @@ const HAYSTACK = `replace(replace(replace(replace(lower(concat_ws(' ', f.title, 
 const ITEM_DATE = "coalesce(f.published_at, f.first_seen_at)";
 
 /** Narrower stored searches: only these severities, or only items whose exploitation CISA KEV confirms. */
-export type SearchFilters = { severities?: Severity[]; kevOnly?: boolean };
+export type SearchFilters = {
+    severities?: Severity[];
+    kevOnly?: boolean;
+    /** Terms with other names ("fortigate" or "fortios"): each list needs one of its LIKE patterns to match. */
+    alternatives?: string[][];
+};
+
+/* Joins a term's patterns into one array element; a LIKE pattern from likePattern never holds it. */
+const ALTERNATIVE_SEPARATOR = "\u001f";
 
 /** Items in the window whose fields contain every pattern (LIKE patterns, already escaped). */
 export async function searchItems(patterns: string[], days: number, limit: number, filters: SearchFilters = {}): Promise<StoredSearch> {
@@ -600,9 +608,23 @@ export async function searchItems(patterns: string[], days: number, limit: numbe
                AND ${HAYSTACK} LIKE ALL ($1::text[])
                AND ($4::text[] IS NULL OR f.severity = ANY ($4::text[]))
                AND (NOT $5::boolean OR f.exploitation = 'confirmed')
+               AND NOT EXISTS (
+                   SELECT 1 FROM unnest(coalesce($6::text[], '{}')) AS term(alternatives)
+                   WHERE NOT EXISTS (
+                       SELECT 1 FROM unnest(string_to_array(term.alternatives, chr(31))) AS one(pattern)
+                       WHERE ${HAYSTACK} LIKE one.pattern))
              ORDER BY ${ITEM_DATE} DESC, f.item_key
              LIMIT $3`,
-            [patterns, days, limit, filters.severities && filters.severities.length > 0 ? filters.severities : null, filters.kevOnly === true],
+            [
+                patterns,
+                days,
+                limit,
+                filters.severities && filters.severities.length > 0 ? filters.severities : null,
+                filters.kevOnly === true,
+                filters.alternatives && filters.alternatives.length > 0
+                    ? filters.alternatives.map((list) => list.filter((p) => !p.includes(ALTERNATIVE_SEPARATOR)).join(ALTERNATIVE_SEPARATOR))
+                    : null,
+            ],
         ),
         db.query<{ searched: string; earliest: Date | null; latest: Date | null }>(
             `SELECT count(*) AS searched, min(${ITEM_DATE}) AS earliest, max(${ITEM_DATE}) AS latest

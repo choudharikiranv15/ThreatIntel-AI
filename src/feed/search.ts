@@ -91,12 +91,26 @@ export function likePattern(term: string): string {
     return `%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 }
 
+/*
+ * Products that sources name in two ways. FortiGate firewalls run FortiOS, and
+ * Fortinet's advisories name FortiOS while news names FortiGate.
+ */
+const OTHER_NAMES: Record<string, string[]> = {
+    fortigate: ["fortios"],
+    fortios: ["fortigate"],
+    "pan-os": ["panos"],
+    panos: ["pan-os"],
+};
+
+/** The term and any other name for the same product; an item matches with any of them. */
+export const namesOf = (term: string): string[] => [term, ...(OTHER_NAMES[term] ?? [])];
+
 export function rawItemMatches(item: RawItem, terms: string[]): boolean {
     const haystack = foldForSearch(
         [item.title, item.text, item.source, ...item.cves, ...item.products, ...item.platforms, ...(item.attack ?? []), ...item.iocs.map((ioc) => ioc.value)].join(" "),
     );
 
-    return terms.every((term) => haystack.includes(term));
+    return terms.every((term) => namesOf(term).some((name) => haystack.includes(name)));
 }
 
 export type SourceKind = "kev" | "advisory" | "research" | "news";
@@ -439,7 +453,12 @@ export async function searchFeed(params: SearchParams, requester: Requester, dep
     let stored: StoredOutcome;
 
     try {
-        stored = { status: "searched", result: await deps.searchStored(terms.map(likePattern), days, limit, filters) };
+        const plain = terms.filter((term) => namesOf(term).length === 1);
+        const alternatives = terms.filter((term) => namesOf(term).length > 1).map((term) => namesOf(term).map(likePattern));
+        stored = {
+            status: "searched",
+            result: await deps.searchStored(plain.map(likePattern), days, limit, { ...filters, ...(alternatives.length > 0 ? { alternatives } : {}) }),
+        };
     } catch (error) {
         stored = { status: "unavailable", error: safeDatabaseError("Reading the feed's collected items", error) };
     }
@@ -511,6 +530,9 @@ export async function searchFeed(params: SearchParams, requester: Requester, dep
         query,
         terms,
         ...(dropped > 0 ? { termsNotUsed: dropped } : {}),
+        ...(terms.some((term) => namesOf(term).length > 1)
+            ? { alsoSearchedAs: Object.fromEntries(terms.filter((term) => namesOf(term).length > 1).map((term) => [term, namesOf(term).slice(1)])) }
+            : {}),
         ...(filterWords ? { filters: { minSeverity: severities?.[severities.length - 1] ?? null, kevOnly, limit } } : limit < MAX_ITEMS_SHOWN ? { filters: { limit } } : {}),
         coverage: {
             ownFeedForQuery: ownFeeds.map(labelOf),

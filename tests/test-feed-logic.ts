@@ -27,7 +27,7 @@ import {
     type RecentCve,
     type SelectionConfig,
 } from "../src/feed/select.js";
-import { createSourceFetcher, enrichResearchItem, exploitationClaimIn, highestCvssScore, isNewsStory, parseKev, parseSource, severityFromScore, severityIn, withinWindow } from "../src/feed/sources.js";
+import { createSourceFetcher, enrichResearchItem, exploitationClaimIn, fortinetProductsIn, highestCvssScore, isNewsStory, parseKev, parseSource, severityFromScore, severityIn, withinWindow } from "../src/feed/sources.js";
 import type { EvaluatedItem, RawItem } from "../src/feed/types.js";
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -128,6 +128,13 @@ function testParsing(): void {
     const cisco = parseSource("cisco", fixture("cisco.xml"));
 
     assert(cisco.every((item) => !item.url.includes("vs_f=")), "tracking parameters are removed from links");
+
+    const fortinet = parseSource("fortinet", fixture("fortinet.xml"));
+    const productsOf = (title: string) => fortinet.find((item) => item.title === title)?.products.join(",");
+
+    assert(productsOf("Numeric truncation error") === "Fortinet,FortiOS,FortiSASE" && productsOf("SSLVPN Improper Certificate Validation") === "Fortinet,FortiOS", `Fortinet products come from the advisory text: ${fortinet.map((item) => item.products.join("/")).join(" | ")}`);
+    assert(productsOf("Node2Shell CVEs") === "Fortinet", "an advisory naming no Fortinet product keeps the vendor only");
+    assert(fortinetProductsIn("FortiGuard Labs: FortiProxy, FortiOS and FortiProxy; FortiCare").join(",") === "FortiProxy,FortiOS", "each product once; the publisher and support plan are not products");
 
     const gcp = parseSource("gcp", fixture("gcp.xml"));
 

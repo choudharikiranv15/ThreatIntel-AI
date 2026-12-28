@@ -446,7 +446,11 @@ async function testProductFilters(): Promise<void> {
         { id: "a", isOwner: false },
         deps({ sources: ["cisa-kev", "fortinet"], searchStored: async (...args) => { calls.push(args); return stored(rows, 1); } }),
     );
-    assert(JSON.stringify(calls[0]) === JSON.stringify([["%fortigate%"], 7, 3, { severities: ["critical", "high"], kevOnly: true }]), `stored search arguments: ${JSON.stringify(calls[0])}`);
+    assert(JSON.stringify(calls[0]) === JSON.stringify([[], 7, 3, { severities: ["critical", "high"], kevOnly: true, alternatives: [["%fortigate%", "%fortios%"]] }]), `stored search arguments: ${JSON.stringify(calls[0])}`);
+    assert(JSON.stringify(narrowed.alsoSearchedAs) === JSON.stringify({ fortigate: ["fortios"] }), `the other name is reported: ${JSON.stringify(narrowed.alsoSearchedAs)}`);
+    // FortiGate runs FortiOS: Fortinet's advisories name FortiOS, news names FortiGate.
+    assert(rawItemMatches(raw({ itemKey: "f", title: "Out-of-bound write", products: ["Fortinet", "FortiOS"] }), ["fortigate"]) && rawItemMatches(raw({ itemKey: "g", title: "FortiGate devices hacked" }), ["fortios"]), "FortiGate and FortiOS match each other");
+    assert(!rawItemMatches(raw({ itemKey: "h", title: "FortiWeb flaw", products: ["Fortinet", "FortiWeb"] }), ["fortigate"]), "but not another Fortinet product");
     assert(String(narrowed.summary).startsWith('Found 1 item matching "FortiGate" (high severity or higher, in CISA KEV) in what the feed collected from its 2 trusted sources over the last 7 days'), String(narrowed.summary));
     assert(JSON.stringify(narrowed.filters) === JSON.stringify({ minSeverity: "high", kevOnly: true, limit: 3 }), `filters reported: ${JSON.stringify(narrowed.filters)}`);
     const coverage = narrowed.coverage as { ownFeedForQuery: string[]; vendorsWithOwnFeed: string[] };

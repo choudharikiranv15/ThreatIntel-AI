@@ -143,16 +143,26 @@ async function testFilters(): Promise<void> {
     await seed({ key: "fortinet:high", source: "fortinet", title: "FortiGate admin bypass", publishedDaysAgo: 2, severity: "high" });
     await seed({ key: "fortinet:med", source: "fortinet", title: "FortiGate XSS", publishedDaysAgo: 3, severity: "medium", exploitation: "reported" });
     await seed({ key: "cisa-kev:1", source: "cisa-kev", title: "Fortinet FortiGate added", publishedDaysAgo: 4, exploitation: "confirmed" });
+    await seed({ key: "fortinet:os", source: "fortinet", title: "Out-of-bound write", publishedDaysAgo: 5, severity: "high", products: ["Fortinet", "FortiOS"] });
+    await seed({ key: "fortinet:web", source: "fortinet", title: "Stored XSS", publishedDaysAgo: 5, severity: "high", products: ["Fortinet", "FortiWeb"] });
 
     const filtered = (severities?: string[], kevOnly?: boolean) =>
         feedStore.searchItems([likePattern("fortigate")], 30, 10, { ...(severities ? { severities: severities as never } : {}), ...(kevOnly ? { kevOnly } : {}) });
 
     assert(keys(await filtered()) === "cisa-kev:1,fortinet:crit,fortinet:high,fortinet:med", "no filter: every match");
+    assert(keys(await feedStore.searchItems([likePattern("fortinet")], 30, 10, { severities: ["high"] })) === "fortinet:high,fortinet:os,fortinet:web", "the vendor's name finds every one of its products");
     assert(keys(await filtered(["critical", "high"])) === "fortinet:crit,fortinet:high", "severity: only those listed; unrated items left out");
     assert(keys(await filtered(undefined, true)) === "cisa-kev:1,fortinet:crit", "KEV: confirmed exploitation only, reported is not enough");
     const both = await filtered(["critical"], true);
-    assert(keys(both) === "fortinet:crit" && both.total === 1 && both.searched === 4, `both filters, with the window still counted whole: ${keys(both)} ${both.searched}`);
+    assert(keys(both) === "fortinet:crit" && both.total === 1 && both.searched === 6, `both filters, with the window still counted whole: ${keys(both)} ${both.searched}`);
     assert(keys(await feedStore.searchItems([likePattern("fortigate")], 30, 10, { severities: [] })) === "cisa-kev:1,fortinet:crit,fortinet:high,fortinet:med", "an empty severity list is no filter");
+
+    // A product with two names: one of them is enough, and every other term still applies.
+    const either = [[likePattern("fortigate"), likePattern("fortios")]];
+    assert(keys(await feedStore.searchItems([], 30, 10, { alternatives: either })) === "cisa-kev:1,fortinet:crit,fortinet:high,fortinet:med,fortinet:os", `FortiGate or FortiOS: ${keys(await feedStore.searchItems([], 30, 10, { alternatives: either }))}`);
+    assert(keys(await feedStore.searchItems([likePattern("bound")], 30, 10, { alternatives: either })) === "fortinet:os", "plain terms and alternatives together");
+    assert(keys(await feedStore.searchItems([], 30, 10, { alternatives: either, severities: ["high"] })) === "fortinet:high,fortinet:os", "alternatives with a severity filter");
+    assert(keys(await feedStore.searchItems([], 30, 10, { alternatives: [...either, [likePattern("nothing"), likePattern("none")]] })) === "", "every list must match");
 
     console.log("✓ Severity and CISA KEV filters narrow the stored search; coverage still counts the whole window");
 }
