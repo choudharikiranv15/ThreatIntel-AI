@@ -42,7 +42,7 @@ CVE B has the stronger case for urgent attention, subject to the organisation's 
 
 **Live (deployed 28 Dec in `37b8bfa`):** a CVE-2024-3400 answer carried the block (EPSS 99.999%, 100th percentile, scored 2026-12-27, CISA KEV listed). The model's own text also gave the score as 100.0%; the tool now asks for it as FIRST gives it (not yet deployed).
 
-**To do:** check the next feed cycle's posts.
+**To do:** check a feed post that names a CVE. The first post after the deploy (28 December, 15:42) was a research article with no CVE, so it correctly had no EPSS section.
 
 Do not build a combined risk score. Show each signal on its own and let analysts weigh them against their exposure.
 
@@ -129,7 +129,9 @@ Example requests:
 - FortiGate, high severity or above, 30 days: found "Missing release of memory after effective lifetime in iked" (FortiOS, CVSS 7.5, 9 December) in Fortinet's current feed, by FortiOS. Fortinet's feed confirms it is the only high or critical FortiOS advisory in that period; the others are for FortiManager, FortiAnalyzer, FortiSIEM and FortiMail. The answer said it was posted, but the result only says the feed has it; the tool's reading rules now say so (not yet deployed).
 - Azure AD, 30 days: five items, all about Entra ID, including Microsoft's CVE-2026-109489 advisory; the earlier false matches are gone.
 
-**To do:** after the next feed cycle refreshes the stored Fortinet items, check that the stored search finds them too.
+- Stored copies are not refreshed: each feed cycle reads only items published in the last 3 days (the posting age limit), so Fortinet advisories stored before 28 December keep "Fortinet" as their only product. A read-only check after the 12:37 and 15:42 cycles found all 18 Fortinet items of the last 30 days without product names, and the stored FortiGate or FortiOS search matching none. Searches still find them through the current feeds when nothing stored matches. Advisories published from 28 December on are stored with their products.
+
+**To do:** decide whether to backfill the product names of the Fortinet items stored before 28 December (a one-off update of their products from Fortinet's current feed), or let them age out.
 
 Do not build a full CPE matching engine or an asset inventory.
 
