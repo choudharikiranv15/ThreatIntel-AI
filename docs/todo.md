@@ -120,7 +120,12 @@ Example requests:
 - "Were any Microsoft Exchange vulnerabilities added to CISA KEV in the last 90 days?" used the KEV filter and named the one CVE, added on 7 December, which a read-only check of the feed's records confirms.
 - "FortiGate vulnerabilities in the last 30 days, high severity or above" found nothing, although the feed held 13 high and critical Fortinet advisories from that period. Fortinet's titles name only the flaw and the items kept only "Fortinet" as the product. Fixed, not yet deployed: Fortinet items take their product names from the advisory text, and FortiGate and FortiOS are searched as one product.
 
-**To do:** deploy the fix and repeat the FortiGate search.
+**Live (deployed 28 Dec in `647868a`):**
+- "Any Azure AD vulnerabilities in the last 30 days?" The model passed Microsoft Entra ID and Entra ID, and the search found Microsoft's Entra ID elevation-of-privilege advisory and Entra news, each with the name it matched. Three items (ASP.NET and ICS advisories) matched only because "ad" appears inside other words.
+- The FortiGate search still found nothing: the current feed names FortiOS, but its copy of an advisory already stored was dropped as counted.
+- Fixed, not yet deployed: short words match whole, and an item counts as already found only when the stored search had more matches than it showed.
+
+**To do:** deploy the fix and repeat both searches.
 
 Do not build a full CPE matching engine or an asset inventory.
 
