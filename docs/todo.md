@@ -8,7 +8,7 @@ Planned improvements and open items, in priority order. Nothing in this file is 
 |---|---|---|---|---|
 | 1 | EPSS integration | FIRST EPSS API (already called for CVE investigations) | Very high | Built, not yet deployed |
 | 2 | Bulk CVE comparison | None beyond the existing providers | Very high | Built, not yet deployed |
-| 3 | Categorised references | None | High | Not built |
+| 3 | Categorised references | None | High | Built, not yet deployed |
 | 4 | Product-based search | Possibly none | High | Partly built (feed search) |
 
 ### 1. EPSS integration (P0)
@@ -86,9 +86,12 @@ References are kept with every fact. Grouping them by purpose makes an answer ea
 | Remediation | The vendor's patch documentation |
 | Technical research | Research from the feed's trusted sources |
 
-**Today:** each reference has a title, a URL and whether it was retrieved independently. There are no categories.
+**Today (built, not yet deployed):**
+- A CVE answer ends with an Evidence and references section built by code, with no extra model call. It covers the six categories above, plus the threat feed's own articles about the CVE under Technical research.
+- The NVD record, Red Hat, CISA KEV, FIRST EPSS and OSV are linked as the investigation retrieved them. The other links are the ones the NVD record lists. They are grouped by NVD's reference tags (Vendor Advisory, Patch, Mitigation, Release Notes, Exploit) or, for records stored without tags, by the address, and are marked as not opened.
+- Each group shows at most three links (two for research), one per site before a second from any, and counts the rest. A source that failed or was not checked is said to be.
 
-**To do:** assign categories by code from the source and the reference metadata, with no extra model call, and group references by category in the answer.
+**To do:** check a live answer after the deploy.
 
 ### 4. Product-based search (P1)
 
