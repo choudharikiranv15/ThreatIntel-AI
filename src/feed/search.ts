@@ -492,7 +492,7 @@ export const HOW_TO_READ = [
     "Give each item's title, source, date and link, and say whether it was posted to the feed channel or only collected.",
     "feedPriority is the feed's relevance rating for this organisation, not a severity; ignore means it was judged out of scope for the organisation, not harmless.",
     "kind research and news items report findings their authors did not issue as a vendor or CISA would; advisory and kev items are the vendor's or CISA's own statements.",
-    "An item with collectedByFeed false is listed by its source but not yet in the feed's records; the next collection evaluates it. collectedByFeed null means the records could not be checked.",
+    "An item with collectedByFeed false is listed by its source but not yet in the feed's records; the next collection evaluates it. collectedByFeed true means the feed has it, not that it was posted: the sources' current feeds do not say whether an item was posted. collectedByFeed null means the records could not be checked.",
     "This search says which articles mention something. For a CVE's details, investigate the CVE; for an indicator's reputation, look the indicator up.",
     "When matches exceed the items shown, say how many were not shown.",
     "For a product or vendor search, say from coverage whether the vendor's own advisories are among the sources; when they are not, say that matches come only from CISA, CISA KEV, research and news, so the list may be incomplete.",
