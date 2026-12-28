@@ -30,6 +30,7 @@ import { checkTimestamps, timestampNote } from "./check-timestamps.js";
 import { cveSummary, type CveFact } from "./cve-summary.js";
 import { checkCorrelationStatus, correlationReturned } from "./correlation-status.js";
 import { checkTechniqueNames } from "./technique-names.js";
+import { EXPLOITATION_HEADING, withExploitationBlock } from "./exploitation-block.js";
 import { COMPLETION_INSTRUCTION, cutOff } from "./cut-off.js";
 import { hasLogAnswerProblems, logAnswerProblems } from "./log-structure.js";
 import { INTERNALS_REFUSAL } from "./disclosure-guard.js";
@@ -276,6 +277,8 @@ export function registerAnswerGate(
     const logAnalyses = new Map<string, { runId?: string; noConfirmedPair: boolean }>();
     /** Whether this turn's correlation calls returned any correlation: false only when every call returned none. */
     const correlationsReturned = new Map<string, boolean>();
+    /** Sessions whose answer this turn already carries the exploitation block: it is added once. */
+    const exploitationBlocks = new Map<string, true>();
     /*
      * The run that last called a tool. OpenClaw refuses a revision after any
      * tool that is not on its own short list of replay-safe core tools, and a
@@ -429,6 +432,25 @@ export function registerAnswerGate(
     }
 
     /** The reply to send, privacy restore included: checked once per reply, whichever delivery hook sees it first. */
+    /*
+     * To-do item 1: the CVE's CVSS, EPSS and CISA KEV in one block built by code,
+     * added once per turn after the first paragraph, when the turn investigated
+     * exactly one CVE and the answer names it.
+     */
+    function withBlock(text: string, sessionKey: string | undefined): string {
+        if (!sessionKey || exploitationBlocks.has(sessionKey)) return text;
+        if (text.includes(EXPLOITATION_HEADING)) {
+            touch(exploitationBlocks, sessionKey, true, MAX_SESSIONS);
+            return text;
+        }
+        const target = turnTarget(sessionKey);
+        const view = target ? sessions.get(sessionKey)?.views.get(target) : undefined;
+        if (!view) return text;
+        const out = withExploitationBlock(text, view);
+        if (out !== text) touch(exploitationBlocks, sessionKey, true, MAX_SESSIONS);
+        return out;
+    }
+
     function deliver(text: string, sessionKey: string | undefined): string | undefined {
         const key = deliveryKey(sessionKey, text);
         const produced = deliveryKey("produced", text);
@@ -449,7 +471,7 @@ export function registerAnswerGate(
         const lastPart = tail !== undefined && text.trimEnd().endsWith(tail);
         if (lastPart) cutNotes.delete(sessionKey!);
         const checked = lastPart ? `${timedText}${CUT_NOTE}` : timedText;
-        const out = finish(text, withoutLinkPreviews(checked));
+        const out = finish(text, withoutLinkPreviews(withBlock(checked, sessionKey)));
 
         touch(delivered, key, out ?? null, MAX_DELIVERIES);
         if (out !== undefined) touch(delivered, deliveryKey("produced", out), null, MAX_DELIVERIES);
@@ -470,6 +492,7 @@ export function registerAnswerGate(
             completionRetries.delete(sessionKey);
             logAnalyses.delete(sessionKey);
             correlationsReturned.delete(sessionKey);
+            exploitationBlocks.delete(sessionKey);
             toolRuns.delete(sessionKey);
             cutNotes.delete(sessionKey);
         }
