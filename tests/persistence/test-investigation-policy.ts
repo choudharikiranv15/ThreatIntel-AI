@@ -369,4 +369,37 @@ function validInput(
     console.log("✓ Invalid maxAgeHours → RangeError");
 }
 
-console.log("All 14 investigation policy tests PASSED.");
+/*
+ * 15. EPSS checked on an earlier UTC day: FIRST rescores daily (to-do item 1)
+ */
+{
+    const withEpss = (checkedAt: string | undefined, status = "success") => validInput({
+        providerResults: [
+            { provider: "NVD", status: "success" },
+            { provider: "CISA_KEV", status: "success" },
+            { provider: "EPSS", status, ...(checkedAt ? { checkedAt } : {}) },
+        ],
+    });
+
+    const today = evaluate(withEpss("2026-09-22T08:00:00.000Z"));
+    assert(today.decision === "reuse", `an EPSS score checked today is reused: ${today.reason}`);
+
+    const yesterday = evaluatePriorInvestigation(withEpss("2026-09-21T23:30:00.000Z"), { now: NOW });
+    assert(
+        yesterday.decision === "refresh" && yesterday.reason.includes("rescores CVEs daily"),
+        `an EPSS score checked yesterday is refreshed: ${yesterday.reason}`,
+    );
+
+    const noScore = evaluate(withEpss("2026-09-21T23:30:00.000Z", "observed_absence"));
+    assert(noScore.decision === "refresh", "a 'no EPSS score' checked yesterday is refreshed too: the CVE may be scored now");
+
+    const noTime = evaluatePriorInvestigation({ ...withEpss(undefined), createdAt: "2026-09-21T22:00:00.000Z", evidenceRetrievedAt: ["2026-09-21T22:00:00.000Z"] }, { now: NOW });
+    assert(noTime.decision === "refresh", "with no EPSS check time, the investigation's own date is used");
+
+    const without = evaluate(validInput());
+    assert(without.decision === "reuse", "an investigation with no EPSS row is judged as before");
+
+    console.log("✓ EPSS checked on an earlier UTC day → refresh; checked today → reuse");
+}
+
+console.log("All 15 investigation policy tests PASSED.");

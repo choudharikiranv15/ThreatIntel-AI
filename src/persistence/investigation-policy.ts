@@ -18,6 +18,13 @@ export const KEV_ABSENCE_MAX_AGE_HOURS = 6;
  */
 export const ENRICHMENT_RETRY_HOURS = 1;
 
+/*
+ * FIRST rescores every CVE daily. An EPSS score checked on an earlier UTC day
+ * than now may have been replaced, so that investigation is refreshed: at most
+ * once a day for each CVE (to-do item 1). The answer shows the score date.
+ */
+const utcDay = (iso: string) => iso.slice(0, 10);
+
 export type PriorDecision =
     | {
         decision: "reuse";
@@ -313,6 +320,25 @@ export function evaluatePriorInvestigation(
         if (!kevAge.valid || kevAge.ageHours > KEV_ABSENCE_MAX_AGE_HOURS) {
             return refreshDecision(
                 `A CISA KEV "not listed" result is only reused for ${KEV_ABSENCE_MAX_AGE_HOURS} hours.`,
+                ageHours,
+            );
+        }
+    }
+
+    const epss = input.providerResults.find(
+        (value): value is PersistedProviderResult =>
+            isProviderResult(value) &&
+            value.provider === "EPSS" &&
+            (value.status === "success" || value.status === "observed_absence"),
+    );
+
+    if (epss) {
+        const checkedAt = epss.checkedAt ?? input.createdAt;
+        const checked = calculateAgeHours(checkedAt, now);
+
+        if (!checked.valid || utcDay(new Date(Date.parse(checkedAt)).toISOString()) < utcDay(now.toISOString())) {
+            return refreshDecision(
+                "FIRST EPSS rescores CVEs daily, and the stored score was checked on an earlier day (UTC).",
                 ageHours,
             );
         }
