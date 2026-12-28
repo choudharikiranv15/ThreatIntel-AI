@@ -456,6 +456,7 @@
       "threatintel_feedback",
       "threatintel_hunting_query",
       "threatintel_correlate_events",
+      "threatintel_compare_cves",
       "threatintel_activity_report"
     ]
   },

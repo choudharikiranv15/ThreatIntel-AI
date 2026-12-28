@@ -513,12 +513,12 @@ export function clipAllStrings<T>(value: T, limit: number): T {
     return value;
 }
 
-function bounded(source: ViewSource): InvestigationView {
+function bounded(source: ViewSource, budget = VIEW_BUDGET_CHARS): InvestigationView {
     for (const tier of TIERS) {
         const view = render(source, tier);
 
         // Measured raw: toToolText would shrink an oversized view and hide it.
-        if (JSON.stringify(view).length <= VIEW_BUDGET_CHARS) {
+        if (JSON.stringify(view).length <= budget) {
             return view;
         }
     }
@@ -532,7 +532,7 @@ function bounded(source: ViewSource): InvestigationView {
     for (const limit of [100, 80, 60, 45]) {
         view = clipAllStrings(last, limit);
 
-        if (JSON.stringify(view).length <= VIEW_BUDGET_CHARS) {
+        if (JSON.stringify(view).length <= budget) {
             break;
         }
     }
@@ -540,8 +540,10 @@ function bounded(source: ViewSource): InvestigationView {
     return view;
 }
 
+/** budget: the most characters the view may take; a comparison of several CVEs gives each a share. */
 export function viewFromResult(
     result: InvestigationResult,
+    budget = VIEW_BUDGET_CHARS,
 ): InvestigationView {
     return bounded({
         target: result.target,
@@ -570,11 +572,12 @@ export function viewFromResult(
             ...(result.summary.enrichmentLimitations ?? []),
         ],
         analystGuidance: result.analystGuidance,
-    });
+    }, budget);
 }
 
 export function viewFromContext(
     context: InvestigationContext,
+    budget = VIEW_BUDGET_CHARS,
 ): InvestigationView {
     const { investigation } = context;
 
@@ -621,5 +624,5 @@ export function viewFromContext(
             ...(summary.enrichmentLimitations ?? []),
         ],
         analystGuidance: investigation.analystGuidance,
-    });
+    }, budget);
 }

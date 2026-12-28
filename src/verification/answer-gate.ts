@@ -30,7 +30,8 @@ import { checkTimestamps, timestampNote } from "./check-timestamps.js";
 import { cveSummary, type CveFact } from "./cve-summary.js";
 import { checkCorrelationStatus, correlationReturned } from "./correlation-status.js";
 import { checkTechniqueNames } from "./technique-names.js";
-import { EXPLOITATION_HEADING, withExploitationBlock } from "./exploitation-block.js";
+import { COMPARISON_HEADING, EXPLOITATION_HEADING, withComparisonTable, withExploitationBlock, type ComparisonEntry } from "./exploitation-block.js";
+import { COMPARISON_KIND, type ComparisonDetails } from "../compare/cves.js";
 import { COMPLETION_INSTRUCTION, cutOff } from "./cut-off.js";
 import { hasLogAnswerProblems, logAnswerProblems } from "./log-structure.js";
 import { INTERNALS_REFUSAL } from "./disclosure-guard.js";
@@ -56,6 +57,8 @@ const TOOL_NAMES = new Set([
     "threatintel_triage_alert",
     // Looks up the file hashes in the records; its details carry them as a triage does.
     "threatintel_correlate_events",
+    // Several CVE investigations; its details carry each full view (to-do item 2).
+    "threatintel_compare_cves",
 ]);
 
 const MAX_SESSIONS = 100;
@@ -279,6 +282,8 @@ export function registerAnswerGate(
     const correlationsReturned = new Map<string, boolean>();
     /** Sessions whose answer this turn already carries the exploitation block: it is added once. */
     const exploitationBlocks = new Map<string, true>();
+    /** The CVEs this turn compared, in the analyst's order, for the comparison table. */
+    const comparisons = new Map<string, { entries: ComparisonEntry[]; notCompared: string[] }>();
     /*
      * The run that last called a tool. OpenClaw refuses a revision after any
      * tool that is not on its own short list of replay-safe core tools, and a
@@ -439,6 +444,13 @@ export function registerAnswerGate(
      */
     function withBlock(text: string, sessionKey: string | undefined): string {
         if (!sessionKey || exploitationBlocks.has(sessionKey)) return text;
+        // Several CVEs compared this turn: one table instead of a block (to-do item 2).
+        const comparison = comparisons.get(sessionKey);
+        if (comparison) {
+            const out = text.includes(COMPARISON_HEADING) ? text : withComparisonTable(text, comparison.entries, comparison.notCompared);
+            if (out !== text || text.includes(COMPARISON_HEADING)) touch(exploitationBlocks, sessionKey, true, MAX_SESSIONS);
+            return out;
+        }
         if (text.includes(EXPLOITATION_HEADING)) {
             touch(exploitationBlocks, sessionKey, true, MAX_SESSIONS);
             return text;
@@ -493,6 +505,7 @@ export function registerAnswerGate(
             logAnalyses.delete(sessionKey);
             correlationsReturned.delete(sessionKey);
             exploitationBlocks.delete(sessionKey);
+            comparisons.delete(sessionKey);
             toolRuns.delete(sessionKey);
             cutNotes.delete(sessionKey);
         }
@@ -542,6 +555,31 @@ export function registerAnswerGate(
         }
 
         const payload = readPayload(event.result);
+
+        // A comparison: each CVE's full view is evidence, as from its own investigation.
+        const compared = payload as Partial<ComparisonDetails> | null;
+        if (event.toolName === "threatintel_compare_cves" && compared?.kind === COMPARISON_KIND && Array.isArray(compared.investigations)) {
+            const state: SessionState = sessions.get(sessionKey) ?? { views: new Map(), lookups: new Map(), history: new Map(), emails: [] };
+            const byTarget = new Map<string, InvestigationView>();
+            for (const each of compared.investigations) {
+                const one = extractView(each);
+                if (!one) continue;
+                recordInvestigation(sessionKey, one);
+                state.views.set(one.target.toUpperCase(), one);
+                byTarget.set(one.target.toUpperCase(), one);
+                touch(turnTargets, sessionKey, (turnTargets.get(sessionKey) ?? new Set<string>()).add(one.target.toUpperCase()), MAX_SESSIONS);
+            }
+            const entries = (Array.isArray(compared.entries) ? compared.entries : []).map((entry) => ({
+                target: String(entry.target),
+                view: byTarget.get(String(entry.target).toUpperCase()),
+                ...(entry.error ? { error: String(entry.error) } : {}),
+            }));
+            touch(comparisons, sessionKey, { entries, notCompared: Array.isArray(compared.notCompared) ? compared.notCompared.map(String) : [] }, MAX_SESSIONS);
+            if (compared.refreshed === true) state.lastRetrievalRunId = event.runId ?? context.runId;
+            touch(sessions, sessionKey, state, MAX_SESSIONS);
+            return;
+        }
+
         const view = extractView(payload);
         const lookup = view ? null : extractLookup(payload);
         const email = view || lookup ? null : extractHeaderAnalysis(payload);
