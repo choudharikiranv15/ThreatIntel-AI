@@ -3,6 +3,7 @@
 **Audit date:** 26 December 2026
 **Build audited:** plugin 1.4.0 at commit `28980b6`, the build running in production. `main` is at `ba1b80a` (documentation only since `28980b6`).
 **Author:** Kiran Choudhari
+**Addendum:** section 9 records the features added on 27 and 28 December 2026 and how each was checked. Sections 1 to 8 are the audit as written for `28980b6`.
 
 ThreatIntel AI is an independently developed project, used by members of a security operations (SOC) team in their Discord server. It is not an official product of, or endorsed by, any organisation.
 
@@ -164,3 +165,54 @@ npm run validate         # plugin manifest
 ```
 
 The live scenarios and their expectations are in `deploy/eval/`. Running them needs a deployed bot and writes records to its database, so run them against a non-production deployment.
+
+---
+
+## 9. Addendum: changes after the audit (27 and 28 Dec 2026)
+
+**Build in production:** plugin 1.4.0 at commit `60a952d`, built by CI and deployed on 28 Dec 2026. `main` is at `12dd352` (documentation only since `60a952d`).
+
+The look-alike domain detection, reply splitting and phishing fixes of 27 Dec are recorded in section 7 (items 6, 7 and 12). This section covers what followed.
+
+**Method.** The same evidence types as section 2, with one difference: unlike the audit, these checks sent eight questions to the production bot in its QA channel, and each wrote ordinary lookup and investigation records. The questions, expectations and per-case results are in [test-cases.md](test-cases.md#b3-feature-checks-after-the-audit-28-dec-2026) (l01 to l08). Each grade is one run by the developer with AI assistance; model output varies between runs.
+
+### New feature claims
+
+Verdicts as in section 4, plus ⏳ built and tested but not yet observed in production.
+
+| # | Claim (README) | Verdict | Evidence |
+| --- | --- | --- | --- |
+| N1 | **Exploitation intelligence block** in each CVE answer, written by code: CVSS with version and scorer, FIRST EPSS probability, percentile and score date, CISA KEV status with catalog version; a missing or failed score stated; never combined into one score | ✅ | **R** l01 (every figure matched the tool result). **C** `src/verification/exploitation-block.ts`, `src/verification/answer-gate.ts`. **T** exploitation block, answer repair |
+| N2 | A stored investigation is refreshed when its EPSS score may be out of date | ✅ | **C** `src/persistence/investigation-policy.ts` (an EPSS check from an earlier UTC day triggers a refresh, at most once a day per CVE). **T** investigation policy. Not separately observed live |
+| N3 | **Evidence and references** grouped by kind; feed articles lead the research links; NVD links marked as listed, not opened | ✅ | **R** l01 (grouped as described, with the note on listed links). **C** `src/verification/references.ts`. **T** references, reference provenance. l01 linked the CISA KEV catalog twice; fixed in `c2a2edc` and tested, not rerun live |
+| N4 | **CVE comparison** of up to five CVEs in one table, each figure as its source gives it, with the ones left out named | ✅ | **R** l02 (table matched the tool result for all three CVEs). **C** `src/compare/cves.ts` (`MAX_COMPARED = 5`). **T** CVE comparison |
+| N5 | FIRST EPSS on threat feed posts (up to five CVEs) and in the KEV digest, for display only | ⏳ | **C** `src/feed/format.ts`, `src/feed/cycle.ts` (EPSS is not part of the content hash and never changes what is selected; a failed request is said on the post). **T** feed logic, EPSS logic, feed on PostgreSQL. **R** not yet observed: the one threat post checked since the deploy names no CVE, so it correctly had no EPSS section |
+| N6 | **Product search**: minimum severity, CISA KEV only, count up to 10; other names of a product searched too, with the name each match was found under; whether the vendor's own advisories are among the sources | ✅ | **R** l04 (KEV-only Exchange search; the CVE's added date matched the stored record, read-only query), l07 (the FortiGate search found FortiOS advisory FG-IR-26-291, consistent with Fortinet's own advisory feed), l08 (Azure AD found Microsoft Entra items, no false matches). **C** `src/feed/search.ts`, `src/feed/store.ts`, `src/sources/sources.ts` (Fortinet product names). **T** feed search logic and on PostgreSQL. Passed only after the fixes listed below (l03, l05 and l06 failed or were partial) |
+| N7 | ATT&CK technique names checked against MITRE's published names at delivery; an inactive ID flagged | ✅ | **C** `src/verification/technique-names.ts`. **T** answer repair. Found by s16 on `2cc0a33`, which named T1137.005 "Inbox Rule" instead of ATT&CK's "Outlook Rules"; s16 has not been rerun since |
+
+### Findings from these checks
+
+| # | Finding | Severity | Status |
+| --- | --- | --- | --- |
+| 13 | l03: a FortiGate search found nothing, because Fortinet's advisory titles name no product and the feed stored only the vendor | Medium | Fixed in `35e3c84` (product names read from each advisory) and `b944a96` (other product names). Items already stored are not re-read by later cycles, which read only the last 3 days, so the 15 stored Fortinet advisories of the previous 30 days that named products were updated once in production on 28 Dec, with the owner's approval: products only, in one transaction, with a backup taken first; the content hash was left unchanged, so nothing was posted again. A stored search then found FG-IR-26-291 |
+| 14 | l05: a match from the live reading was dropped because an older stored copy of the same item had already been counted | Medium | Fixed in `3f14ec0`: a stale stored copy no longer hides a live match; l07 passes |
+| 15 | l06: the short search word "AD" matched inside unrelated words | Low | Fixed in `3f14ec0`: terms of up to three letters or digits match whole words only; l08 passes |
+| 16 | l01: the model's own text rounded EPSS 99.999% to "100.0%" (the code-written block was correct) | Low | Instruction added in `030cae1`; it guides the model and is not enforced by code; not rerun live |
+| 17 | l07: the answer called an item the feed had collected "posted" | Low | Fixed in `e86bf47` (the search result says that collected does not mean posted) |
+
+### Tests and deploys
+
+| Item | Result |
+| --- | --- |
+| Offline suites | 51 of 51 pass on `main` (`12dd352`), run locally with database variables unset on 28 Dec 2026 (46 at the audit, plus message split, look-alike, exploitation block, references and CVE comparison) |
+| Database suites | 23 of 23 pass in CI on every push, including the new feed search checks |
+| Deployment-script suites | 3 of 3 pass in CI |
+| CI on `main` | passed for `60a952d` and `12dd352` |
+| Deploys on 28 Dec | 4 (`37b8bfa`, `647868a`, `2c1a7f5`, `60a952d`), each from CI's package with its checksum checked; each healthy after about 2 minutes offline, with no missed mentions |
+
+### Still open
+
+- FIRST EPSS on a feed post or KEV digest, to be checked when a post with a CVE appears (N5).
+- l01 has not been rerun since the fixes for finding 16 and the duplicate KEV link.
+- There has still been no full run of the 16 SOC scenarios on a single build (section 6).
+- Items 5, 9, 10 and 11 of section 7 are unchanged: the OpenClaw upgrade, off-VM backups, the ConnectWise block and The DFIR Report window, and VM sizing.
