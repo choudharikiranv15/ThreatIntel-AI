@@ -49,6 +49,8 @@ export function referenceGroup(link: ListedLink): ReferenceGroup {
 const safeUrl = (url: string): boolean =>
     url.length <= 400 && /^https?:\/\/[^\s<>()[\]"'`|\\]+$/i.test(url) && !url.includes("[truncated]");
 
+const KEV_CATALOG = /^https?:\/\/(?:www\.)?cisa\.gov\/known-exploited-vulnerabilities-catalog\b/i;
+
 const sameLink = (url: string) => url.toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/+$/, "");
 
 /**
@@ -66,7 +68,8 @@ export function listedReferences(evidence: ReadonlyArray<{ references?: unknown 
 
     for (const link of [...links.filter((l) => /^https:/i.test(l.url)), ...links.filter((l) => !/^https:/i.test(l.url))]) {
         const key = sameLink(link.url);
-        if (seen.has(key)) continue;
+        // The Known exploitation line links the catalog itself.
+        if (seen.has(key) || KEV_CATALOG.test(link.url)) continue;
         seen.add(key);
         groups[referenceGroup(link)].push(link.url);
     }

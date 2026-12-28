@@ -50,11 +50,12 @@ const variant = (summary: Partial<InvestigationView["summary"]>, providerResults
             { url: "https://evil.example/a)b" },
             { url: "https://x.example/a b" },
             { url: "https://x.example/long... [truncated]" },
+            { url: "https://www.cisa.gov/known-exploited-vulnerabilities-catalog?field_cve=CVE-2024-3400" },
         ] },
         { references: { items: [{ url: "https://y.example/commit/1" }], total: 4, omitted: 3 } },
         { references: "not a list" },
     ]);
-    assert(JSON.stringify(groups) === JSON.stringify({ vendor: ["https://example.org/advisory/1/"], remediation: ["https://y.example/commit/1"], research: ["https://example.org/r"] }), `each address once, https first, unsafe ones dropped, capped lists read: ${JSON.stringify(groups)}`);
+    assert(JSON.stringify(groups) === JSON.stringify({ vendor: ["https://example.org/advisory/1/"], remediation: ["https://y.example/commit/1"], research: ["https://example.org/r"] }), `each address once, https first, unsafe ones and the KEV catalog (its own line) dropped, capped lists read: ${JSON.stringify(groups)}`);
     assert(linkLabel("https://github.com/apache/logging-log4j2/pull/608") === "github.com/apache/logging-log4j2", `label: ${linkLabel("https://github.com/apache/logging-log4j2/pull/608")}`);
     assert(linkLabel("https://www.debian.org/security/2021/dsa-5020") === "www.debian.org/security/2021", "label keeps two path parts");
     assert(linkLabel("https://lists.fedoraproject.org/archives/list/package-announce%40lists.fedoraproject.org/message/X/") === "lists.fedoraproject.org/archives/list", "label skips encoded parts");
