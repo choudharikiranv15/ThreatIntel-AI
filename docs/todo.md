@@ -9,7 +9,7 @@ Planned improvements and open items, in priority order. Nothing in this file is 
 | 1 | EPSS integration | FIRST EPSS API (already called for CVE investigations) | Very high | Built, not yet deployed |
 | 2 | Bulk CVE comparison | None beyond the existing providers | Very high | Built, not yet deployed |
 | 3 | Categorised references | None | High | Built, not yet deployed |
-| 4 | Product-based search | Possibly none | High | Partly built (feed search) |
+| 4 | Product-based search | None | High | Built, not yet deployed |
 
 ### 1. EPSS integration (P0)
 
@@ -104,12 +104,16 @@ Example requests:
 - "@ThreatIntel AI Were any Microsoft Exchange vulnerabilities added to CISA KEV this month?"
 - "@ThreatIntel AI Show recent critical VMware vCenter advisories."
 
-**Today:** feed search takes a product or vendor name and a number of days (1 to 365). It searches what the feed collected (posted items are kept, the rest for 30 days) and reads the sources' own feeds when that finds nothing. It has no severity or CISA KEV filter, and no result count.
+**Today (built, not yet deployed):**
+- Feed search takes a product or vendor name and a number of days (1 to 365). It searches what the feed collected (posted items are kept, the rest for 30 days) and reads the sources' own feeds when that finds nothing or the analyst asks for the latest.
+- A minimum severity keeps items of that severity or higher, as the source rated them. Items with no stated severity, such as CISA KEV entries, are left out, and the answer says so.
+- A CISA KEV filter keeps items whose exploitation CISA KEV confirms: catalog entries, and CVEs the catalog lists outside a large bundle.
+- A count (1 to 10) limits the items shown from each place searched. The totals still count every match.
+- The filters apply to the stored items and to the sources' current feeds. No new source or service is called.
+- The result names the vendor's own advisory feed when one of the sources is it (Microsoft, Palo Alto Networks, Fortinet, Cisco, AWS, Google Cloud, Splunk, Okta, ConnectWise, Google Chrome, Fluency), found from the vendor or its main products. Any other vendor is seen only through CISA, CISA ICS, CISA KEV, research and news, and the answer says the list may be incomplete.
+- Request words ("vulnerabilities", "advisories", "last seven days") are not search terms.
 
-**To do:**
-- Add filters for severity, CISA KEV status and a result count, on top of the existing product and date search.
-- Use the stored feed data and the existing sources first.
-- Start with the vendors the sources cover well, and say which ones are covered.
+**To do:** check live product searches after the deploy.
 
 Do not build a full CPE matching engine or an asset inventory.
 
