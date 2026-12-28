@@ -268,6 +268,55 @@ async function testKevDigest(): Promise<void> {
     console.log("✓ Exploited products outside our scope share one digest post, recorded as published");
 }
 
+/* To-do item 1: posts carry EPSS from one request for the posted CVEs; it never changes what is posted. */
+async function testEpss(): Promise<void> {
+    const setup = () => {
+        const state = world();
+        const mitel = ["CVE-2026-8101", "CVE-2026-8102"];
+        mitel.forEach((cve) => state.kev.add(cve));
+        state.kev.add("CVE-2026-8200");
+        state.items["cisa-kev"] = [
+            ...mitel.map((cve) => raw({ source: "cisa-kev", itemKey: `kev:${cve}`, title: `${cve} Mitel MiCollab flaw`, cves: [cve], kevListed: true, products: ["Mitel MiCollab"] })),
+            raw({ source: "cisa-kev", itemKey: "kev:CVE-2026-8200", title: "CVE-2026-8200 FortiGate flaw", cves: ["CVE-2026-8200"], kevListed: true, products: ["FortiGate"] }),
+        ];
+        state.items.aws = [raw({ source: "aws", itemKey: "aws:2026-002-aws", title: "Printer driver note", cves: ["CVE-2026-8300"], severity: "low" })];
+        return state;
+    };
+    const selection = { selection: { ...DEFAULT_SELECTION, maxPostsPerCycle: 1, urgentBypass: false } };
+
+    await reset();
+    const asked: string[][] = [];
+    const result = await runFeedCycleIfDue(deps(setup(), {
+        ...selection,
+        epssScores: async (cves) => {
+            asked.push([...cves].sort());
+            return new Map([["CVE-2026-8200", { probability: 0.842, percentile: 0.987, scoreDate: "2026-12-27" }], ["CVE-2026-8101", { probability: 0.31, percentile: 0.9, scoreDate: "2026-12-27" }]]);
+        },
+    }));
+    const sent = await posts();
+    const own = sent.find((p) => p.target === "kev:CVE-2026-8200");
+    const digest = sent.find((p) => p.target === "feed:kev-digest");
+
+    assert(asked.length === 1 && JSON.stringify(asked[0]) === JSON.stringify(["CVE-2026-8101", "CVE-2026-8102", "CVE-2026-8200"]), `one request, only for the posted CVEs: ${JSON.stringify(asked)}`);
+    assert(own?.message.includes("- `CVE-2026-8200`: 84.2%, 98.7th percentile (scored 2026-12-27)"), `the post carries its CVE's EPSS: ${own?.message}`);
+    assert(digest?.message.includes("`CVE-2026-8101` (EPSS 31%)") && !digest.message.includes("`CVE-2026-8102` (EPSS"), `the digest carries EPSS where scored: ${digest?.message}`);
+
+    await reset();
+    const without = await runFeedCycleIfDue(deps(setup(), selection));
+    assert(JSON.stringify(without?.counts) === JSON.stringify(result?.counts), `EPSS never changes what is selected: ${JSON.stringify(without?.counts)} vs ${JSON.stringify(result?.counts)}`);
+    assert(!(await posts()).some((p) => p.message.includes("EPSS")), "with no EPSS source, posts carry none");
+
+    await reset();
+    await runFeedCycleIfDue(deps(setup(), { ...selection, epssScores: async () => null }));
+    assert((await posts()).find((p) => p.target === "kev:CVE-2026-8200")?.message.includes("-# EPSS could not be checked this cycle."), "a failed request is said on the post");
+
+    await reset();
+    const failing = await runFeedCycleIfDue(deps(setup(), { ...selection, epssScores: async () => { throw new Error("boom"); } }));
+    assert(failing?.status === "success" && (await posts()).length === 2, "a thrown error never stops the cycle");
+
+    console.log("✓ Posts carry EPSS from one request for the posted CVEs, and it never changes what is posted");
+}
+
 async function testEmptyCycle(): Promise<void> {
     await reset();
 
@@ -615,6 +664,7 @@ async function main(): Promise<void> {
         await testLeasesAndRecovery();
         await testDelivery();
         await testHuntingQueries();
+        await testEpss();
         await testTools();
 
         console.log("Threat feed database tests PASSED");

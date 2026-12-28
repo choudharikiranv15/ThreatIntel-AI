@@ -9,7 +9,7 @@ import path from "node:path";
 import { investigateCve } from "../src/engine.js";
 import type { InvestigationChange, InvestigationComparison } from "../src/persistence/investigation-diff.js";
 import { rederiveContext } from "../src/persistence/investigation-replay.js";
-import { epssBand, fetchEpssRecord, parseEpss } from "../src/sources/epss.js";
+import { epssBand, fetchEpssRecord, fetchEpssScores, MAX_BATCH, parseEpss } from "../src/sources/epss.js";
 import { viewFromResult } from "../src/tool-result.js";
 import type { InvestigationResult, ProviderResult } from "../src/types.js";
 import { decideAlerts } from "../src/watch/alerts.js";
@@ -82,6 +82,47 @@ async function testAdapter(): Promise<void> {
     }
 
     console.log("✓ The EPSS adapter separates scores, no record, and failures");
+}
+
+/* To-do item 1: the feed asks for every posted CVE in one request. */
+async function testBatch(): Promise<void> {
+    const realFetch = globalThis.fetch;
+    const urls: string[] = [];
+    let reply: () => Response = () => Response.json({ data: [
+        { cve: "CVE-2024-3400", epss: "0.97", percentile: "0.999", date: "2026-12-27" },
+        { cve: "CVE-2026-0001", epss: "0.0004", percentile: "0.05", date: "2026-12-27" },
+    ] });
+
+    globalThis.fetch = (async (input: string | URL | Request) => {
+        urls.push(String(input));
+        return reply();
+    }) as typeof fetch;
+
+    const options = { timeoutMs: 2000, retry: { attempts: 1, maxDelayMs: 1, budgetMs: 1 } };
+
+    try {
+        const scores = await fetchEpssScores(["cve-2024-3400", "CVE-2026-0001", "CVE-2024-3400", "CVE-2026-9999", "not a cve"], options);
+
+        assert(urls.length === 1 && urls[0] === "https://api.first.org/data/v1/epss?cve=CVE-2024-3400,CVE-2026-0001,CVE-2026-9999", `one request for the distinct CVEs: ${urls.join(" ")}`);
+        assert(scores?.get("CVE-2024-3400")?.probability === 0.97 && scores.get("CVE-2026-0001")?.scoreDate === "2026-12-27", "each score is read");
+        assert(scores !== null && !scores.has("CVE-2026-9999") && scores.size === 2, "a CVE with no score is left out, not given a score");
+
+        assert((await fetchEpssScores([], options))?.size === 0 && urls.length === 1, "no CVEs: no request");
+
+        const many = Array.from({ length: MAX_BATCH + 20 }, (_, i) => `CVE-2026-${String(10000 + i)}`);
+        await fetchEpssScores(many, options);
+        assert(urls[1].split(",").length === MAX_BATCH, `at most ${MAX_BATCH} CVEs per request`);
+
+        reply = () => new Response("down", { status: 503 });
+        assert((await fetchEpssScores(["CVE-2024-3400"], options)) === null, "a failed request is null, never an empty map");
+
+        reply = () => Response.json({ data: [{ cve: "CVE-2024-3400", epss: "nope", percentile: "1", date: "2026-12-27" }] });
+        assert((await fetchEpssScores(["CVE-2024-3400"], options)) === null, "an unreadable score fails the request, never becomes a number");
+    } finally {
+        globalThis.fetch = realFetch;
+    }
+
+    console.log("✓ The feed's EPSS request: one call for the distinct CVEs, no score left out, a failure is null");
 }
 
 /* ------------------------------ Investigations ------------------------------ */
@@ -205,6 +246,7 @@ function testAlerts(): void {
 async function main(): Promise<void> {
     testParsing();
     await testAdapter();
+    await testBatch();
     const scored = await testInvestigation();
     await testReplay(scored);
     testAlerts();

@@ -3,6 +3,7 @@ import { parseInventory, type InventoryEntry } from "./inventory.js";
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
 
 import { createKevCatalogCache, fetchKevCatalog } from "../sources/cisa-kev.js";
+import { fetchEpssScores } from "../sources/epss.js";
 import { MONITOR_RETRY } from "../sources/request-signal.js";
 import {
     createDirectDeliverer,
@@ -150,6 +151,7 @@ export function createFeedHooks(
 
                     return new Set((catalog.vulnerabilities ?? []).map((entry) => entry.cveID?.toUpperCase() ?? "").filter(Boolean));
                 },
+                epssScores: (cves) => fetchEpssScores(cves, { timeoutMs: settings.requestTimeoutMs, retry: MONITOR_RETRY }),
                 scope: settings.scope,
                 inventory: settings.inventory,
                 selection: settings.selection,

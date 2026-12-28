@@ -436,6 +436,12 @@ function testKevDigest(): void {
     assert(formatKevDigest(many).length <= 2000, "a full digest fits one Discord message");
     assert(DIGEST_REASON.includes("digest"), "the reason says where the item went");
 
+    /* To-do item 1: EPSS next to each CVE where FIRST scored it, and said when it could not be checked. */
+    const scores = new Map([["CVE-2026-133271", { probability: 0.842, percentile: 0.987, scoreDate: "2026-12-27" }]]);
+    const scored = formatKevDigest([mitel(1), mitel(2)], scores);
+    assert(/`CVE-2026-133271` \(EPSS 84\.2%\), `CVE-2026-133272`[^(]/.test(scored) && /-# EPSS: FIRST's estimate of exploitation in the next 30 days, where it has scored the CVE; not evidence of it\./.test(scored), `EPSS inline where scored: ${scored}`);
+    assert(/-# EPSS could not be checked this cycle\./.test(formatKevDigest([mitel(1)], null)) && !formatKevDigest([mitel(1)]).includes("EPSS"), "a failed check is said; no EPSS asked, none shown");
+
     console.log("✓ Exploited products outside our scope share one KEV digest post per cycle");
 }
 
@@ -636,6 +642,17 @@ function testFormat(): void {
         `exactly the five sections, in order: ${headings}`,
     );
     assert(post.includes("<https://security.paloaltonetworks.com/CVE-2026-0325>"), "the original link is kept");
+
+    /* To-do item 1: EPSS for each CVE the post names, before the article link; never when not asked. */
+    const withCves = evaluated({ title: "Three PAN-OS flaws", cves: ["CVE-2026-0325", "CVE-2026-0326"], url: "https://security.paloaltonetworks.com/x" });
+    const scored = formatFeedPost(withCves, { epss: new Map([["CVE-2026-0325", { probability: 0.00043, percentile: 0.21, scoreDate: "2026-12-27" }]]) });
+    const epssAt = scored.indexOf("**EPSS (FIRST's estimate of exploitation in the next 30 days, not evidence of it):**");
+    assert(epssAt > 0 && epssAt < scored.indexOf("**Article:**"), `an EPSS section before the article: ${scored}`);
+    assert(scored.includes("- `CVE-2026-0325`: 0.043%, 21st percentile (scored 2026-12-27)") && scored.includes("- `CVE-2026-0326`: no score yet"), "each CVE with its score, or no score said");
+    assert(formatFeedPost(withCves, { epss: null }).includes("-# EPSS could not be checked this cycle.") && !formatFeedPost(withCves).includes("EPSS"), "a failed check is said; not asked, nothing shown");
+    assert(!formatFeedPost(item, { epss: new Map() }).includes("EPSS"), "a post with no CVE has no EPSS section");
+    const six = formatFeedPost(evaluated({ title: "Patch day", cves: Array.from({ length: 7 }, (_, i) => `CVE-2026-100${i}`) }), { epss: new Map() });
+    assert((six.match(/: no score yet/g) ?? []).length === 5 && six.includes("- …and 2 more in the article."), "at most five CVEs listed");
     assert(!/summary|remediation|recommend/i.test(post), "no summaries or remediation text");
 
     /* Hostile source text */

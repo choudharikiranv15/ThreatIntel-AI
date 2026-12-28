@@ -5,7 +5,8 @@ import { huntingMessages, type HuntPlatforms } from "./hunt.js";
 import { withInventory } from "./inventory.js";
 import { CONCEPTS } from "./concepts.js";
 import { retroHuntMatches, RETRO_DAYS, type RetroMatch } from "../memory/history.js";
-import { formatFeedPost, formatKevDigest, formatQuietNotice, formatRetroHuntAlert } from "./format.js";
+import { formatFeedPost, formatKevDigest, formatQuietNotice, formatRetroHuntAlert, type FeedEpss } from "./format.js";
+import type { EpssScore } from "../sources/epss.js";
 import { selectForPublication, type Candidate, type SelectionConfig } from "./select.js";
 import type { SourceFetcher } from "./sources.js";
 import * as store from "./store.js";
@@ -24,6 +25,8 @@ export type FeedCycleDeps = {
     fetchSource: SourceFetcher;
     /** CVEs in the CISA KEV catalog, or null when the catalog could not be read. */
     kevCves: () => Promise<ReadonlySet<string> | null>;
+    /** FIRST EPSS scores for the CVEs of the posts, or null when the request failed; posts carry no EPSS unless set. */
+    epssScores?: (cves: string[]) => Promise<ReadonlyMap<string, EpssScore> | null>;
     scope: ScopeConfig;
     /** The team's products and versions, named on posts that mention them. */
     inventory?: InventoryEntry[];
@@ -216,6 +219,14 @@ ${item.text}`).known.map((t) => t.id);
         const hunts = new Map<string, string[]>();
         const digested: EvaluatedItem[] = [];
 
+        // EPSS for the CVEs about to be posted, in one request; it never decides what is posted.
+        const postedCves = [...decisions].flatMap(([itemKey, decision]) => (decision.kind === "publish" ? evaluated.get(itemKey)?.cves ?? [] : []));
+        let epss: FeedEpss;
+        if (deps.epssScores && postedCves.length > 0) {
+            epss = await deps.epssScores(postedCves).catch(() => null);
+            if (epss === null) deps.log?.("threat feed: EPSS could not be checked for this cycle's posts");
+        }
+
         for (const [itemKey, decision] of decisions) {
             const item = evaluated.get(itemKey);
 
@@ -223,7 +234,7 @@ ${item.text}`).known.map((t) => t.id);
                 digested.push(item);
                 counts.selected += 1;
             } else if (item && decision.kind === "publish") {
-                messages.set(itemKey, formatFeedPost(item, { updated: decision.updated, inventory: deps.inventory }));
+                messages.set(itemKey, formatFeedPost(item, { updated: decision.updated, inventory: deps.inventory, epss }));
                 hunts.set(itemKey, huntingMessages(item, deps.hunting ?? "off"));
                 counts.selected += 1;
             } else if (decision.kind === "ignore" || decision.kind === "expire") {
@@ -239,7 +250,7 @@ ${item.text}`).known.map((t) => t.id);
             decisions,
             evaluated,
             messages,
-            digested.length > 0 ? { runId, message: formatKevDigest(digested), itemKeys: digested.map((item) => item.itemKey) } : undefined,
+            digested.length > 0 ? { runId, message: formatKevDigest(digested, epss), itemKeys: digested.map((item) => item.itemKey) } : undefined,
             hunts,
         );
         await store.pruneItems();

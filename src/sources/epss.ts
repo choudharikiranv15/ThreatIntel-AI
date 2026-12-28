@@ -104,6 +104,64 @@ export async function fetchEpssRecord(cveId: string, options: EpssOptions): Prom
     }
 }
 
+export type EpssScore = { probability: number; percentile: number; scoreDate: string };
+
+/** 0.842 -> "84.2%"; 0.99999 -> "99.999%"; 0.00043 -> "0.043%": never rounded to 100% or 0%. */
+export function percent(probability: number): string {
+    const value = probability * 100;
+    let text = value.toFixed(1);
+
+    if ((text === "100.0" && probability < 1) || (text === "0.0" && probability > 0)) {
+        text = value.toPrecision(value >= 1 ? 5 : 2).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
+    }
+
+    return `${text.replace(/\.0$/, "")}%`;
+}
+
+/** 0.987 -> "98.7th", 0.21 -> "21st", 1 -> "100th". */
+export function percentileText(percentile: number): string {
+    const value = Number((percentile * 100).toFixed(1));
+    const whole = Number.isInteger(value);
+    const suffix = !whole || [11, 12, 13].includes(value % 100) ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[value % 10] ?? "th";
+
+    return `${whole ? value.toFixed(0) : value.toFixed(1)}${suffix}`;
+}
+
+/** At most this many CVEs in one request; the API pages at 100. */
+export const MAX_BATCH = 100;
+
+/*
+ * Scores for several CVEs in one request (the feed's posts). A CVE with no
+ * score is left out of the map; null when the request failed, so the caller
+ * can say EPSS was not checked rather than that the CVEs have no score.
+ */
+export async function fetchEpssScores(cves: string[], options: EpssOptions): Promise<Map<string, EpssScore> | null> {
+    const wanted = [...new Set(cves.map((cve) => cve.trim().toUpperCase()).filter((cve) => /^CVE-\d{4}-\d{4,}$/.test(cve)))].slice(0, MAX_BATCH);
+    const scores = new Map<string, EpssScore>();
+
+    if (wanted.length === 0) return scores;
+
+    try {
+        const response = await fetchWithRetry(
+            `${API_URL}?cve=${wanted.map(encodeURIComponent).join(",")}`,
+            { method: "GET", headers: { Accept: "application/json", "User-Agent": `ThreatIntel-AI-Engine/${ENGINE_VERSION}` } },
+            { timeoutMs: options.timeoutMs, signal: options.signal, retry: options.retry },
+        );
+
+        if (!response.ok) return null;
+        const body = await response.json();
+
+        for (const cve of wanted) {
+            const score = parseEpss(cve, body);
+            if (score) scores.set(cve, score);
+        }
+
+        return scores;
+    } catch {
+        return null;
+    }
+}
+
 /** The prediction as the investigation summary states it, from stored evidence. */
 export function predictionFrom(evidence: Evidence): ExploitPrediction | null {
     const facts = evidence.facts as Record<string, unknown>;

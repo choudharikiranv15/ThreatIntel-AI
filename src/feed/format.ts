@@ -1,4 +1,5 @@
 import { ATTACK_VERSION, technique, type Technique } from "../attack/attack.js";
+import { percent, percentileText, type EpssScore } from "../sources/epss.js";
 import { sanitize } from "../watch/notify.js";
 import type { Concept } from "./concepts.js";
 import { inventoryMatches, type InventoryEntry } from "./inventory.js";
@@ -118,7 +119,31 @@ function attackSection(ids: string[] | undefined): string[] {
     return [`**ATT&CK Techniques (as named in the source, ATT&CK v${ATTACK_VERSION}):**`, ...shown, ...more, ""];
 }
 
-export function formatFeedPost(item: EvaluatedItem, options: { updated?: boolean; inventory?: InventoryEntry[] } = {}): string {
+const MAX_POSTED_EPSS = 5;
+
+/*
+ * The FIRST EPSS score of each CVE the post names (to-do item 1), shown on its
+ * own: it never changes what is selected. Undefined: EPSS was not asked; null:
+ * the request failed, and the post says so.
+ */
+export type FeedEpss = ReadonlyMap<string, EpssScore> | null | undefined;
+
+function epssSection(cves: string[], scores: FeedEpss): string[] {
+    if (scores === undefined || cves.length === 0) return [];
+    if (scores === null) return ["-# EPSS could not be checked this cycle.", ""];
+
+    const shown = cves.slice(0, MAX_POSTED_EPSS).map((cve) => {
+        const score = scores.get(cve.toUpperCase());
+        return score
+            ? `- ${code(cve)}: ${percent(score.probability)}, ${percentileText(score.percentile)} percentile (scored ${score.scoreDate})`
+            : `- ${code(cve)}: no score yet`;
+    });
+    const more = cves.length > MAX_POSTED_EPSS ? [`- …and ${cves.length - MAX_POSTED_EPSS} more in the article.`] : [];
+
+    return ["**EPSS (FIRST's estimate of exploitation in the next 30 days, not evidence of it):**", ...shown, ...more, ""];
+}
+
+export function formatFeedPost(item: EvaluatedItem, options: { updated?: boolean; inventory?: InventoryEntry[]; epss?: FeedEpss } = {}): string {
     const head = [
         POST_DIVIDER,
         "**Threat Name:**",
@@ -131,6 +156,7 @@ export function formatFeedPost(item: EvaluatedItem, options: { updated?: boolean
         list(item.platforms),
         "",
         ...attackSection(item.attack),
+        ...epssSection(item.cves, options.epss),
         ...inventorySection(item, options.inventory),
         "**Article:**",
         // Angle brackets stop a link preview card; the link stays clickable.
@@ -200,7 +226,7 @@ const KEV_CATALOG = "https://www.cisa.gov/known-exploited-vulnerabilities-catalo
  * post each. Advisories are named by product with their CVEs; articles by
  * their title and link.
  */
-export function formatKevDigest(items: Array<Pick<EvaluatedItem, "title" | "cves" | "products" | "url">>): string {
+export function formatKevDigest(items: Array<Pick<EvaluatedItem, "title" | "cves" | "products" | "url">>, epss?: FeedEpss): string {
     const groups = new Map<string, { cves: Set<string>; url: string | null; count: number }>();
 
     for (const item of items) {
@@ -220,14 +246,19 @@ export function formatKevDigest(items: Array<Pick<EvaluatedItem, "title" | "cves
         `${items.length} newly exploited item(s) in products none of our lists name, for awareness. Anything touching our tools, log sources or Bio/Pharma systems is posted on its own.`,
         "",
     ].join("\n");
-    const footer = `\nCatalog: <${KEV_CATALOG}>`;
+    const epssNote = epss === null ? "\n-# EPSS could not be checked this cycle." : epss ? "\n-# EPSS: FIRST's estimate of exploitation in the next 30 days, where it has scored the CVE; not evidence of it." : "";
+    const footer = `${epssNote}\nCatalog: <${KEV_CATALOG}>`;
     const lines: string[] = [];
     let length = head.length + footer.length;
     const entries = [...groups.entries()].sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]));
 
     for (const [index, [label, group]] of entries.entries()) {
         const cves = [...group.cves].sort();
-        const shown = cves.slice(0, 6).map(code).join(", ");
+        const scoreOf = (cve: string) => {
+            const score = epss ? epss.get(cve.toUpperCase()) : undefined;
+            return score ? ` (EPSS ${percent(score.probability)})` : "";
+        };
+        const shown = cves.slice(0, 6).map((cve) => `${code(cve)}${scoreOf(cve)}`).join(", ");
         const more = cves.length > 6 ? `, and ${cves.length - 6} more` : "";
         const link = group.url && /^https?:\/\/[^\s<>]+$/i.test(group.url) ? ` <${group.url}>` : "";
         const count = group.count > 1 ? ` (${group.count})` : "";
