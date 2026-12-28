@@ -114,6 +114,7 @@ Example requests:
 - The filters apply to the stored items and to the sources' current feeds. No new source or service is called.
 - The result names the vendor's own advisory feed when one of the sources is it (Microsoft, Palo Alto Networks, Fortinet, Cisco, AWS, Google Cloud, Splunk, Okta, ConnectWise, Google Chrome, Fluency), found from the vendor or its main products. Any other vendor is seen only through CISA, CISA ICS, CISA KEV, research and news, and the answer says the list may be incomplete.
 - Request words ("vulnerabilities", "advisories", "last seven days") are not search terms.
+- The model passes up to five other names of the product that it knows, such as a former name (Azure AD for Microsoft Entra ID) or the system it runs (FortiOS for FortiGate). Any of them matches, with no extra model call, and every item says which name it matched (not yet deployed).
 
 **Live (deployed 28 Dec in `37b8bfa`):**
 - "Were any Microsoft Exchange vulnerabilities added to CISA KEV in the last 90 days?" used the KEV filter and named the one CVE, added on 7 December, which a read-only check of the feed's records confirms.
