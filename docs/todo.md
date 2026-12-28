@@ -131,7 +131,7 @@ Example requests:
 
 - Stored copies are not refreshed: each feed cycle reads only items published in the last 3 days (the posting age limit), so Fortinet advisories stored before 28 December keep "Fortinet" as their only product. A read-only check after the 12:37 and 15:42 cycles found all 18 Fortinet items of the last 30 days without product names, and the stored FortiGate or FortiOS search matching none. Searches still find them through the current feeds when nothing stored matches. Advisories published from 28 December on are stored with their products.
 
-**To do:** decide whether to backfill the product names of the Fortinet items stored before 28 December (a one-off update of their products from Fortinet's current feed), or let them age out.
+- Backfilled 28 December (owner's choice): 15 of the 18 stored Fortinet items now carry product names from Fortinet's current feed; the other 3 name no Fortinet product. The stored FortiGate or FortiOS search, high severity or above, now finds the 9 December FortiOS advisory.
 
 Do not build a full CPE matching engine or an asset inventory.
 
