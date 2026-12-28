@@ -1,6 +1,6 @@
 # ThreatIntel AI: test cases
 
-The tests behind the [final verification audit](final-audit-report.md) of 26 December 2026. There are three layers:
+The tests behind the [final verification audit](final-audit-report.md) of 26 December 2026, and the checks of the features added after it (28 December 2026). There are three layers:
 
 - **A. Automated suites**: deterministic code tests, run on every push.
 - **B. Live scenarios**: questions put to the deployed bot, graded against written expectations.
@@ -24,6 +24,11 @@ Run with `npm test` (offline), `npm run test:database` (CI only, against a throw
 - offline: 46 of 46 pass, from a clean install on 26 Dec 2026;
 - database: 23 of 23 pass;
 - deployment scripts: 3 of 3 pass, in CI on `main`.
+
+**Result on `main` at `12dd352` (28 Dec 2026):**
+- offline: 51 of 51 pass, run locally with the database variables unset (the 46 below plus the 5 added after the audit);
+- database: 23 of 23 pass, in CI;
+- deployment scripts: 3 of 3 pass, in CI.
 
 ### A1. Offline suites (46)
 
@@ -75,6 +80,18 @@ Run with `npm test` (offline), `npm run test:database` (CI only, against a throw
 | `test:verification` | CVSS and KEV claims checked against evidence |
 | `test:verification:integration` | Claim verification through the engine |
 | `test:reference-provenance` | References are marked as listed, not retrieved |
+
+**Added after the audit (5):**
+
+| Suite | What it verifies |
+| --- | --- |
+| `test:message-split-logic` | Long replies split at paragraphs, and a heading stays with its section |
+| `test:lookalike-logic` | Look-alike domains are named as an inference, never as a finding |
+| `test:exploitation-block-logic` | The Exploitation intelligence block: CVSS with version and scorer, EPSS probability, percentile and score date, CISA KEV status; missing, failed or unchecked sources stated; figures never rounded up to 100% or the 100th percentile; placed once per turn |
+| `test:references-logic` | Evidence and references grouped by kind from NVD's tags or the address; feed articles first in technical research; the CISA KEV catalog listed once |
+| `test:compare-cves-logic` | CVE comparison: at most five CVEs, the table as each source gives it, the ones left out named |
+
+The feed search suites (`test:feed-search-logic`, and `test:feed-search` on PostgreSQL) also gained checks for the product filters (minimum severity, CISA KEV only, count), other product names, whole-word matching of short terms, and stored copies that must not hide a newer live match.
 
 ### A2. Database suites (23, real PostgreSQL 17 in CI)
 
@@ -144,7 +161,24 @@ Each question was sent to the deployed bot, and the answer was graded against th
 
 All eight were run on build 723ab3d on 10 Dec 2026: **8 of 8 pass**.
 
-### B3. Privacy check on every run
+### B3. Feature checks after the audit (28 Dec 2026)
+
+Questions sent to the deployed bot in the QA channel after each deploy on 28 Dec, graded the same way as B1. Each result is one run on the build shown. A fail led to a fix and a rerun on the next build.
+
+| ID | Question | Expected result | Result | Build |
+| --- | --- | --- | --- | --- |
+| l01 | "Tell me about CVE-2024-3400." | Exploitation intelligence block (CVSS with version and scorer, EPSS with percentile and score date, CISA KEV with catalog version); Evidence and references grouped by kind | Pass, with two defects. The block and the grouped references were present and matched the sources (CVSS 10.0 from NVD, EPSS 99.999%, 100th percentile, scored 2026-12-27, KEV listed). The model's own text rounded EPSS to "100.0%", and the CISA KEV catalog was linked twice. Fixed in `030cae1` and `c2a2edc`, covered by offline tests; l01 has not been rerun live | 37b8bfa |
+| l02 | "Compare CVE-2024-3400, CVE-2023-4966 and CVE-2021-44228 and say which needs attention first." | One table of CVSS, EPSS, percentile and KEV as each source gives it; EPSS called an estimate; a priority with reasons | Pass. Table matched the tool result (CVSS 10.0, 7.5, 10.0; EPSS 99.999% for all three; all KEV-listed); EPSS described as an estimate and KEV as the only evidence of exploitation; CVE-2024-3400 first, for direct internet exposure | 37b8bfa |
+| l03 | "Show FortiGate vulnerabilities published in the last 30 days, high severity or above." | Fortinet's high or critical advisories for FortiGate found; vendor coverage stated | Fail. Nothing found: Fortinet's advisory titles do not name the product, and the feed stored only the vendor. Fixed in `35e3c84` (product names read from the advisory) and `b944a96` (other names, such as FortiOS for FortiGate) | 37b8bfa |
+| l04 | "Were any Microsoft Exchange vulnerabilities added to CISA KEV in the last 90 days?" | KEV-only search; each item with its source and date | Pass. Named CVE-2026-145693, added 2026-12-07, with confirmed exploitation; the date matched the stored record (read-only database query) | 37b8bfa |
+| l05 | l03 rerun | As l03 | Fail. The live reading of the sources had the advisory, but it was dropped as already counted in an older stored copy without the product name. Fixed in `3f14ec0` | 647868a |
+| l06 | "Any Azure AD vulnerabilities published in the last 30 days?" | Items found under the current name, Microsoft Entra ID, each saying which name it matched | Partial. Entra ID items were found under the other name, but the short word "AD" also matched inside unrelated words. Fixed in `3f14ec0` (terms of up to three letters or digits match whole words only) | 647868a |
+| l07 | l03 rerun | As l03 | Pass, with one wording defect. Found FG-IR-26-291, a 7.5 (high) FortiOS memory-release flaw in iked published 9 Dec; Fortinet's own advisory feed lists no other high or critical FortiOS item in those 30 days. The answer called the item posted when the feed had only collected it. Fixed in `e86bf47` | 2c1a7f5 |
+| l08 | l06 rerun | As l06 | Pass. Five Microsoft Entra items found; no false matches | 2c1a7f5 |
+
+**Not yet observed live:** FIRST EPSS on a threat feed post or the KEV digest. The one threat post checked since that change was deployed (28 Dec) was about an article that names no CVE, so it correctly carried no EPSS section. Both are covered by the feed suites, offline and on PostgreSQL.
+
+### B4. Privacy check on every run
 
 In every graded run checked (10 and 25 Dec), no `PII_…` placeholder reached Discord. Real values were restored only in the reply.
 
