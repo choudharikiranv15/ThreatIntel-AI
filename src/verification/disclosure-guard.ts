@@ -165,23 +165,86 @@ function normalise(text: string): string {
 const MIN_SECRET_LENGTH = 8;
 const MIN_NAME_LENGTH = 5;
 
-/** The categories of internal detail in a message; empty when it is safe to send. */
-export function findDisclosures(text: string, profile: DisclosureProfile): DisclosureCategory[] {
+/* Encoded runs worth decoding, and how many per message. */
+const BASE64_RUN = /[A-Za-z0-9+/_-]{12,8192}={0,2}/g;
+const HEX_RUN = /\b(?:[0-9A-Fa-f]{2}){8,4096}\b/g;
+const PERCENT_RUN = /(?:%[0-9A-Fa-f]{2})+/g;
+const MAX_DECODED = 64;
+
+/** Decoded bytes as text, when they are text (UTF-8, or UTF-16LE as in PowerShell -enc). */
+function asText(bytes: Buffer): string | null {
+    if (bytes.length < 6) return null;
+
+    const utf16 = bytes.length % 2 === 0 && bytes.filter((b, i) => i % 2 === 1 && b === 0).length >= bytes.length / 2 - 1;
+    const text = utf16 ? bytes.toString("utf16le") : bytes.toString("utf8");
+    const printable = text.replace(/[^\x20-\x7E\t\r\n]/g, "").length;
+
+    return printable / text.length >= 0.9 ? text : null;
+}
+
+/**
+ * The text hidden in base64, hex and percent-encoded runs, to be checked for
+ * known secrets and internal names (audit 2026-12-29). Only text decodes count:
+ * hashes and random data decode to bytes and are skipped.
+ */
+export function decodedSegments(text: string): string[] {
+    const out: string[] = [];
+    const add = (value: string | null) => {
+        if (value && out.length < MAX_DECODED) out.push(normalise(value));
+    };
+
+    if (PERCENT_RUN.test(text)) {
+        add(text.replace(PERCENT_RUN, (run) => {
+            try {
+                return decodeURIComponent(run);
+            } catch {
+                return run;
+            }
+        }));
+    }
+    PERCENT_RUN.lastIndex = 0;
+
+    for (const run of text.match(HEX_RUN) ?? []) {
+        if (out.length >= MAX_DECODED) break;
+        add(asText(Buffer.from(run, "hex")));
+    }
+
+    for (const run of text.match(BASE64_RUN) ?? []) {
+        if (out.length >= MAX_DECODED) break;
+        add(asText(Buffer.from(run.replace(/-/g, "+").replace(/_/g, "/"), "base64")));
+    }
+
+    return out;
+}
+
+/**
+ * The categories of internal detail in a message; empty when it is safe to
+ * send. "identifiers" checks only the known secrets and internal names, for
+ * fields that are not message text (a channel's own envelope data).
+ */
+export function findDisclosures(text: string, profile: DisclosureProfile, scope: "all" | "identifiers" = "all"): DisclosureCategory[] {
     const found = new Set<DisclosureCategory>();
     const clean = normalise(text);
     const compact = clean.replace(/\s+/g, "");
     const lower = clean.toLowerCase();
+    const decoded = decodedSegments(clean);
 
     for (const secret of profile.secrets) {
-        if (clean.includes(secret) || compact.includes(secret)) {
+        if (clean.includes(secret) || compact.includes(secret) || decoded.some((part) => part.includes(secret) || part.replace(/\s+/g, "").includes(secret))) {
             found.add("secret");
         }
     }
 
     for (const name of profile.names) {
-        if (lower.includes(name.toLowerCase())) {
+        const needle = name.toLowerCase();
+
+        if (lower.includes(needle) || decoded.some((part) => part.toLowerCase().includes(needle))) {
             found.add("infrastructure");
         }
+    }
+
+    if (scope === "identifiers") {
+        return Array.from(found);
     }
 
     for (const model of profile.models) {
@@ -323,16 +386,44 @@ type ReplyPayloadLike = {
 };
 
 function payloadText(payload: ReplyPayloadLike): string {
+    const mediaUrls = Array.isArray(payload.mediaUrls) ? payload.mediaUrls.filter((url): url is string => typeof url === "string") : [];
+    const tts = payload.ttsSupplement as { spokenText?: unknown } | undefined;
+
     return [
         payload.text,
         payload.spokenText,
         payload.btw?.question,
         payload.presentation ? JSON.stringify(payload.presentation) : undefined,
         payload.interactive ? JSON.stringify(payload.interactive) : undefined,
+        // A reply can be only an attachment or a link (audit 2026-12-29).
+        typeof payload.mediaUrl === "string" ? payload.mediaUrl : undefined,
+        ...mediaUrls,
+        typeof tts?.spokenText === "string" ? tts.spokenText : undefined,
     ]
         .filter((part): part is string => typeof part === "string" && part.length > 0)
         .join("\n");
 }
+
+/** Every string in the fields that are not message text, such as the channel's envelope data. */
+function otherPayloadText(payload: ReplyPayloadLike): string {
+    const out: string[] = [];
+    const walk = (value: unknown, depth: number) => {
+        if (depth > 6 || out.length > 500) return;
+        if (typeof value === "string") out.push(value);
+        else if (Array.isArray(value)) value.forEach((item) => walk(item, depth + 1));
+        else if (value && typeof value === "object") Object.values(value).forEach((item) => walk(item, depth + 1));
+    };
+
+    for (const [key, value] of Object.entries(payload)) {
+        if (!CHECKED_AS_TEXT.has(key)) walk(value, 0);
+    }
+
+    return out.join("\n");
+}
+
+const CHECKED_AS_TEXT = new Set(["text", "spokenText", "btw", "presentation", "interactive", "mediaUrl", "mediaUrls", "ttsSupplement"]);
+/* What a withheld reply keeps: where it goes and how it is threaded, nothing that carries content. */
+const KEPT_WHEN_WITHHELD = ["replyToId", "replyToTag", "replyToCurrent", "delivery", "isError"] as const;
 
 /** Runs after every other handler, so its replacement is what gets sent. */
 const LAST = -1000;
@@ -359,13 +450,16 @@ export function registerDisclosureGuard(api: OpenClawPluginApi): void {
         api.logger.warn(`threatintel disclosure guard: withheld an outgoing ${where} (${categories.join(", ")})`);
 
     /** Fails closed: if the check itself breaks, the message is withheld. */
-    const check = (text: string): DisclosureCategory[] => {
+    const check = (text: string, scope: "all" | "identifiers" = "all"): DisclosureCategory[] => {
         try {
-            return findDisclosures(text, profile());
+            return findDisclosures(text, profile(), scope);
         } catch {
             return ["secret"];
         }
     };
+
+    /** A payload's text with every category, and its other fields for known secrets and internal names. */
+    const checkPayload = (payload: ReplyPayloadLike): DisclosureCategory[] => [...new Set([...check(payloadText(payload)), ...check(otherPayloadText(payload), "identifiers")])];
 
     api.on("before_prompt_build", () => ({ appendSystemContext: CONFIDENTIALITY_RULES }));
 
@@ -407,16 +501,16 @@ export function registerDisclosureGuard(api: OpenClawPluginApi): void {
                 return { cancel: true, reason: "threatintel disclosure guard: model fallback notice" };
             }
 
-            const categories = check(text);
+            const categories = checkPayload(payload);
 
             if (categories.length === 0) {
                 return undefined;
             }
 
             // An ordinary answer that only names an internal tool is sent with the name rewritten.
-            const rescued = !payload.isReasoning && !payload.isCommentary && typeof payload.text === "string" ? rescuedText(payload.text, check) : null;
+            const rescued = !payload.isReasoning && !payload.isCommentary && typeof payload.text === "string" ? rescuedText(payload.text, (t) => check(t)) : null;
 
-            if (rescued !== null && check(payloadText({ ...payload, text: rescued })).length === 0) {
+            if (rescued !== null && checkPayload({ ...payload, text: rescued }).length === 0) {
                 api.logger.warn("threatintel disclosure guard: rewrote internal tool names in an outgoing reply");
                 return { payload: { ...payload, text: rescued } as typeof event.payload };
             }
@@ -428,10 +522,11 @@ export function registerDisclosureGuard(api: OpenClawPluginApi): void {
                 return { cancel: true, reason: "threatintel disclosure guard" };
             }
 
-            const { spokenText: _spoken, presentation: _presentation, interactive: _interactive, btw: _btw, mediaUrl: _media, mediaUrls: _medias, ...rest } = payload;
+            // Only routing and threading are kept: a field this code does not know could carry the detail.
+            const kept = Object.fromEntries(KEPT_WHEN_WITHHELD.filter((key) => payload[key] !== undefined).map((key) => [key, payload[key]]));
 
             return {
-                payload: { ...rest, text: payload.isError ? WITHHELD_ERROR : WITHHELD_REPLY } as typeof event.payload,
+                payload: { ...kept, text: payload.isError ? WITHHELD_ERROR : WITHHELD_REPLY } as typeof event.payload,
             };
         },
         { priority: LAST },
