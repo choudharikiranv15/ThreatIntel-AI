@@ -233,8 +233,8 @@ function touch<V>(map: Map<string, V>, key: string, value: V, limit: number): V 
 export function registerAnswerGate(
     api: OpenClawPluginApi,
     options: {
-        /** Applied to every outgoing reply after the evidence check, such as putting redacted values back. */
-        transformOutbound?: (text: string) => string;
+        /** Applied to every outgoing reply after the evidence check, such as putting this conversation's redacted values back. */
+        transformOutbound?: (text: string, sessionKey?: string) => string;
         /** Told the outcome of every check, for the accuracy log. Must not throw or block. */
         recordCheck?: AccuracyRecorder;
         /** The application's own CVE investigation: its fact sentences, or null when it has none. */
@@ -249,9 +249,9 @@ export function registerAnswerGate(
         }
     };
 
-    const finish = (original: string, repaired: string | undefined): string | undefined => {
+    const finish = (original: string, repaired: string | undefined, sessionKey: string | undefined): string | undefined => {
         const base = repaired ?? original;
-        const out = options.transformOutbound ? options.transformOutbound(base) : base;
+        const out = options.transformOutbound ? options.transformOutbound(base, sessionKey) : base;
 
         return out !== original ? out : undefined;
     };
@@ -486,7 +486,7 @@ export function registerAnswerGate(
         const lastPart = tail !== undefined && text.trimEnd().endsWith(tail);
         if (lastPart) cutNotes.delete(sessionKey!);
         const checked = lastPart ? `${timedText}${CUT_NOTE}` : timedText;
-        const out = finish(text, withoutLinkPreviews(withBlock(checked, sessionKey)));
+        const out = finish(text, withoutLinkPreviews(withBlock(checked, sessionKey)), sessionKey);
 
         touch(delivered, key, out ?? null, MAX_DELIVERIES);
         if (out !== undefined) touch(delivered, deliveryKey("produced", out), null, MAX_DELIVERIES);

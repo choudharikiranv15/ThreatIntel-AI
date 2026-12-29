@@ -12,7 +12,7 @@ import { analyseHeaders, type HeaderAnalysis } from "../src/email/headers.js";
 import { finishObserver, observers, type FinishSummary } from "../src/privacy/finish-reasons.js";
 import { createGatewayHandler, upstreamsFrom } from "../src/privacy/gateway.js";
 import { privacySettings, processRedactor, registerPrivacy } from "../src/privacy/index.js";
-import { PLACEHOLDER, Redactor, redactRequestBody } from "../src/privacy/redact.js";
+import { noteConversation, PLACEHOLDER, Redactor, redactRequestBody } from "../src/privacy/redact.js";
 import { extractIndicators } from "../src/triage/extract.js";
 import { registerAnswerGate } from "../src/verification/answer-gate.js";
 
@@ -340,14 +340,30 @@ async function testReplies(): Promise<void> {
     const secondRestore = registerPrivacy(fakeApi(warnings), { privacyGatewayEnabled: true, piiTerms: ["Kiran Choudhari"] })!;
     const issuedByGateway = first.redact(String.raw`user CORP\j.doe reported by Kiran Choudhari`);
 
+    noteConversation(first, "s0", String.raw`user CORP\j.doe reported by Kiran Choudhari`);
     assert(processRedactor([]) === first, "the redactor is one per process");
-    assert(secondRestore(issuedByGateway) === String.raw`user CORP\j.doe reported by Kiran Choudhari` && warnings.length === 0, "a later registration restores placeholders the gateway issued");
-    assert(secondRestore(`seen ${new Redactor().placeholder("USER", "x")}`).includes("PII_USER_") && warnings.some((w) => /1 placeholder\(s\) in a reply could not be restored/.test(w) && !/x/.test(w.replace(/placeholder|reply|could|not|restored/g, ""))), "an unresolvable placeholder is logged by count, never by value");
+    assert(secondRestore(issuedByGateway, "s0") === String.raw`user CORP\j.doe reported by Kiran Choudhari` && warnings.length === 0, "a later registration restores placeholders the gateway issued, in the conversation that supplied them");
+    assert(secondRestore(`seen ${new Redactor().placeholder("USER", "x")}`, "s0").includes("PII_USER_") && warnings.some((w) => /1 placeholder\(s\) in a reply could not be restored/.test(w) && !/x/.test(w.replace(/placeholder|reply|could|not|restored/g, ""))), "an unresolvable placeholder is logged by count, never by value");
+
+    /* Audit 2026-12-29 (P03, P06, P09): a placeholder from one conversation never brings back its value in another. */
+    warnings.length = 0;
+    assert(secondRestore(issuedByGateway, "other-chat") === issuedByGateway, "another conversation that names the same placeholders gets them as they are");
+    assert(secondRestore(issuedByGateway) === issuedByGateway, "with no conversation named, nothing is restored");
+    assert(warnings.some((w) => /placeholder\(s\) from outside this conversation were not restored in a reply/.test(w)) && warnings.every((w) => !/j\.doe|Kiran|PII_/.test(w)), `withheld placeholders are logged by count, never by value: ${warnings.join(" | ")}`);
+    noteConversation(first, "other-chat", "a question about CORP\\j.doe");
+    assert(secondRestore(issuedByGateway, "other-chat").includes(String.raw`CORP\j.doe`) && !secondRestore(issuedByGateway, "other-chat").includes("Kiran Choudhari"), "a conversation that supplied a value itself gets that value back, and only that one");
 
     /* Tool calls: this plugin's tools run on the gateway and get real values back; internet-facing tools do not. */
     const toolCall = privacyHooks.get("before_tool_call")!;
     const modelSaw = redactor.redact(ALERT);
-    const triageCall = toolCall({ toolName: "threatintel_triage_alert", params: { text: modelSaw } });
+
+    // The alert reached the model in conversation s1: as an attachment, only the model input carries it.
+    privacyHooks.get("llm_input")!({ runId: "r1", sessionId: "x", provider: "p", model: "m", prompt: "triage the attached alert", historyMessages: [{ role: "user", content: [{ type: "text", text: ALERT }] }], imagesCount: 0 }, { sessionKey: "s1" });
+
+    const triageCall = toolCall({ toolName: "threatintel_triage_alert", params: { text: modelSaw } }, { sessionKey: "s1" });
+    const elsewhere = toolCall({ toolName: "threatintel_triage_alert", params: { text: modelSaw } }, { sessionKey: "s2" });
+
+    assert(elsewhere?.params.text === modelSaw, "the same placeholders in another conversation's tool call stay placeholders");
 
     assert(triageCall?.params.text === redactor.restore(modelSaw) && triageCall.params.text.includes(String.raw`CORP\j.doe`), "a ThreatIntel tool receives the real values");
     assert(
@@ -358,7 +374,8 @@ async function testReplies(): Promise<void> {
     assert(toolCall({ toolName: "web_search", params: { query: `who is ${redactor.placeholder("USER", "j.doe")}` } }) === undefined, "web search keeps the placeholders: a query never carries the data out");
     assert(toolCall({ toolName: "threatintel_lookup_indicator", params: { indicator: "185.220.101.47" } }) === undefined, "arguments without placeholders are untouched");
     assert(
-        JSON.stringify(toolCall({ toolName: "threatintel_analyze_email_headers", params: { headers: redactor.redact("From: Jane Doe <jane@example.org>"), nested: [{ x: redactor.redact("user=j.doe") }] } })?.params) ===
+        (privacyHooks.get("message_received")!({ content: "From: Jane Doe <jane@example.org>" }, { sessionKey: "s1" }),
+        JSON.stringify(toolCall({ toolName: "threatintel_analyze_email_headers", params: { headers: redactor.redact("From: Jane Doe <jane@example.org>"), nested: [{ x: redactor.redact("user=j.doe") }] } }, { sessionKey: "s1" })?.params)) ===
             JSON.stringify({ headers: "From: Jane Doe <jane@example.org>", nested: [{ x: "user=j.doe" }] }),
         "nested arguments are restored too",
     );
@@ -371,13 +388,19 @@ async function testReplies(): Promise<void> {
     const payloadSending = hooks.get("reply_payload_sending")!;
     const seen = redactor.redact(String.raw`user CORP\j.doe on 10.20.4.17`);
 
-    assert(sending({ content: "No placeholders here." }, {}) === undefined && payloadSending({ payload: { text: "plain" } }, {}) === undefined, "a reply without placeholders is untouched");
-    assert(sending({ content: `Account seen: ${seen}` }, {})?.content === String.raw`Account seen: user CORP\j.doe on 10.20.4.17`, "message delivery gets the real values back");
-    assert(payloadSending({ payload: { text: seen, replyToId: "7" } }, {})?.payload.text === String.raw`user CORP\j.doe on 10.20.4.17`, "and so does payload delivery, keeping its fields");
+    const toolText = String.raw`{"user":"CORP\\j.doe","source":"10.20.4.17"}`;
+
+    privacyHooks.get("after_tool_call")!({ toolName: "threatintel_correlate_events", result: { content: [{ type: "text", text: toolText }] } }, { sessionKey: "s3" });
+
+    assert(sending({ content: "No placeholders here." }, { sessionKey: "s1" }) === undefined && payloadSending({ payload: { text: "plain" } }, { sessionKey: "s1" }) === undefined, "a reply without placeholders is untouched");
+    assert(sending({ content: `Account seen: ${seen}` }, { sessionKey: "s1" })?.content === String.raw`Account seen: user CORP\j.doe on 10.20.4.17`, "message delivery gets the real values back");
+    assert(payloadSending({ payload: { text: seen, replyToId: "7" } }, { sessionKey: "s1" })?.payload.text === String.raw`user CORP\j.doe on 10.20.4.17`, "and so does payload delivery, keeping its fields");
+    assert(sending({ content: `From the logs: ${redactor.redact(toolText)}` }, { sessionKey: "s3" })?.content === `From the logs: ${toolText}`, "values a tool returned in that conversation come back too");
+    assert(sending({ content: `Account seen: ${seen}` }, { sessionKey: "s2" })?.content === undefined && payloadSending({ payload: { text: seen } }, {})?.payload === undefined, "another conversation, or none named, gets the placeholders unchanged");
 
     const foreign = new Redactor().placeholder("NAME", "Someone Else");
 
-    assert(sending({ content: `Seen: ${foreign}` }, {})?.content === undefined, "a placeholder this process did not make stays as it is");
+    assert(sending({ content: `Seen: ${foreign}` }, { sessionKey: "s1" })?.content === undefined, "a placeholder this process did not make stays as it is");
 
     /* With an evidence warning on the same reply, both apply. */
     hooks.get("after_tool_call")!(

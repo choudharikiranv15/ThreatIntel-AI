@@ -21,6 +21,9 @@ export type PiiKind = "EMAILUSER" | "USER" | "HOST" | "IP" | "PHONE" | "NAME";
 export type RedactionStats = Partial<Record<PiiKind | "SECRET", number>>;
 
 const MAX_ENTRIES = 20_000;
+/* Conversations remembered for restoring, and placeholders per conversation. */
+const MAX_SCOPED_SESSIONS = 1_000;
+const MAX_SCOPED_TOKENS = 5_000;
 const SECRET_MARK = "[REDACTED-SECRET]";
 
 export const PLACEHOLDER = /\bPII_(?:EMAILUSER|USER|HOST|IP|PHONE|NAME)_[0-9a-f]{8}\b/g;
@@ -111,6 +114,8 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 export class Redactor {
     private readonly key: Buffer;
     private readonly originals = new Map<string, string>();
+    /* The placeholders each conversation's own input produced: the only ones its replies get back. */
+    private readonly scopes = new Map<string, Set<string>>();
     private terms: RegExp | null = null;
 
     constructor(options: { terms?: string[]; key?: Buffer } = {}) {
@@ -283,6 +288,51 @@ export class Redactor {
     restore(text: string): string {
         return text ? text.replace(PLACEHOLDER, (token) => this.originals.get(token) ?? token) : text;
     }
+
+    /** Records placeholders as this conversation's own: its messages, attachments or tool results held the values. */
+    addToScope(sessionKey: string, tokens: Iterable<string>): void {
+        let scope = this.scopes.get(sessionKey);
+
+        if (scope) {
+            this.scopes.delete(sessionKey);
+        } else {
+            scope = new Set();
+            if (this.scopes.size >= MAX_SCOPED_SESSIONS) this.scopes.delete(this.scopes.keys().next().value as string);
+        }
+
+        this.scopes.set(sessionKey, scope);
+
+        for (const token of tokens) {
+            scope.delete(token);
+            scope.add(token);
+            if (scope.size > MAX_SCOPED_TOKENS) scope.delete(scope.values().next().value as string);
+        }
+    }
+
+    /**
+     * Puts back only the values this conversation supplied itself. A placeholder
+     * from another conversation, or with no conversation named, stays as it is,
+     * so one chat can never turn a placeholder into another chat's value.
+     */
+    restoreIn(text: string, sessionKey: string | undefined): { text: string; withheld: number } {
+        if (!text) return { text, withheld: 0 };
+
+        const scope = sessionKey ? this.scopes.get(sessionKey) : undefined;
+        let withheld = 0;
+        const out = text.replace(PLACEHOLDER, (token) => {
+            const original = this.originals.get(token);
+
+            if (original === undefined) return token;
+            if (!scope?.has(token)) {
+                withheld += 1;
+                return token;
+            }
+
+            return original;
+        });
+
+        return { text: out, withheld };
+    }
 }
 
 /* ------------------------- Chat-completion bodies ------------------------- */
@@ -335,6 +385,19 @@ function redactValue(value: unknown, redactor: Redactor, stats: RedactionStats, 
     }
 
     return value;
+}
+
+/**
+ * Notes the placeholders a conversation's own content produces (any shape:
+ * text, messages, tool results), so its replies may get those values back.
+ */
+export function noteConversation(redactor: Redactor, sessionKey: string | undefined, content: unknown): void {
+    if (!sessionKey || content === undefined || content === null) return;
+
+    const redacted = typeof content === "string" ? redactor.redact(content) : JSON.stringify(redactValue(content, redactor, {}));
+    const tokens = redacted.match(PLACEHOLDER);
+
+    if (tokens) redactor.addToScope(sessionKey, tokens);
 }
 
 /**
