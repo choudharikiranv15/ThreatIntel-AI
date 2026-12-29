@@ -206,6 +206,114 @@ async function testGateway(): Promise<void> {
     console.log("✓ The gateway redacts, forwards only to allowlisted providers for local callers, and refuses what it cannot redact");
 }
 
+/* ---------------------- Structured input (audit 2026-12-29) ---------------------- */
+
+// Every value here is invented. None may reach the model; the public indicators must.
+const STRUCTURED_SECRETS = ["jdoe", "Hunter2!", "FIN-WS-0142", "k-0123456789", "s3cr3t-value"];
+
+function leaks(text: string): string[] {
+    return STRUCTURED_SECRETS.filter((value) => text.includes(value));
+}
+
+function testStructuredText(): void {
+    const redactor = new Redactor();
+    const cases: [string, string][] = [
+        ["JSON", JSON.stringify({ userName: "jdoe", password: "Hunter2!", deviceName: "FIN-WS-0142", clientSecret: "k-0123456789", srcIp: "185.220.101.47" })],
+        ["escaped JSON inside a JSON string", String.raw`{\"user\":\"jdoe\",\"password\":\"Hunter2!\",\"hostname\":\"FIN-WS-0142\",\"apiKey\":\"k-0123456789\"}`],
+        ["single-quoted keys", "{'user': 'jdoe', 'pass': 'Hunter2!', 'computer': 'FIN-WS-0142', 'token': 'k-0123456789'}"],
+        ["JSON with spaces", '{ "UserPrincipalName" : "jdoe" , "Password" : "Hunter2!" , "DeviceName" : "FIN-WS-0142" }'],
+        ["adjacent labels", "user=jdoe Host=FIN-WS-0142 pass=Hunter2! secret_key=k-0123456789"],
+        ["adjacent labels, other separators", "user=jdoe;host=FIN-WS-0142|password=Hunter2!&token=k-0123456789"],
+        ["Windows event XML", '<Data Name="TargetUserName">jdoe</Data><Data Name="WorkstationName">FIN-WS-0142</Data><Data Name="IpAddress">185.220.101.47</Data>'],
+        ["XML elements", "<user>jdoe</user><password>Hunter2!</password><hostname>FIN-WS-0142</hostname><refresh_token>k-0123456789</refresh_token>"],
+    ];
+
+    for (const [name, input] of cases) {
+        const out = redactor.redact(input);
+
+        assert(leaks(out).length === 0, `${name}: nothing personal or secret remains (${leaks(out).join(", ")}): ${out}`);
+        assert(redactor.redact(out) === out, `${name}: redacting twice changes nothing`);
+    }
+
+    const json = redactor.redact(cases[0][1]);
+    const parsed = JSON.parse(json) as Record<string, string>;
+
+    assert(Object.keys(parsed).join() === "userName,password,deviceName,clientSecret,srcIp", `JSON stays JSON, with its keys: ${json}`);
+    assert(parsed.password === "[REDACTED-SECRET]" && /^PII_USER_/.test(parsed.userName) && /^PII_HOST_/.test(parsed.deviceName) && parsed.srcIp === "185.220.101.47", `each value is replaced by its kind; the public address stays: ${json}`);
+    assert(redactor.restore(json).includes('"userName":"jdoe"') && !redactor.restore(json).includes("Hunter2!"), "accounts come back in the reply; secrets never do");
+    assert(redactor.redact('{"user":"root","hostname":"cdn-update.top"}') === '{"user":"root","hostname":"cdn-update.top"}', "a built-in account and a public domain in a host field stay, as in plain logs");
+    assert(/User: PII_USER_\w+ Host=PII_HOST_/.test(redactor.redact("User: Jane Doe Host=FIN-WS-0142")) && !redactor.redact("User: Jane Doe").includes("Jane Doe"), "a surname is still part of the name, but a following label is not");
+    assert(redactor.redact("The password field was empty and the token expired") === "The password field was empty and the token expired", "words without a value are left alone");
+    assert(redactor.redact("user=jdoe on FIN-WS-0142.corp.local").includes(" on PII_HOST_"), "a lowercase word after an account is not taken as a surname");
+
+    console.log("✓ JSON, escaped JSON, quoted keys, adjacent labels and event XML are redacted like plain logs");
+}
+
+function testStructuredBody(): void {
+    const redactor = new Redactor();
+    const body = {
+        model: "m",
+        temperature: 0.2,
+        tools: [{ type: "function", function: { name: "threatintel_triage_alert", description: "user=example" } }],
+        user: "jdoe",
+        messages: [
+            { role: "user", content: [{ type: "text", text: "check this", metadata: { hostname: "FIN-WS-0142", owner: { userName: "jdoe" } } }] },
+            { role: "assistant", content: null, tool_calls: [{ id: "c1", type: "function", function: { name: "threatintel_triage_alert", arguments: JSON.stringify({ text: "beacon to 185.220.101.47", user: "jdoe", options: { apiKey: "k-0123456789", pin: 4321 } }) } }] },
+            { role: "assistant", content: null, tool_calls: [{ id: "c2", type: "function", function: { name: "threatintel_triage_alert", arguments: '{"text": "password: Hunter2!", "user": "jdoe"' } }] },
+            { role: "tool", tool_call_id: "c1", content: JSON.stringify({ alert: { account: "jdoe", device: "FIN-WS-0142", secret: "s3cr3t-value" } }) },
+        ],
+        // Another request format: the conversation under other names.
+        contents: [{ role: "user", parts: [{ text: "user=jdoe on FIN-WS-0142.corp.local" }] }],
+        systemInstruction: { parts: [{ text: '{"password":"Hunter2!"}' }] },
+    };
+    const { body: out } = redactRequestBody(body, redactor);
+    const sent = JSON.stringify(out);
+
+    assert(leaks(sent).length === 0 && !sent.includes("4321"), `nested fields, tool arguments (also malformed ones), tool results and other request formats are redacted (${leaks(sent).join(", ")}): ${sent}`);
+    assert(sent.includes("185.220.101.47"), "the public indicator still reaches the model");
+    assert(JSON.stringify(out.tools) === JSON.stringify(body.tools) && out.model === "m" && out.temperature === 0.2, "tool definitions and settings are untouched");
+
+    const args = JSON.parse((out.messages as { tool_calls?: { function: { arguments: string } }[] }[])[1].tool_calls![0].function.arguments) as { options: { pin: unknown } };
+
+    assert(args.options.pin === "[REDACTED-SECRET]", "a secret field is removed even when its value is a number");
+
+    console.log("✓ Request bodies: nested fields by their names, tool arguments, tool results and unknown request formats are redacted");
+}
+
+async function testGatewayStructured(): Promise<void> {
+    const received: string[] = [];
+    const upstream = await listen((req, res) => {
+        let body = "";
+
+        req.on("data", (c) => (body += c));
+        req.on("end", () => {
+            received.push(body);
+            res.writeHead(200, { "content-type": "application/json" });
+            res.end('{"choices":[]}');
+        });
+    });
+    const handler = createGatewayHandler({ port: 0, maxBodyBytes: 65_536, upstreams: { test: `http://127.0.0.1:${upstream.port}/v1` } }, new Redactor(), { info: () => undefined, warn: () => undefined });
+    const gateway = await listen((req, res) => void handler(req, res));
+
+    try {
+        const pasted = JSON.stringify({ eventName: "ConsoleLogin", userIdentity: { userName: "jdoe", accessKeyId: "AKIAIOSFODNN7EXAMPLE" }, sourceIPAddress: "185.220.101.47", requestParameters: { password: "Hunter2!" } }, null, 2);
+
+        await fetch(`http://127.0.0.1:${gateway.port}/test/chat/completions`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ model: "m", messages: [{ role: "user", content: `triage this CloudTrail event:\n${pasted}\nfrom <Data Name="WorkstationName">FIN-WS-0142</Data>` }] }),
+        });
+
+        assert(received.length === 1 && leaks(received[0]).length === 0 && !received[0].includes("AKIAIOSFODNN7EXAMPLE"), `what reaches the provider holds no account, host or secret (${leaks(received[0]).join(", ")}): ${received[0]}`);
+        assert(received[0].includes("185.220.101.47") && received[0].includes("ConsoleLogin"), "the indicator and the event reach the provider");
+    } finally {
+        gateway.server.close();
+        upstream.server.close();
+    }
+
+    console.log("✓ Through the gateway: a pasted JSON log reaches the provider without its account, host or secrets");
+}
+
 /* --------------------------- Replies and settings --------------------------- */
 
 async function testReplies(): Promise<void> {
@@ -313,7 +421,10 @@ async function main(): Promise<void> {
     testRedaction();
     testAnalysisStillWorks();
     testBody();
+    testStructuredText();
+    testStructuredBody();
     await testGateway();
+    await testGatewayStructured();
     await testReplies();
     console.log("PII protection logic tests PASSED");
 }
