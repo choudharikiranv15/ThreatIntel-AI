@@ -4,6 +4,8 @@
  */
 import { decideAlerts, fingerprint } from "../src/watch/alerts.js";
 import { formatNotification, sanitize } from "../src/watch/notify.js";
+import { FAILURE_ALERT_AFTER, healthEvents, monitoringFailureText, publicCheckError, runWatchCheck, type CheckDependencies } from "../src/watch/monitor.js";
+import type { WatchEntry } from "../src/watch/store.js";
 import type { WatchEvent } from "../src/watch/store.js";
 import type { InvestigationComparison, InvestigationChange } from "../src/persistence/investigation-diff.js";
 import { fetchWithRetry, INTERACTIVE_RETRY, MONITOR_RETRY } from "../src/sources/request-signal.js";
@@ -628,8 +630,45 @@ async function testProductClaimsThroughGate(): Promise<void> {
     console.log("✓ The answer gate checks product claims against full rows, beyond the capped tool result");
 }
 
+/* Audit 2026-12-29 (P0-D): an exception's own text never reaches chat. */
+async function testCheckErrorsShown(): Promise<void> {
+    const raw = "connect ECONNREFUSED 10.20.30.40:5432 for user \"svc_threatintel\" at db-internal.corp.example";
+    const logged: string[] = [];
+    const realError = console.error;
+    const entry = { target: "CVE-2024-3400", baselineInvestigationId: null } as unknown as WatchEntry;
+    const throwing = (async () => { throw new Error(raw); }) as never;
+    let outcome;
+
+    console.error = (...args: unknown[]) => void logged.push(args.map(String).join(" "));
+    try {
+        outcome = await runWatchCheck(entry, { investigate: throwing, persist: throwing, loadContext: throwing, compare: throwing, insertEvents: throwing } as CheckDependencies);
+    } finally {
+        console.error = realError;
+    }
+
+    assert(!outcome.success && outcome.outcome === "investigation_error" && outcome.error === "The investigation could not be completed.", `a failed check stores a fixed sentence: ${JSON.stringify(outcome)}`);
+    assert(logged.length === 1 && logged[0].includes("investigation_error") && !/10\.20\.30\.40|svc_threatintel|db-internal/.test(logged[0]), `the log keeps the kind of failure, cleaned: ${logged.join(" | ")}`);
+
+    // An error stored before this rule, as a raw exception message.
+    const before = { target: "CVE-2024-3400", baselineInvestigationId: "b1", failureAlerted: false, consecutiveFailures: FAILURE_ALERT_AFTER - 1, lastSuccessAt: null, createdAt: "2026-12-01T00:00:00Z", lastError: raw } as unknown as WatchEntry;
+    const after = { ...before, consecutiveFailures: FAILURE_ALERT_AFTER } as WatchEntry;
+    const alert = healthEvents(before, after, "check-1").events[0];
+
+    assert(alert?.kind === "monitor_failure" && !JSON.stringify(alert).includes("10.20.30.40") && !JSON.stringify(alert).includes("svc_threatintel"), `the team's failure alert carries no error text: ${JSON.stringify(alert)}`);
+    assert(alert.explanation === `Monitoring has failed ${FAILURE_ALERT_AFTER} checks in a row (The last check failed.). Changes cannot be detected until it recovers.`, alert.explanation);
+
+    assert(publicCheckError(null) === null && publicCheckError(raw) === "The last check failed.", "a stored raw error is shown as a generic sentence");
+    assert(publicCheckError("The result could not be saved.") === "The result could not be saved." && publicCheckError("A source did not answer, so no baseline was set yet.") !== "The last check failed.", "the fixed sentences are shown as they are");
+    assert(publicCheckError("NVD or CISA KEV did not answer (NVD timeout, CISA_KEV error).") === "NVD or CISA KEV did not answer (NVD timeout, CISA_KEV error).", "the provider-outage sentence, written from provider names, is shown");
+    assert(publicCheckError("NVD or CISA KEV did not answer (connect 10.1.2.3:443).") === "The last check failed.", "an outage sentence holding anything else is not");
+    assert(monitoringFailureText(4, "The changes could not be recorded.").includes("(The changes could not be recorded.)"), "the alert names the kind of failure");
+
+    console.log("✓ Watch check failures reach chat as fixed sentences; the cleaned detail goes to the log only");
+}
+
 async function main(): Promise<void> {
     try {
+        await testCheckErrorsShown();
         await testRetries();
         testAlertPolicy();
         testNotifications();

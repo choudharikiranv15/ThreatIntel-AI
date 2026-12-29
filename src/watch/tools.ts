@@ -2,7 +2,7 @@ import { Type } from "typebox";
 
 import { safeDatabaseError } from "../persistence/db.js";
 import { toToolText } from "../tool-result.js";
-import type { CheckOutcome } from "./monitor.js";
+import { monitoringFailureText, publicCheckError, type CheckOutcome } from "./monitor.js";
 import * as store from "./store.js";
 
 /*
@@ -70,10 +70,23 @@ function entryView(entry: store.WatchEntry) {
         nextCheckAt: entry.nextCheckAt,
         lastOutcome: entry.lastOutcome,
         consecutiveFailures: entry.consecutiveFailures,
-        lastError: entry.lastError,
+        lastError: publicCheckError(entry.lastError),
         hasBaseline: entry.baselineInvestigationId !== null,
         baselineInvestigationId: entry.baselineInvestigationId,
     };
+}
+
+/* A monitoring alert's details with only what may be shown. */
+function monitoringView(after: unknown): unknown {
+    if (!after || typeof after !== "object" || !("lastError" in after)) return after;
+    return { ...(after as Record<string, unknown>), lastError: publicCheckError((after as { lastError?: string | null }).lastError) };
+}
+
+function monitoringExplanation(after: unknown, explanation: string): string {
+    const failures = (after as { consecutiveFailures?: unknown } | null)?.consecutiveFailures;
+    return typeof failures === "number" && /^Monitoring has failed /.test(explanation)
+        ? monitoringFailureText(failures, (after as { lastError?: string | null }).lastError)
+        : explanation;
 }
 
 /* Models tend to relabel bare timestamps with the reader's timezone. */
@@ -277,7 +290,7 @@ export function buildWatchTools(context: WatchToolContext, deps: WatchToolDeps) 
                             nextCheckAt: entry.nextCheckAt,
                             lastOutcome: entry.lastOutcome,
                             consecutiveFailures: entry.consecutiveFailures,
-                            lastError: entry.lastError,
+                            lastError: publicCheckError(entry.lastError),
                             // Whose it is stays private; the requester only learns which are theirs.
                             addedByYou: Boolean(context.requesterSenderId) && entry.createdBy === context.requesterSenderId,
                         })),
@@ -347,9 +360,10 @@ export function buildWatchTools(context: WatchToolContext, deps: WatchToolDeps) 
                                     field: event.field,
                                     scope: event.scope,
                                     before: event.before,
-                                    after: event.after,
+                                    // A monitoring alert stored before the fixed wording may hold an error's own text: shown rebuilt.
+                                    after: event.field === "monitoring" ? monitoringView(event.after) : event.after,
                                     // What the alert means; before and after alone are easy to misread.
-                                    explanation: event.explanation,
+                                    explanation: event.field === "monitoring" ? monitoringExplanation(event.after, event.explanation) : event.explanation,
                                     comparedWithInvestigationId: event.baselineInvestigationId,
                                     investigationId: event.investigationId,
                                     observedAt: event.observedAt,

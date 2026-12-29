@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import { cleanDatabaseMessage } from "../persistence/db.js";
 import { hashPayload } from "../persistence/evidence-hash.js";
 import {
     compareWithBaseline,
@@ -120,6 +121,41 @@ function failure(outcome: string, error: string): CheckOutcome {
     return { success: false, outcome, error, events: [] };
 }
 
+/*
+ * What a failed check says wherever the team can read it: a fixed sentence per
+ * kind of failure (audit 2026-12-29, P0-D). The exception's own text can carry
+ * addresses, host names or values; it goes to the gateway log only, cleaned.
+ */
+const CHECK_ERRORS = {
+    investigation_error: "The investigation could not be completed.",
+    persist_error: "The result could not be saved.",
+    baseline_load_error: "The baseline could not be read.",
+    comparison_error: "The comparison with the baseline could not be made.",
+    event_store_error: "The changes could not be recorded.",
+} as const;
+const SHOWN_AS_IS = new Set<string>([...Object.values(CHECK_ERRORS), "A source did not answer, so no baseline was set yet."]);
+// Written by this code from provider names and statuses only.
+const CORE_INCOMPLETE = /^NVD or CISA KEV did not answer \([A-Za-z0-9_ ,-]{1,120}\)\.$/;
+
+function thrown(outcome: keyof typeof CHECK_ERRORS, error: unknown): CheckOutcome {
+    console.error(`ThreatIntel watch check failed (${outcome}): ${cleanDatabaseMessage(error) || "unknown error"}`);
+    return failure(outcome, CHECK_ERRORS[outcome]);
+}
+
+/**
+ * A stored check error as the team may see it: one of the fixed sentences, or
+ * a generic one, so an error stored before this rule never reaches chat.
+ */
+export function publicCheckError(error: string | null | undefined): string | null {
+    if (error === null || error === undefined) return null;
+    return SHOWN_AS_IS.has(error) || CORE_INCOMPLETE.test(error) ? error : "The last check failed.";
+}
+
+/** A monitoring-failure explanation, built from what may be shown. */
+export function monitoringFailureText(consecutiveFailures: number, error: string | null | undefined): string {
+    return `Monitoring has failed ${consecutiveFailures} checks in a row (${publicCheckError(error) ?? "unknown error"}). Changes cannot be detected until it recovers.`;
+}
+
 export async function runWatchCheck(
     entry: WatchEntry,
     deps: CheckDependencies,
@@ -130,7 +166,7 @@ export async function runWatchCheck(
     try {
         current = await deps.investigate(entry.target);
     } catch (error) {
-        return failure("investigation_error", error instanceof Error ? error.message : String(error));
+        return thrown("investigation_error", error);
     }
 
     // Without both NVD and KEV, nothing can be concluded and the baseline must
@@ -163,7 +199,7 @@ export async function runWatchCheck(
                 persistedInvestigationId: id,
             };
         } catch (error) {
-            return failure("persist_error", error instanceof Error ? error.message : String(error));
+            return thrown("persist_error", error);
         }
     }
 
@@ -172,7 +208,7 @@ export async function runWatchCheck(
     try {
         baseline = await deps.loadContext(entry.baselineInvestigationId);
     } catch (error) {
-        return failure("baseline_load_error", error instanceof Error ? error.message : String(error));
+        return thrown("baseline_load_error", error);
     }
 
     /* The baseline row is gone: warn once and start again from this result. */
@@ -200,7 +236,7 @@ export async function runWatchCheck(
                 persistedInvestigationId: id,
             };
         } catch (error) {
-            return failure("persist_error", error instanceof Error ? error.message : String(error));
+            return thrown("persist_error", error);
         }
     }
 
@@ -209,7 +245,7 @@ export async function runWatchCheck(
     try {
         comparison = await deps.compare(baseline, current);
     } catch (error) {
-        return failure("comparison_error", error instanceof Error ? error.message : String(error));
+        return thrown("comparison_error", error);
     }
 
     const decision = decideAlerts(comparison, current);
@@ -230,7 +266,7 @@ export async function runWatchCheck(
         } catch (error) {
             // Events are not recorded without the investigation they cite; the
             // next check will find the same change again.
-            return failure("persist_error", error instanceof Error ? error.message : String(error));
+            return thrown("persist_error", error);
         }
     }
 
@@ -247,7 +283,7 @@ export async function runWatchCheck(
             ),
         );
     } catch (error) {
-        return failure("event_store_error", error instanceof Error ? error.message : String(error));
+        return thrown("event_store_error", error);
     }
 
     return {
@@ -302,8 +338,8 @@ export function healthEvents(
                 }, null),
                 field: "monitoring",
                 before: { lastSuccessAt: after.lastSuccessAt },
-                after: { consecutiveFailures: after.consecutiveFailures, lastError: after.lastError },
-                explanation: `Monitoring has failed ${after.consecutiveFailures} checks in a row (${after.lastError ?? "unknown error"}). Changes cannot be detected until it recovers.`,
+                after: { consecutiveFailures: after.consecutiveFailures, lastError: publicCheckError(after.lastError) },
+                explanation: monitoringFailureText(after.consecutiveFailures, after.lastError),
             }],
         };
     }
