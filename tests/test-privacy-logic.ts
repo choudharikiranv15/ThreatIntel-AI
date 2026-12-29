@@ -296,7 +296,7 @@ async function testGatewayStructured(): Promise<void> {
     const gateway = await listen((req, res) => void handler(req, res));
 
     try {
-        const pasted = JSON.stringify({ eventName: "ConsoleLogin", userIdentity: { userName: "jdoe", accessKeyId: "AKIAIOSFODNN7EXAMPLE" }, sourceIPAddress: "185.220.101.47", requestParameters: { password: "Hunter2!" } }, null, 2);
+        const pasted = JSON.stringify({ eventName: "ConsoleLogin", userIdentity: { userName: "jdoe", accessKeyId: "AKIAABCDEFGHIJKLMNOP" }, sourceIPAddress: "185.220.101.47", requestParameters: { password: "Hunter2!" } }, null, 2);
 
         await fetch(`http://127.0.0.1:${gateway.port}/test/chat/completions`, {
             method: "POST",
@@ -304,7 +304,7 @@ async function testGatewayStructured(): Promise<void> {
             body: JSON.stringify({ model: "m", messages: [{ role: "user", content: `triage this CloudTrail event:\n${pasted}\nfrom <Data Name="WorkstationName">FIN-WS-0142</Data>` }] }),
         });
 
-        assert(received.length === 1 && leaks(received[0]).length === 0 && !received[0].includes("AKIAIOSFODNN7EXAMPLE"), `what reaches the provider holds no account, host or secret (${leaks(received[0]).join(", ")}): ${received[0]}`);
+        assert(received.length === 1 && leaks(received[0]).length === 0 && !received[0].includes("AKIAABCDEFGHIJKLMNOP"), `what reaches the provider holds no account, host or secret (${leaks(received[0]).join(", ")}): ${received[0]}`);
         assert(received[0].includes("185.220.101.47") && received[0].includes("ConsoleLogin"), "the indicator and the event reach the provider");
     } finally {
         gateway.server.close();
