@@ -1,7 +1,6 @@
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
 
 import { createFeedHooks, type FeedPluginConfig } from "../feed/runtime.js";
-import { persistInvestigation } from "../persistence/persist-investigation.js";
 import {
     createDirectDeliverer,
     createQueueDeliverer,
@@ -118,7 +117,7 @@ export function watchToolDeps(config: WatchPluginConfig): WatchToolDeps {
                 owner: OWNER,
                 check: defaultCheckDependencies(
                     createMonitorInvestigator(settings),
-                    persistInvestigation,
+                    store.persistWithLease,
                     store.insertEvents,
                 ),
                 deliverer: null,

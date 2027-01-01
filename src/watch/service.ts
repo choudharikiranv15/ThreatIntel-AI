@@ -2,7 +2,6 @@ import { hostname } from "node:os";
 import { randomUUID } from "node:crypto";
 
 import { investigateCve } from "../engine.js";
-import { persistInvestigation } from "../persistence/persist-investigation.js";
 import { createKevCatalogCache, fetchKevCatalog } from "../sources/cisa-kev.js";
 import { MONITOR_RETRY } from "../sources/request-signal.js";
 import type { InvestigationResult } from "../types.js";
@@ -86,9 +85,13 @@ export async function checkAndRecord(
     entry: store.WatchEntry,
     runtime: WatchRuntime,
 ): Promise<{ outcome: CheckOutcome; entry: store.WatchEntry | null }> {
-    // Alerts are saved only while this worker still holds the check lease (audit P1-G).
+    // The investigation and the alerts are saved only while this worker still holds the check lease (audit P1-G, retest OPS04).
     const fence = { target: entry.target, owner: runtime.owner };
-    const outcome = await runWatchCheck(entry, { ...runtime.check, insertEvents: (events) => runtime.check.insertEvents(events, fence) });
+    const outcome = await runWatchCheck(entry, {
+        ...runtime.check,
+        persist: (result) => runtime.check.persist(result, fence),
+        insertEvents: (events) => runtime.check.insertEvents(events, fence),
+    });
 
     const updated = await store.completeCheck(
         entry.target,
@@ -257,7 +260,7 @@ export function createWatchService(
         owner,
         check: overrides.check ?? defaultCheckDependencies(
             createMonitorInvestigator(settings),
-            persistInvestigation,
+            store.persistWithLease,
             store.insertEvents,
         ),
         deliverer: settings.enabled && settings.notifyTarget ? buildDeliverer() : null,

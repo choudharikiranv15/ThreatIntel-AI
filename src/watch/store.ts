@@ -1,4 +1,8 @@
+import type { PoolClient } from "pg";
+
 import { db, withLocks } from "../persistence/db.js";
+import { persistInvestigation } from "../persistence/persist-investigation.js";
+import type { InvestigationResult } from "../types.js";
 
 /*
  * PostgreSQL is the source of truth for the watchlist, the schedule, the locks,
@@ -431,12 +435,31 @@ function toEvent(row: EventRow): WatchEvent {
 /** The CVE check whose lease an event write must still hold. */
 export type LeaseFence = { target: string; owner: string };
 
-/** Raised when a worker's check lease passed to another worker before its events were saved. */
+/** Raised when a worker's check lease passed to another worker before its results were saved. */
 export class WatchLeaseLost extends Error {
     constructor(target: string) {
-        super(`the lease on ${target} was lost before its events were saved`);
+        super(`the lease on ${target} was lost before its results were saved`);
         this.name = "WatchLeaseLost";
     }
+}
+
+/**
+ * Inside a transaction: locks the CVE's watchlist row and throws unless this
+ * worker still holds its check lease, so the lease cannot pass to another
+ * worker before the transaction's writes commit.
+ */
+export async function holdLease(client: PoolClient, fence: LeaseFence): Promise<void> {
+    const held = await client.query(
+        "SELECT 1 FROM public.watchlist WHERE target = $1 AND lease_owner = $2 FOR UPDATE",
+        [fence.target, fence.owner],
+    );
+
+    if (held.rows.length === 0) throw new WatchLeaseLost(fence.target);
+}
+
+/** Saves a check's investigation; with a fence, only while that check lease is held, in the same transaction. */
+export function persistWithLease(result: InvestigationResult, fence?: LeaseFence): Promise<string> {
+    return persistInvestigation(result, fence ? (client) => holdLease(client, fence) : undefined);
 }
 
 /**
@@ -453,14 +476,7 @@ export async function insertEvents(events: NewWatchEvent[], fence?: LeaseFence):
     if (events.length === 0) return [];
 
     return withLocks([], async (client) => {
-        if (fence) {
-            const held = await client.query(
-                "SELECT 1 FROM public.watchlist WHERE target = $1 AND lease_owner = $2 FOR UPDATE",
-                [fence.target, fence.owner],
-            );
-
-            if (held.rows.length === 0) throw new WatchLeaseLost(fence.target);
-        }
+        if (fence) await holdLease(client, fence);
 
         const inserted: WatchEvent[] = [];
 

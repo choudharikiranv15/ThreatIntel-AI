@@ -666,9 +666,46 @@ async function testCheckErrorsShown(): Promise<void> {
     console.log("✓ Watch check failures reach chat as fixed sentences; the cleaned detail goes to the log only");
 }
 
+/* Retest 2027-01-01 (OPS04): a worker that lost its lease saves no investigation and no alert. */
+async function testLeaseLostBeforeSave(): Promise<void> {
+    const lost = Object.assign(new Error("the lease on CVE-2024-3400 was lost before its results were saved"), { name: "WatchLeaseLost" });
+    const inserted: unknown[] = [];
+    const logged: string[] = [];
+    const realError = console.error;
+    const deps = (loadContext: CheckDependencies["loadContext"]): CheckDependencies => ({
+        investigate: async () => complete,
+        persist: async () => { throw lost; },
+        loadContext,
+        compare: async () => { throw new Error("not reached"); },
+        insertEvents: async (events) => (inserted.push(...events), []),
+    });
+    const first = { target: "CVE-2024-3400", baselineInvestigationId: null } as unknown as WatchEntry;
+    const missing = { target: "CVE-2024-3400", baselineInvestigationId: "gone" } as unknown as WatchEntry;
+    let baseline;
+    let restarted;
+
+    console.error = (...args: unknown[]) => void logged.push(args.map(String).join(" "));
+    try {
+        baseline = await runWatchCheck(first, deps(async () => null));
+        restarted = await runWatchCheck(missing, deps(async () => null));
+    } finally {
+        console.error = realError;
+    }
+
+    for (const outcome of [baseline, restarted]) {
+        assert(!outcome.success && outcome.outcome === "lease_lost" && outcome.events.length === 0, `a lost lease ends the check without a result: ${JSON.stringify(outcome)}`);
+    }
+    assert(inserted.length === 0, "and without the integrity warning that would cite the unsaved investigation");
+    assert(logged.length === 0, `a lost lease is not logged as a save failure: ${logged.join(" | ")}`);
+    assert(publicCheckError(baseline.success ? null : baseline.error) === "Another worker took over this check before its result was saved.", "its sentence is one of the fixed ones");
+
+    console.log("✓ A worker that lost its lease before saving saves nothing and says why");
+}
+
 async function main(): Promise<void> {
     try {
         await testCheckErrorsShown();
+        await testLeaseLostBeforeSave();
         await testRetries();
         testAlertPolicy();
         testNotifications();

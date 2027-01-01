@@ -1,11 +1,19 @@
 
+import type { PoolClient } from "pg";
+
 import { db } from "./db.js";
 import type { InvestigationResult } from "../types.js";
 import { ENGINE_VERSION } from "../version.js";
 import { hashPayload } from "./evidence-hash.js";
 
+/**
+ * Saves an investigation and its evidence in one transaction. A guard, when
+ * given, runs first inside that transaction and throws to save nothing: the
+ * watch worker uses it to save only while it holds the check lease.
+ */
 export async function persistInvestigation(
     result: InvestigationResult,
+    guard?: (client: PoolClient) => Promise<void>,
 ): Promise<string> {
     const client = await db.connect();
     let transactionStarted = false;
@@ -13,6 +21,8 @@ export async function persistInvestigation(
     try {
         await client.query("BEGIN");
         transactionStarted = true;
+
+        if (guard) await guard(client);
 
         const investigationQuery = `
             INSERT INTO investigations (

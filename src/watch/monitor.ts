@@ -28,7 +28,8 @@ import type { LeaseFence, NewWatchEvent, WatchEntry, WatchEvent } from "./store.
 
 export type CheckDependencies = {
     investigate: (target: string) => Promise<InvestigationResult>;
-    persist: (result: InvestigationResult) => Promise<string>;
+    /** With a fence, saves the investigation only while that check lease is held (retest 2027-01-01, OPS04). */
+    persist: (result: InvestigationResult, fence?: LeaseFence) => Promise<string>;
     loadContext: (investigationId: string) => Promise<InvestigationContext | null>;
     compare: (
         baseline: InvestigationContext,
@@ -133,12 +134,15 @@ const CHECK_ERRORS = {
     baseline_load_error: "The baseline could not be read.",
     comparison_error: "The comparison with the baseline could not be made.",
     event_store_error: "The changes could not be recorded.",
+    lease_lost: "Another worker took over this check before its result was saved.",
 } as const;
 const SHOWN_AS_IS = new Set<string>([...Object.values(CHECK_ERRORS), "A source did not answer, so no baseline was set yet."]);
 // Written by this code from provider names and statuses only.
 const CORE_INCOMPLETE = /^NVD or CISA KEV did not answer \([A-Za-z0-9_ ,-]{1,120}\)\.$/;
 
 function thrown(outcome: keyof typeof CHECK_ERRORS, error: unknown): CheckOutcome {
+    // A lost lease is not a failure of the save: another worker has the check, and this one saved nothing.
+    if (error instanceof Error && error.name === "WatchLeaseLost") return failure("lease_lost", CHECK_ERRORS.lease_lost);
     console.error(`ThreatIntel watch check failed (${outcome}): ${cleanDatabaseMessage(error) || "unknown error"}`);
     return failure(outcome, CHECK_ERRORS[outcome]);
 }

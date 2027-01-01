@@ -18,7 +18,6 @@ import {
 } from "../../src/watch/service.js";
 import * as store from "../../src/watch/store.js";
 import { db } from "../../src/persistence/db.js";
-import { persistInvestigation } from "../../src/persistence/persist-investigation.js";
 
 function assert(condition: unknown, message: string): asserts condition {
     if (!condition) {
@@ -112,7 +111,7 @@ function investigator(state: World) {
 function runtime(state: World, deliverer: Deliverer | null = null, owner = "worker-a"): WatchRuntime {
     return {
         owner,
-        check: defaultCheckDependencies(investigator(state), persistInvestigation, store.insertEvents),
+        check: defaultCheckDependencies(investigator(state), store.persistWithLease, store.insertEvents),
         deliverer,
         pauseMs: 0,
     };
@@ -743,6 +742,15 @@ async function testLeaseFencing(): Promise<void> {
 
     const saved = await store.insertEvents([event(1), event(2)], { target, owner: "fence-holder" });
 
+    /* The investigation too is saved only while the lease is held, in the same transaction (retest 2027-01-01, OPS04). */
+    const investigation = await investigator(world())(target);
+    const saves = async () => Number((await db.query<{ n: number }>("SELECT count(*)::int AS n FROM public.investigations WHERE target = $1", [target])).rows[0]?.n ?? 0);
+    const savesBefore = await saves();
+    const lostSave = await store.persistWithLease(investigation, { target, owner: "fence-other" }).then(() => false, (error: unknown) => error instanceof store.WatchLeaseLost);
+
+    assert(lostSave && (await saves()) === savesBefore, "a worker without the lease saves no investigation");
+    assert(typeof (await store.persistWithLease(investigation, { target, owner: "fence-holder" })) === "string" && (await saves()) === savesBefore + 1, "the lease holder's investigation is saved");
+
     assert(saved.length === 2, "the lease holder's events are saved");
 
     /* A send goes ahead only while the delivery lease is still this worker's. */
@@ -867,7 +875,7 @@ async function testSchedulerRecovery(): Promise<void> {
 
                 return slowInvestigator(target);
             },
-            persistInvestigation,
+            store.persistWithLease,
             store.insertEvents,
         ),
         deliverer: null,
