@@ -15,7 +15,9 @@ import {
 /**
  * Hashes cover evidence payloads only. A clean hash check therefore says nothing
  * about provider statuses, summaries, or facts, which is why they are reported
- * separately and "fully verified" requires both.
+ * separately and "fully verified" requires both. Record consistency covers
+ * everything replay re-derives (see VERIFIED_SCOPE); what it cannot re-derive
+ * is never part of "fully verified".
  */
 export type InvestigationIntegrity = {
     /** Hash and presence checks on evidence rows. */
@@ -36,6 +38,22 @@ export type InvestigationIntegrity = {
     fullyVerified: boolean;
 };
 
+/** What a "consistent" record was checked for, stated with every replay. */
+export const VERIFIED_SCOPE = [
+    "evidence payloads against their stored hashes",
+    "each evidence row's source, type, title, URL, confidence, retrieval time and references",
+    "provider statuses, through the summary and evidence rows they re-derive",
+    "the check time of each source that returned evidence, against its evidence row",
+    "status, summary, limitations and guidance",
+    "each fact's claim, field and the evidence it cites",
+    "each inference's claim and the facts it cites",
+] as const;
+
+/** What replay cannot check: stored once, with nothing to compare it against. */
+export const UNVERIFIED_SCOPE = [
+    "check times and error messages of sources that returned no evidence",
+] as const;
+
 export type ReplayReport = {
     investigationId: string;
     recordedEngineVersion: string | null;
@@ -52,6 +70,10 @@ export type ReplayReport = {
     integrity: InvestigationIntegrity;
     differences: string[];
     reproduced: boolean;
+    /** What the check covered; anything else in the record is not vouched for. */
+    scope: readonly string[];
+    /** Parts of the record replay cannot check, so "fully verified" never covers them. */
+    notCovered: readonly string[];
 };
 
 function storedResult(
@@ -233,6 +255,8 @@ export async function replayContext(
         evidence,
         integrity: assessIntegrity(context, replayed),
         differences,
+        scope: VERIFIED_SCOPE,
+        notCovered: UNVERIFIED_SCOPE,
         reproduced:
             differences.length === 0 &&
             evidence.every(
@@ -264,8 +288,67 @@ function recordDifferences(
         differences,
     );
 
+    compare("limitations", context.investigation.limitations, replayed.limitations, differences);
+    compare("guidance", context.investigation.analystGuidance, replayed.analystGuidance, differences);
+
     const byId = (a: { id: string }, b: { id: string }) =>
         a.id.localeCompare(b.id);
+    const time = (value: unknown) => {
+        const parsed = typeof value === "string" ? Date.parse(value) : NaN;
+        return Number.isNaN(parsed) ? String(value) : new Date(parsed).toISOString();
+    };
+
+    /*
+     * Provider results are replay's input, so comparing them with the replay
+     * would compare them with themselves. A source that returned evidence has
+     * an independent record of when it was checked: its evidence row.
+     */
+    compare(
+        "provider check times",
+        (context.investigation.providerResults as ProviderResult[])
+            .filter((result) => result?.status === "success")
+            .map((result) => ({ id: String(result.provider), checkedAt: time(result.checkedAt) }))
+            .sort(byId),
+        context.evidence
+            .map((item) => ({ id: String(item.source), checkedAt: time(item.retrievedAt) }))
+            .sort(byId),
+        differences,
+    );
+
+    // Evidence metadata is outside the payload hash, so it is compared here.
+    compare(
+        "evidence",
+        context.evidence
+            .map((item) => ({
+                id: item.sourceEvidenceId ?? item.id,
+                source: item.source,
+                sourceType: item.sourceType,
+                title: item.title,
+                url: item.url,
+                confidence: item.confidence,
+                retrievedAt: time(item.retrievedAt),
+                references: item.sourceReferences ?? [],
+            }))
+            .sort(byId),
+        replayed.evidence
+            .map((item) => ({
+                id: item.id,
+                source: item.source,
+                sourceType: item.sourceType,
+                title: item.title,
+                url: item.url,
+                confidence: item.confidence,
+                retrievedAt: time(item.retrievedAt),
+                references: item.references ?? [],
+            }))
+            .sort(byId),
+        differences,
+    );
+
+    // A fact cites its evidence row by database id; compare by the evidence's own id.
+    const evidenceIdOf = new Map(
+        context.evidence.map((item) => [item.id, item.sourceEvidenceId ?? item.id]),
+    );
 
     compare(
         "facts",
@@ -274,6 +357,7 @@ function recordDifferences(
                 id: fact.sourceFactId ?? fact.id,
                 claim: fact.claim,
                 field: fact.field ?? undefined,
+                evidenceId: evidenceIdOf.get(fact.evidenceId) ?? `missing evidence ${fact.evidenceId}`,
             }))
             .sort(byId),
         replayed.factProvenance
@@ -281,6 +365,7 @@ function recordDifferences(
                 id: fact.id,
                 claim: fact.claim,
                 field: fact.field,
+                evidenceId: fact.evidenceId,
             }))
             .sort(byId),
         differences,
@@ -292,12 +377,14 @@ function recordDifferences(
             .map((inference) => ({
                 id: inference.sourceInferenceId ?? inference.id,
                 claim: inference.claim,
+                supportingFactIds: [...inference.supportingFactIds].sort(),
             }))
             .sort(byId),
         replayed.inferenceProvenance
             .map((inference) => ({
                 id: inference.id,
                 claim: inference.claim,
+                supportingFactIds: [...inference.supportingFactIds].sort(),
             }))
             .sort(byId),
         differences,
