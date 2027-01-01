@@ -32,7 +32,8 @@ import { checkCorrelationStatus, correlationReturned } from "./correlation-statu
 import { checkTechniqueNames } from "./technique-names.js";
 import { COMPARISON_HEADING, EXPLOITATION_HEADING, withComparisonTable, withExploitationBlock, type ComparisonEntry } from "./exploitation-block.js";
 import { referencesFor } from "./evidence-cache.js";
-import { withReferences } from "./references.js";
+import { REFERENCES_HEADING, withReferences } from "./references.js";
+import { UNSUPPORTED_SECTION_NOTE, withoutSection } from "./canonical-sections.js";
 import { COMPARISON_KIND, type ComparisonDetails } from "../compare/cves.js";
 import { COMPLETION_INSTRUCTION, cutOff } from "./cut-off.js";
 import { hasLogAnswerProblems, logAnswerProblems } from "./log-structure.js";
@@ -446,24 +447,33 @@ export function registerAnswerGate(
      */
     function withBlock(text: string, sessionKey: string | undefined): string {
         if (!sessionKey || exploitationBlocks.has(sessionKey)) return text;
+
+        // Only code writes these sections (audit 2026-12-29, P1-A): whatever the reply put under
+        // their headings goes, and the code-built sections come from this turn's evidence.
+        let clean = text;
+        let forged = 0;
+        for (const heading of [EXPLOITATION_HEADING, COMPARISON_HEADING, REFERENCES_HEADING]) {
+            const stripped = withoutSection(clean, heading);
+            clean = stripped.text;
+            forged += stripped.removed;
+        }
+        if (forged > 0) api.logger.warn(`threatintel answer gate: removed ${forged} evidence section(s) the reply wrote itself; code builds them`);
+        const unsupported = (out: string) => (forged > 0 && out === clean ? `${clean}\n\n${UNSUPPORTED_SECTION_NOTE}` : out);
+
         // Several CVEs compared this turn: one table instead of a block (to-do item 2).
         const comparison = comparisons.get(sessionKey);
         if (comparison) {
-            const out = text.includes(COMPARISON_HEADING) ? text : withComparisonTable(text, comparison.entries, comparison.notCompared);
-            if (out !== text || text.includes(COMPARISON_HEADING)) touch(exploitationBlocks, sessionKey, true, MAX_SESSIONS);
-            return out;
+            const out = withComparisonTable(clean, comparison.entries, comparison.notCompared);
+            if (out !== clean || forged > 0) touch(exploitationBlocks, sessionKey, true, MAX_SESSIONS);
+            return unsupported(out);
         }
         const target = turnTarget(sessionKey);
         const view = target ? sessions.get(sessionKey)?.views.get(target) : undefined;
-        if (text.includes(EXPLOITATION_HEADING)) {
-            touch(exploitationBlocks, sessionKey, true, MAX_SESSIONS);
-            return view ? withReferences(text, view, referencesFor(view.target)) : text;
-        }
-        if (!view) return text;
+        if (!view) return forged > 0 ? unsupported(clean) : text;
         // To-do item 3: its sources and links, grouped, at the end of the same reply.
-        const out = withReferences(withExploitationBlock(text, view), view, referencesFor(view.target));
-        if (out !== text) touch(exploitationBlocks, sessionKey, true, MAX_SESSIONS);
-        return out;
+        const out = withReferences(withExploitationBlock(clean, view), view, referencesFor(view.target));
+        if (out !== clean || forged > 0) touch(exploitationBlocks, sessionKey, true, MAX_SESSIONS);
+        return unsupported(out);
     }
 
     function deliver(text: string, sessionKey: string | undefined): string | undefined {
