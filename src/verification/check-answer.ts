@@ -306,21 +306,26 @@ export function checkAnswer(
 
     const relevant = answerCves.filter((id) => viewsByTarget.has(id));
 
-    // An answer about nothing we investigated is outside this gate's scope.
-    if (relevant.length === 0) {
-        return [];
-    }
-
     const findings = new Set<string>();
 
     const evidenceText = JSON.stringify(views).toUpperCase();
 
-    for (const id of answerCves) {
-        if (!evidenceText.includes(id)) {
-            findings.add(
-                `${id} is mentioned in the answer but does not appear in any retrieved evidence.`,
-            );
+    // With evidence retrieved, a CVE found in none of it is reported whatever
+    // else the answer is about: an answer naming only an invented CVE is not
+    // outside this check (retest 2027-01-01, E07).
+    if (views.length > 0) {
+        for (const id of answerCves) {
+            if (!evidenceText.includes(id)) {
+                findings.add(
+                    `${id} is mentioned in the answer but does not appear in any retrieved evidence.`,
+                );
+            }
         }
+    }
+
+    // Claims about a CVE are graded only against that CVE's own evidence.
+    if (relevant.length === 0) {
+        return Array.from(findings);
     }
 
     for (const segment of answer.split(/\n|(?<=[.!?;])\s+/)) {

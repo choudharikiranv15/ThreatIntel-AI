@@ -374,6 +374,17 @@ async function testRedHatData(): Promise<void> {
         "the gate must still reject an unsupported score",
     );
 
+    /* Retest 2027-01-01 (E07): an answer that names only an invented CVE is checked too. */
+    const invented = checkAnswer("CVE-2098-4242 is exploited in the wild and has CVSS 10.0.", [view]);
+    assert(
+        invented.length === 1 && invented[0]!.includes("CVE-2098-4242") && invented[0]!.includes("does not appear in any retrieved evidence"),
+        `a CVE unrelated to the investigation and absent from the evidence is reported: ${invented.join(" | ")}`,
+    );
+    assert(
+        checkAnswer("CVE-2098-4242 is exploited in the wild.", []).length === 0,
+        "with no evidence retrieved at all, there is nothing to check against",
+    );
+
     const agreeing = await run({
         nvd: found("NVD", {
             id: "CVE-2099-0001",
