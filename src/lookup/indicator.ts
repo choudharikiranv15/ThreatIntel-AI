@@ -1,4 +1,5 @@
 import { isIPv6 } from "node:net";
+import { domainToASCII } from "node:url";
 
 /*
  * Turns what an analyst pastes into one well-formed indicator, or refuses it.
@@ -42,7 +43,10 @@ function toNumber(ip: string): number {
     return ip.split(".").reduce((n, octet) => n * 256 + Number(octet), 0);
 }
 
+/** True only for one well-formed public IPv4 address; anything else, malformed included, is not public (audit P2). */
 export function isPublicIpv4(ip: string): boolean {
+    if (!IPV4.test(ip)) return false;
+
     const value = toNumber(ip);
 
     return !NON_PUBLIC_V4.some(([base, bits]) => {
@@ -182,8 +186,17 @@ export function canonicalIpv6(value: string): string | null {
 const INTERNAL_SUFFIX = /\.(local|localhost|internal|intranet|lan|home|corp|private|arpa|test|example|invalid|onion)$/i;
 const LABEL = /^(?!-)[a-z0-9-]{1,63}(?<!-)$/;
 
+/**
+ * A host name in its DNS form. An internationalised name is converted to
+ * punycode, as a URL's host already is, so "exämple.com" and
+ * "https://exämple.com/" name the same host (audit P2).
+ */
 function domainOf(value: string): string | null {
-    const domain = value.toLowerCase().replace(/\.$/, "");
+    const ascii = /[^\x00-\x7f]/.test(value) ? domainToASCII(value) : value;
+
+    if (!ascii) return null;
+
+    const domain = ascii.toLowerCase().replace(/\.$/, "");
 
     if (domain.length > 253 || !domain.includes(".")) {
         return null;
@@ -294,5 +307,7 @@ export function parseIndicator(raw: unknown): Indicator | IndicatorRejection {
         return { error: "not_public", message: `${domain} is an internal or reserved name. It is not sent to any external service.` };
     }
 
-    return { value: domain, type: "domain" };
+    return /[^\x00-\x7f]/.test(value)
+        ? { value: domain, type: "domain", note: `Looked up as ${domain}, the DNS form of the internationalised name.` }
+        : { value: domain, type: "domain" };
 }
