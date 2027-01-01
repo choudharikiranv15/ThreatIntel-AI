@@ -18,7 +18,7 @@ import { correlateEvents, NO_CONFIRMED_PAIR } from "../src/timeline/correlate.js
 import type { LookupSourceId, SourceResult } from "../src/lookup/sources.js";
 import type { InvestigationView } from "../src/tool-result.js";
 import type { AccuracyEvent } from "../src/verification/accuracy-log.js";
-import { refusalOnly, registerAnswerGate, securitySubject, unsupportedTechniques } from "../src/verification/answer-gate.js";
+import { refusalOnly, registerAnswerGate, securitySubject, UNCHECKED_NOTE, unsupportedTechniques } from "../src/verification/answer-gate.js";
 import { INTERNALS_REFUSAL } from "../src/verification/disclosure-guard.js";
 import { addKnownIndicators, checkIndicatorIntegrity, repairAnswer, UNVERIFIED_MARK, type Evidence, type KnownIndicators } from "../src/verification/repair.js";
 import { checkCorrelationStatus, correlationReturned, NO_STATUS_LINE, NO_STATUS_MARK } from "../src/verification/correlation-status.js";
@@ -800,6 +800,50 @@ if (failures.length > 0) {
     process.exit(1);
 }
 
+/* ---------------- Audit 2026-12-29 (E12): a malformed result is not evidence, and a failing check never breaks delivery ---------------- */
+{
+    const malformed: [string, unknown][] = [
+        ["no CVSS or KEV status", { target: "CVE-2021-44228", summary: { correlations: { items: [], omitted: 0 } }, facts: [] }],
+        ["an impossible EPSS", { ...log4shell, summary: { ...log4shell.summary, exploitPrediction: { probability: 7, percentile: "high", scoreDate: "soon" } } }],
+        ["a CVSS above 10", { ...log4shell, summary: { ...log4shell.summary, cvss: { ...log4shell.summary.cvss, baseScore: 42 } } }],
+        ["facts that are not statements", { ...log4shell, facts: [null, 3] }],
+        ["a list that is not a list", { ...log4shell, providerResults: "NVD ok" }],
+    ];
+
+    for (const [name, payload] of malformed) {
+        const gate = gateHarness();
+        gate.user("Tell me about CVE-2021-44228");
+        gate.tool("threatintel_investigate", payload);
+
+        let out: string | undefined;
+        let threw = false;
+        try {
+            out = gate.reply("CVE-2021-44228 has a CVSS score of 10.0 and is in CISA KEV.");
+        } catch {
+            threw = true;
+        }
+
+        assert(!threw, `${name}: delivery does not break`);
+        assert(!(out ?? "").includes("**Exploitation intelligence**"), `${name}: nothing is built from it: ${out}`);
+    }
+
+    const ok = gateHarness();
+    ok.user("Tell me about CVE-2021-44228");
+    ok.tool("threatintel_investigate", log4shell);
+    assert((ok.reply("CVE-2021-44228 is a Log4j flaw.") ?? "").includes("**Exploitation intelligence**"), "a valid result without the optional lists is still evidence");
+
+    const failing = gateHarness(() => {
+        throw new Error("restore failed for 10.1.2.3");
+    });
+    failing.user("hello");
+    const noted = failing.reply("Plain answer.");
+
+    assert(noted === `Plain answer.\n\n${UNCHECKED_NOTE}`, `a check that fails sends the reply with a note, not silently as checked: ${noted}`);
+    assert(failing.send(noted!) === undefined, "the note is added once across both delivery hooks");
+    assert(failing.warnings.some((w) => /evidence check failed at delivery \(Error\)/.test(w)) && failing.warnings.every((w) => !w.includes("10.1.2.3")), `logged by error type, never its text: ${failing.warnings.join(" | ")}`);
+}
+
+console.log("✓ Malformed investigation results are not evidence; a failing check sends the reply with a note");
 console.log("✓ Q1: an unsupported version is removed, every supported statement kept word for word");
 console.log("✓ Q6: a wrong figure takes the provider's own value, for its own indicator; disputed values are removed and shown, not chosen");
 console.log("✓ Q8: every indicator type is checked; a hash one character off is restored exactly as given, anything else close is flagged");

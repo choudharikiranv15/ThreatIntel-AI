@@ -157,9 +157,75 @@ function extractView(payload: unknown): InvestigationView | null {
     return typeof candidate?.target === "string" &&
         candidate.summary?.correlations &&
         Array.isArray(candidate.facts)
-        ? (candidate as InvestigationView)
+        ? validView(candidate)
         : null;
 }
+
+const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
+const isCapped = (value: unknown) => isObject(value) && Array.isArray(value.items);
+const EMPTY_CAPPED = () => ({ items: [], total: 0, omitted: 0 });
+const KEV_STATUSES = new Set(["listed", "not-listed", "unknown"]);
+
+/**
+ * An investigation result the gate may use as evidence, checked field by field
+ * where the gate reads it (audit 2026-12-29, E12): a malformed one is not
+ * evidence at all, so it can neither support a claim nor break delivery. Lists
+ * that are simply absent, as in older records, are read as empty.
+ */
+function validView(candidate: Partial<InvestigationView>): InvestigationView | null {
+    const summary = candidate.summary as unknown;
+
+    if (!candidate.target || !isObject(summary)) return null;
+
+    const cvss = summary.cvss;
+    if (!isObject(cvss) || !(cvss.baseScore === null || (typeof cvss.baseScore === "number" && cvss.baseScore >= 0 && cvss.baseScore <= 10))) return null;
+    if (!KEV_STATUSES.has(summary.kevStatus as string)) return null;
+
+    const prediction = summary.exploitPrediction;
+    if (prediction !== undefined && prediction !== null) {
+        const p = prediction as Record<string, unknown>;
+        const unit = (n: unknown) => typeof n === "number" && n >= 0 && n <= 1;
+        if (!isObject(p) || !unit(p.probability) || !unit(p.percentile) || typeof p.scoreDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(p.scoreDate)) return null;
+    }
+
+    for (const key of ["correlations", "cwe", "affectedVersions", "vendorImpact", "packageFixes"]) {
+        if (summary[key] !== undefined && !isCapped(summary[key])) return null;
+    }
+    if (candidate.assessment !== undefined && !isCapped(candidate.assessment)) return null;
+
+    const facts = candidate.facts as unknown[];
+    if (!facts.every((fact) => isObject(fact) && typeof fact.claim === "string")) return null;
+
+    const lists = ["providerResults", "inferences", "evidence", "limitations", "analystGuidance"] as const;
+    for (const key of lists) {
+        if (candidate[key] !== undefined && !Array.isArray(candidate[key])) return null;
+    }
+    if (!(candidate.providerResults ?? []).every((row) => isObject(row) && typeof row.provider === "string" && typeof row.status === "string")) return null;
+
+    const vendorImpact = (summary.vendorImpact as Record<string, unknown> | undefined) ?? { ...EMPTY_CAPPED(), statusCounts: {} };
+
+    return {
+        ...candidate,
+        status: typeof candidate.status === "string" ? candidate.status : "unknown",
+        summary: {
+            ...(summary as InvestigationView["summary"]),
+            severity: typeof summary.severity === "string" ? summary.severity : null,
+            cwe: (summary.cwe as InvestigationView["summary"]["cwe"]) ?? EMPTY_CAPPED(),
+            affectedVersions: (summary.affectedVersions as InvestigationView["summary"]["affectedVersions"]) ?? EMPTY_CAPPED(),
+            packageFixes: (summary.packageFixes as InvestigationView["summary"]["packageFixes"]) ?? EMPTY_CAPPED(),
+            vendorImpact: { ...vendorImpact, statusCounts: isObject(vendorImpact.statusCounts) ? vendorImpact.statusCounts : {} } as InvestigationView["summary"]["vendorImpact"],
+        },
+        assessment: candidate.assessment ?? EMPTY_CAPPED(),
+        providerResults: candidate.providerResults ?? [],
+        facts: candidate.facts!,
+        inferences: candidate.inferences ?? [],
+        evidence: candidate.evidence ?? [],
+        limitations: candidate.limitations ?? [],
+        analystGuidance: candidate.analystGuidance ?? [],
+    } as InvestigationView;
+}
+
+export const UNCHECKED_NOTE = "-# This answer could not be checked against the evidence.";
 
 /* ---------------- An answer that is only the internals refusal (QA re-run 2026-12-08, Q3) ---------------- */
 
@@ -793,8 +859,30 @@ export function registerAnswerGate(
     });
 
     // reply_payload_sending runs first, then message_sending sees its result; each reply is repaired once.
+    /*
+     * If the check itself fails, the reply is still sent, with this conversation's
+     * values restored and a note that it was not checked, rather than breaking
+     * delivery or passing silently as checked.
+     */
+    function safeDeliver(text: string, sessionKey: string | undefined): string | undefined {
+        try {
+            return deliver(text, sessionKey);
+        } catch (error) {
+            // A later hook for the same reply sees the note: it is added once.
+            if (text.includes(UNCHECKED_NOTE)) return undefined;
+            api.logger.warn(`threatintel answer gate: the evidence check failed at delivery (${error instanceof Error ? error.name : "error"}); sent with a note`);
+            let out = text;
+            try {
+                out = options.transformOutbound ? options.transformOutbound(text, sessionKey) : text;
+            } catch {
+                /* Placeholders stay placeholders. */
+            }
+            return `${out.trimEnd()}\n\n${UNCHECKED_NOTE}`;
+        }
+    }
+
     api.on("message_sending", (event, context) => {
-        const content = deliver(event.content, context.sessionKey);
+        const content = safeDeliver(event.content, context.sessionKey);
 
         return content ? { content } : undefined;
     });
@@ -806,7 +894,7 @@ export function registerAnswerGate(
             return undefined;
         }
 
-        const out = deliver(text, event.sessionKey ?? context.sessionKey);
+        const out = safeDeliver(text, event.sessionKey ?? context.sessionKey);
 
         return out
             ? { payload: { ...event.payload, text: out } }
