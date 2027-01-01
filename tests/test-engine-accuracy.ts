@@ -3,7 +3,7 @@
  * are faked, and fetchRedHatCve runs against a faked fetch.
  */
 import { investigateCve } from "../src/engine.js";
-import { resolveSsl } from "../src/persistence/db.js";
+import { resolveSsl, sslWarning } from "../src/persistence/db.js";
 import { evaluatePriorInvestigation } from "../src/persistence/investigation-policy.js";
 import { fetchRedHatCve } from "../src/sources/redhat.js";
 import { viewFromResult } from "../src/tool-result.js";
@@ -445,16 +445,20 @@ async function testPrimaryProductSurvivesCap(): Promise<void> {
 
 function testDatabaseTls(): void {
     const remote = "aws-0-region.pooler.supabase.com";
-    const encrypted = { rejectUnauthorized: false };
+    const unverified = { rejectUnauthorized: false };
+    const verified = { rejectUnauthorized: true };
 
     const cases: [string, NodeJS.ProcessEnv, unknown][] = [
-        [remote, {}, encrypted],
-        [remote, { THREATINTEL_DB_SSL: "require" }, encrypted],
-        [remote, { THREATINTEL_DB_SSL: "verify-full" }, { rejectUnauthorized: true }],
+        // Verified by default (audit P1-H); weaker only when set explicitly.
+        [remote, {}, verified],
+        [remote, { THREATINTEL_DB_SSL: "verify-full" }, verified],
+        [remote, { THREATINTEL_DB_SSL: "verify-ful" }, verified],
+        [remote, { THREATINTEL_DB_SSL: "require" }, unverified],
         [remote, { THREATINTEL_DB_SSL: "disable" }, false],
         [remote, { PGSSLMODE: "verify-full" }, undefined],
         ["localhost", {}, undefined],
         ["127.0.0.1", {}, undefined],
+        ["localhost", { THREATINTEL_DB_SSL: "verify-full" }, verified],
     ];
 
     for (const [host, env, expected] of cases) {
@@ -466,7 +470,9 @@ function testDatabaseTls(): void {
         );
     }
 
-    console.log("✓ Remote database connections use TLS by default");
+    assert(sslWarning(remote, {}) === null && /not verified/.test(sslWarning(remote, { THREATINTEL_DB_SSL: "require" }) ?? "") && /turned off/.test(sslWarning(remote, { THREATINTEL_DB_SSL: "disable" }) ?? "") && sslWarning("localhost", { THREATINTEL_DB_SSL: "disable" }) === null, "an unverified remote connection is reported in the log");
+
+    console.log("✓ Remote database connections use verified TLS by default");
 }
 
 function testKevFreshness(): void {

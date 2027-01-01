@@ -5,10 +5,17 @@ import { Pool, type PoolConfig } from "pg";
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
 
 /**
- * Remote connections are encrypted by default. Certificate verification needs
- * the provider's CA, so it is opt-in: set THREATINTEL_DB_SSL=verify-full and
- * THREATINTEL_DB_SSL_CA to the CA file (Supabase offers it under Database
- * settings). THREATINTEL_DB_SSL=disable turns TLS off.
+ * Remote connections are encrypted and the server's certificate is verified
+ * by default (audit P1-H): a connection to a server that cannot prove it is
+ * the database fails instead of sending the password to it. A provider with
+ * its own CA (Supabase offers it under Database settings) needs
+ * THREATINTEL_DB_SSL_CA set to that file; without it only the system's
+ * trusted CAs are accepted.
+ *
+ * THREATINTEL_DB_SSL=require encrypts without verifying and
+ * THREATINTEL_DB_SSL=disable turns TLS off: both are explicit, and both are
+ * reported by sslWarning. Local connections and an explicit PGSSLMODE are
+ * left to pg's own handling.
  */
 export function resolveSsl(
     host: string,
@@ -20,23 +27,29 @@ export function resolveSsl(
         return false;
     }
 
-    if (mode === "verify-full") {
-        return {
-            rejectUnauthorized: true,
-            ...(env.THREATINTEL_DB_SSL_CA
-                ? { ca: readFileSync(env.THREATINTEL_DB_SSL_CA, "utf8") }
-                : {}),
-        };
-    }
-
     if (mode === "require") {
         return { rejectUnauthorized: false };
     }
 
-    // Leave local connections and an explicit PGSSLMODE to pg's own handling.
-    return LOCAL_HOSTS.has(host) || env.PGSSLMODE
-        ? undefined
-        : { rejectUnauthorized: false };
+    if (mode === undefined && (LOCAL_HOSTS.has(host) || env.PGSSLMODE)) {
+        return undefined;
+    }
+
+    // verify-full, no setting, or an unrecognised one: verified, never weaker.
+    return {
+        rejectUnauthorized: true,
+        ...(env.THREATINTEL_DB_SSL_CA
+            ? { ca: readFileSync(env.THREATINTEL_DB_SSL_CA, "utf8") }
+            : {}),
+    };
+}
+
+/** A line for the gateway log when a remote connection is not verified, or null. */
+export function sslWarning(host: string, env: NodeJS.ProcessEnv): string | null {
+    if (LOCAL_HOSTS.has(host)) return null;
+    if (env.THREATINTEL_DB_SSL === "disable") return "threatintel database: TLS is turned off (THREATINTEL_DB_SSL=disable) for a remote server.";
+    if (env.THREATINTEL_DB_SSL === "require") return "threatintel database: the server's certificate is not verified (THREATINTEL_DB_SSL=require); set THREATINTEL_DB_SSL_CA and remove it.";
+    return null;
 }
 
 const host = process.env.THREATINTEL_DB_HOST ?? "localhost";
@@ -64,6 +77,9 @@ const poolConfig: PoolConfig = {
 };
 
 export const db = new Pool(poolConfig);
+
+const weakTls = sslWarning(host, process.env);
+if (weakTls) console.warn(weakTls);
 
 /**
  * Database errors can name hosts, users, and project identifiers. Tool results

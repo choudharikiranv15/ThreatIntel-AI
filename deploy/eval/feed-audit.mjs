@@ -46,7 +46,8 @@ const env = Object.fromEntries(
 const client = new pg.Client({
     host: env.THREATINTEL_DB_HOST, port: Number(env.THREATINTEL_DB_PORT ?? 5432), database: env.THREATINTEL_DB_NAME,
     user: env.THREATINTEL_DB_USER, password: env.THREATINTEL_DB_PASSWORD,
-    ssl: env.THREATINTEL_DB_SSL === "verify-full" && env.THREATINTEL_DB_SSL_CA ? { ca: fs.readFileSync(env.THREATINTEL_DB_SSL_CA, "utf8") } : { rejectUnauthorized: false },
+    // Verified, as the plugin connects: unverified only when THREATINTEL_DB_SSL=require is set explicitly.
+    ssl: env.THREATINTEL_DB_SSL === "require" ? { rejectUnauthorized: false } : { rejectUnauthorized: true, ...(env.THREATINTEL_DB_SSL_CA ? { ca: fs.readFileSync(env.THREATINTEL_DB_SSL_CA, "utf8") } : {}) },
     connectionTimeoutMillis: 15_000,
 });
 await client.connect();
