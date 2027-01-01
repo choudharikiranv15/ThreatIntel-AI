@@ -244,7 +244,18 @@ async function testGate(): Promise<void> {
     assert(checkEmailAnswer("SPF soft-failed, DKIM was not signed, and DMARC failed.", [phish]).length === 0, "an accurate account passes");
     assert(checkEmailAnswer("DMARC did not pass.", [phish]).length === 0, "a negated pass is read as a failure");
     assert(checkEmailAnswer("DKIM failed for gmail.com.", [legit]).some((f) => /DKIM failed, but .* pass/.test(f)), "a false failure is flagged too");
-    assert(checkEmailAnswer("SPF and DKIM passed.", [phish]).length === 0, "a clause naming two mechanisms is not judged");
+    /* A19: a verdict given to several mechanisms at once is judged for each. */
+    const grouped = checkEmailAnswer("SPF and DKIM passed.", [phish]);
+    assert(grouped.some((f) => /SPF passed, but .* softfail/.test(f)) && grouped.some((f) => /DKIM passed/.test(f)), `"SPF and DKIM passed" is judged for each: ${grouped.join(" | ")}`);
+    assert(checkEmailAnswer("Both SPF and DKIM checks passed for gmail.com.", [legit]).length === 0, "an accurate grouped pass is clean");
+    assert(checkEmailAnswer("SPF, DKIM and DMARC all passed.", [phish]).length === 3, "each of three grouped mechanisms is judged");
+    assert(checkEmailAnswer("SPF/DKIM/DMARC: pass.", [phish]).length === 3, "a slash-grouped verdict is judged");
+    const mixed = checkEmailAnswer("SPF soft-failed and DKIM passed.", [phish]);
+    assert(mixed.length === 1 && /DKIM passed/.test(mixed[0]), `each mechanism takes the verdict after it: ${mixed.join(" | ")}`);
+    assert(checkEmailAnswer("SPF failed and DMARC failed.", [phish]).length === 0, "accurate separate verdicts in one clause are clean");
+    assert(checkEmailAnswer("DKIM and DMARC did not pass.", [phish]).length === 0, "a negated grouped pass is read as a failure");
+    assert(checkEmailAnswer("Neither SPF nor DMARC passed.", [legit]).length === 0 && checkEmailAnswer("Only one of SPF and DKIM passed.", [phish]).length === 0, "wording that does not give each mechanism a verdict is not judged");
+    assert(checkEmailAnswer("SPF and DKIM are the checks a receiving server runs.", [phish]).length === 0, "a clause with no verdict is not judged");
     assert(checkEmailAnswer("DMARC passed.", []).length === 0, "no analysis, no findings");
 
     console.log("✓ The answer gate flags SPF, DKIM, and DMARC results that contradict the receiving server");
