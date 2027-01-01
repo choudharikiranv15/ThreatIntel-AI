@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import { publicPath } from "../lookup/url-privacy.js";
 import { organisationalDomain, splitHeaders, type Header } from "./headers.js";
 
 /*
@@ -260,7 +261,7 @@ function unwrap(url: URL): URL {
     return url;
 }
 
-/** scheme://host/path, without the query, fragment, credentials, or a path that names an address. */
+/** scheme://host/path, without the query, fragment, credentials, or the path from a segment that names an address or carries a token. */
 export function shareableUrl(raw: string): string | null {
     let url: URL;
 
@@ -272,9 +273,7 @@ export function shareableUrl(raw: string): string | null {
 
     if (url.protocol !== "http:" && url.protocol !== "https:") return null;
 
-    const path = /@|%40/i.test(url.pathname) ? "/" : url.pathname;
-
-    return `${url.protocol}//${url.host}${path}`;
+    return `${url.protocol}//${url.host}${publicPath(url.pathname).path}`;
 }
 
 function hostOf(text: string): string | null {

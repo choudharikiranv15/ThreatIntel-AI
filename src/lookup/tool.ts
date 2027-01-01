@@ -77,7 +77,7 @@ export const LOOKUP_TOOL_DEFINITION = {
     parameters: Type.Object({
         indicator: Type.String({ description: "One IP address (IPv4 or IPv6), domain, URL, or file hash. Defanged forms are fine." }),
         refresh: Type.Optional(Type.Boolean({ description: "True only when the analyst asks to re-check or revalidate: asks every service again instead of reusing a recent answer." })),
-        fullUrl: Type.Optional(Type.Boolean({ description: "True only when the analyst explicitly asks to check the full URL with its query string. By default a URL is looked up without it, because it can carry a recipient's address or a personal token." })),
+        fullUrl: Type.Optional(Type.Boolean({ description: "True only when the analyst explicitly asks to check the full URL. By default a URL is looked up without its query string, and without the end of its path from a segment that looks like an address, a token or an account id, because these can identify the recipient." })),
     }),
 } as const;
 

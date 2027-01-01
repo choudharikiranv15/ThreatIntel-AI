@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import { publicPath } from "./url-privacy.js";
 import { parseIndicator, refang, type Indicator, type IndicatorRejection } from "./indicator.js";
 import { lookalikeOf, type Lookalike } from "./lookalike.js";
 import {
@@ -311,16 +312,17 @@ export type LookupRun = {
     skipHistory?: boolean;
     /** Asks every service again instead of reusing a recent answer. Budgets still apply. */
     refresh?: boolean;
-    /** Sends a URL with its query string, only when the analyst asked for the full URL. */
+    /** Sends a URL whole, with its query string and full path, only when the analyst asked for the full URL. */
     fullUrl?: boolean;
 };
 
 /**
  * A URL as the intelligence services get it by default: without its query
- * string, which can carry a recipient's address or a personal token (audit
- * 2026-12-29, P0-C). The fragment is never sent.
+ * string (audit 2026-12-29, P0-C) or the end of its path from the first
+ * segment that names a person or carries a token (retest 2027-01-01,
+ * F12-F13), both of which can identify the recipient. The fragment is never sent.
  */
-export function withoutQuery(indicator: Indicator): Indicator {
+export function publicUrl(indicator: Indicator): Indicator {
     if (indicator.type !== "url") return indicator;
 
     let url: URL;
@@ -331,19 +333,24 @@ export function withoutQuery(indicator: Indicator): Indicator {
         return indicator;
     }
 
-    if (!url.search) return indicator;
+    const { path, removed } = publicPath(url.pathname);
+    const hadQuery = url.search !== "";
+
+    if (!hadQuery && removed === 0) return indicator;
 
     url.search = "";
     url.hash = "";
+    url.pathname = path;
 
     const host = url.hostname.replace(/^\[|\]$/g, "");
+    const parts = [hadQuery ? "its query string" : null, removed > 0 ? `the end of its path (${removed} segment${removed === 1 ? "" : "s"} that look like an address, a token or an account id)` : null].filter(Boolean);
 
     return {
         value: url.toString(),
         type: "url",
         note: [
             indicator.note?.match(/Credentials in the URL were removed and not sent\./)?.[0],
-            `Looked up without its query string, which can carry a recipient's address or a personal token; ask to check the full URL to include it. Look up ${host} for the ${/^[\d.]+$|:/.test(host) ? "address" : "domain"} itself.`,
+            `Looked up without ${parts.join(" or ")}, which can carry a recipient's address or a personal token; ask to check the full URL to include ${parts.length > 1 ? "them" : "it"}. Look up ${host} for the ${/^[\d.]+$|:/.test(host) ? "address" : "domain"} itself.`,
         ].filter(Boolean).join(" "),
     };
 }
@@ -367,7 +374,7 @@ export async function runLookup(
         return lookalike ? { ...parsed, message: `${parsed.message} ${lookalike.statement}`, lookalike } : parsed;
     }
 
-    const indicator = run.fullUrl === true ? parsed : withoutQuery(parsed);
+    const indicator = run.fullUrl === true ? parsed : publicUrl(parsed);
 
     const applicable = settings.sources.filter((source) => COVERS[source].includes(indicator.type) && (!run.sources || run.sources.includes(source)));
     const cached = new Map<LookupSourceId, SourceResult>();

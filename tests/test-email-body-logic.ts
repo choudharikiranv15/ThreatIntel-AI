@@ -93,7 +93,15 @@ function testParsing(): void {
 
     /* Links: query, fragment, credentials and addresses removed; Safe Links unwrapped. */
     assert(shareableUrl("https://user:pw@evil.top/a/b?c=d#e") === "https://evil.top/a/b", "a link keeps only scheme, host and path");
-    assert(shareableUrl("https://evil.top/u/victim@example.org") === "https://evil.top/", "a path naming an address is dropped");
+    assert(shareableUrl("https://evil.top/u/victim@example.org") === "https://evil.top/u/", "a path naming an address is cut before the address");
+    /* Retest 2027-01-01 (F13): encoded addresses and tokens in a link's path. */
+    assert(shareableUrl("https://evil.top/u/victim%40example.org/x") === "https://evil.top/u/", "a percent-encoded address is cut");
+    assert(shareableUrl("https://evil.top/u/victim%2540example.org") === "https://evil.top/u/", "so is a double-encoded one");
+    assert(shareableUrl("https://evil.top/u/victim＠example.org") === "https://evil.top/u/", "and one with a full-width at sign");
+    assert(shareableUrl(`https://evil.top/t/${Buffer.from("victim@example.org").toString("base64")}`) === "https://evil.top/t/", "and one in base64");
+    assert(shareableUrl("https://evil.top/reset/9f8c2a7e-1b3d-4c5e-8f9a-0b1c2d3e4f50/confirm") === "https://evil.top/reset/", "a UUID and everything after it are cut");
+    assert(shareableUrl("https://evil.top/s/aB3dE5fG7hJ9kL1mN2pQr4") === "https://evil.top/s/", "a random token is cut");
+    assert(shareableUrl("https://evil.top/wp-admin/css/2024-12-31-report-final-v2/login.php") === "https://evil.top/wp-admin/css/2024-12-31-report-final-v2/login.php", "an ordinary path is kept whole");
     assert(shareableUrl("javascript:alert(1)") === null && shareableUrl("not a url") === null, "only web links are kept");
 
     const body = parseMessageBody(message(), true);

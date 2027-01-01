@@ -315,6 +315,32 @@ async function testOrchestration(): Promise<void> {
     const plain = (await runLookup("https://evil.com/login", "u1", SETTINGS, { fetchSource: recordingFetch as never, store: fakeStore().store })) as LookupPayload;
     assert(sent.every((line) => line.endsWith(" https://evil.com/login")) && !/query string/.test(plain.note ?? ""), "a URL without a query string is looked up and described as before");
 
+    /* Retest 2027-01-01 (F12), reproduced live the same day: the services got an address and a UUID from the path. */
+    const paths: Array<[string, string]> = [
+        ["https://example.com/reset/synth.user%40example.org/9f8c2a7e-1b3d-4c5e-8f9a-0b1c2d3e4f50?session=synthABC123", "https://example.com/reset/"],
+        ["https://example.com/u/synth.user%2540example.org", "https://example.com/u/"],
+        ["https://example.com/auth/eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJzeW50aCJ9.c2lnbmF0dXJlLXN5bnRo/next", "https://example.com/auth/"],
+        ["https://example.com/s/aB3dE5fG7hJ9kL1mN2pQr4/doc", "https://example.com/s/"],
+        [`https://example.com/t/${Buffer.from("synth.user@example.org").toString("base64url")}`, "https://example.com/t/"],
+        ["https://example.com/session/0123456789abcdef0123456789abcdef", "https://example.com/session/"],
+    ];
+
+    for (const [raw, expected] of paths) {
+        sent.length = 0;
+        const minimised = (await runLookup(raw, "u1", SETTINGS, { fetchSource: recordingFetch as never, store: fakeStore().store })) as LookupPayload;
+
+        assert(sent.length === 2 && sent.every((line) => line.endsWith(` ${expected}`)), `by default the services get only the public part of ${raw}: ${sent.join(" | ")}`);
+        assert(minimised.indicator === expected && /the end of its path/.test(minimised.note ?? "") && /ask to check the full URL/.test(minimised.note ?? ""), `the answer says the path was shortened and how to include it: ${minimised.note}`);
+    }
+
+    sent.length = 0;
+    await runLookup(paths[0]![0], "u1", SETTINGS, { fetchSource: recordingFetch as never, store: fakeStore().store }, { fullUrl: true });
+    assert(sent.every((line) => line.endsWith(" https://example.com/reset/synth.user%40example.org/9f8c2a7e-1b3d-4c5e-8f9a-0b1c2d3e4f50?session=synthABC123")), `asked for the full URL, the whole path is sent: ${sent.join(" | ")}`);
+
+    sent.length = 0;
+    const kit = (await runLookup("https://evil.com/wp-admin/css/2024-12-31-report-final-v2/login.php", "u1", SETTINGS, { fetchSource: recordingFetch as never, store: fakeStore().store })) as LookupPayload;
+    assert(sent.every((line) => line.endsWith(" https://evil.com/wp-admin/css/2024-12-31-report-final-v2/login.php")) && !/path/.test(kit.note ?? ""), "an ordinary path is looked up whole, with no note");
+
     /* Cache, budget, and per-person limit. */
     calls = [];
     const cached = { ...result("otx", parseOtx(fixture("otx-domain.json"))), cached: true };
