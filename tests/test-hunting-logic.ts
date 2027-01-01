@@ -299,6 +299,57 @@ DeviceInfo | take 10
     console.log("✓ query blocks are bound to the current request: none without a tool result, none borrowed after a failure or a new question, any fence label");
 }
 
+/* 9. Retest 2027-01-01 (F17-F18), reproduced live the same day: an inline query went out unchecked. */
+{
+    const first = run({ indicators: ["185.220.101.47"] });
+    const template = first.queries![0]!.query;
+    const handlers = new Map<string, (event: never, context: never) => unknown>();
+    registerHuntingGuard({ on: (hook, handler) => void handlers.set(hook, handler), logger: { warn: () => undefined } });
+    const send = (content: string, key = "f17") => (handlers.get("message_sending")!({ content } as never, { sessionKey: key } as never) as { content?: string } | undefined)?.content;
+    const tool = (out: unknown, key = "f17") => handlers.get("after_tool_call")!({ toolName: "threatintel_hunting_query", result: { content: [{ type: "text", text: JSON.stringify(out) }] } } as never, { sessionKey: key } as never);
+    const live = "SigninLogs | where TimeGenerated >= ago(24h) and UserPrincipalName == \"user@example.com\" and ResultType != 0 | project TimeGenerated, UserPrincipalName, IPAddress";
+    const multi = "SigninLogs\n| where ResultType != 0\n| summarize count() by UserPrincipalName";
+
+    const written: Array<[string, string]> = [
+        ["inline code", `Here it is: \`${live}\` - run it in Sentinel.`],
+        ["~~~ fence", `Here:\n~~~kql\n${multi}\n~~~\nDone.`],
+        ["unlabelled ~~~ fence", `Here:\n~~~\n${multi}\n~~~`],
+        ["four-backtick fence", `Here:\n\`\`\`\`\n${multi}\n\`\`\`\`\nDone.`],
+        ["unclosed fence", `Here:\n\`\`\`\n${multi}`],
+        ["indented block", `Here:\n\n    ${multi.split("\n").join("\n    ")}\n\nDone.`],
+        ["plain line", `Run this: ${live}`],
+        ["plain lines", `Run this:\n${multi}\nThen review the results.`],
+        ["let and table", `let window = ago(1d);\n${multi}`],
+    ];
+
+    for (const [form, reply] of written) {
+        const out = send(reply, "fresh-f17");
+        assert(out !== undefined && !out.includes("ResultType != 0") && out.includes(QUERY_REMOVED_NOTE), `a query written as ${form} is removed with a note: ${out}`);
+    }
+
+    const plainOut = send(`Run this:\n${multi}\nThen review the results.`, "fresh-f17")!;
+    assert(plainOut.startsWith("Run this:") && plainOut.includes("Then review the results.") && (plainOut.match(/-# Removed/g) ?? []).length === 1, `the text around a removed query stays, with one note: ${plainOut}`);
+
+    const prose = [
+        "Filter with `| where` and limit the window with `ago(7d)`.",
+        "Pipe into | where to filter; it is the most used operator.",
+        "`Get-Process | Where-Object { $_.CPU -gt 100 }` and `Get-Service | where { $_.Status -eq 'Running' }`",
+        "| source | count |\n|---|---|\n| VirusTotal | 3 |",
+        "The sign-in log shows 12 failures for the user.",
+    ];
+    for (const reply of prose) assert(send(reply, "fresh-f17") === undefined, `prose, PowerShell and tables are left alone: ${reply}`);
+
+    tool(first);
+    assert(send(`As one line: \`${template.replace(/\s+/g, " ")}\``) === undefined, "the template's own query on one line stays");
+    const quoted = /[A-Z]\w+ \| where [^|\n]+/.exec(template)?.[0].trim() ?? "";
+    assert(quoted !== "" && send(`The filter \`${quoted}\` keeps recent rows.`) === undefined, `a quoted part of the template is not treated as a new query: ${quoted}`);
+    const replaced = send(`Here it is: \`${live}\``);
+    assert(replaced !== undefined && replaced.includes(template) && !replaced.includes("ResultType != 0"), `an altered inline query takes the template's: ${replaced}`);
+    assert(send(replaced!) === undefined, "a guarded reply passes unchanged the second time");
+
+    console.log("✓ queries in ~~~ and longer fences, indented blocks, inline code and plain text are checked; prose, PowerShell and tables are not");
+}
+
 if (failures.length > 0) {
     console.error("\n❌ Hunting query logic tests FAILED\n");
     for (const failure of failures) console.error(`  - ${failure}`);
