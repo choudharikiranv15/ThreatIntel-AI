@@ -1,3 +1,4 @@
+import { parseIndicator } from "../lookup/indicator.js";
 import { removeBlocks } from "./html.js";
 import { decodeEntities } from "./rss.js";
 import type { Ioc, IocType } from "./types.js";
@@ -102,7 +103,7 @@ export function iocSections(rawHtml: string): string[] {
     return sections;
 }
 
-const PATTERNS: Array<{ type: IocType; pattern: RegExp }> = [
+const PATTERNS: Array<{ type: IocType; pattern: RegExp; valid?: (value: string) => boolean }> = [
     // Defanged parts ("[.]", "[:]") are part of the URL; other brackets end it.
     { type: "url", pattern: /\b(?:hxxps?|https?|fxp|ftp)(?:\[:\]|:)\/\/(?:[^\s<>"'()[\]]|\[\.\]|\[:\])+/gi },
     { type: "sha256", pattern: /\b[a-f0-9]{64}\b/gi },
@@ -112,6 +113,8 @@ const PATTERNS: Array<{ type: IocType; pattern: RegExp }> = [
         type: "ipv4",
         pattern: /\b(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:(?:\[\.\]|\.)(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}\b/g,
     },
+    // IPv6, plain or defanged with "[:]". Candidates are checked as addresses, so times and MAC addresses are not taken.
+    { type: "ipv6", pattern: /(?<![\w.:\]])(?:[0-9a-f]{0,4}(?::|\[:\])){2,7}[0-9a-f]{0,4}(?![\w.:\[])/gi, valid: isPublicIpv6 },
     // Only defanged domains: an undefanged name in an indicator section may be a reference.
     { type: "domain", pattern: /\b(?:[a-z0-9-]+(?:\[\.\]|\.))*[a-z0-9-]+\[\.\][a-z]{2,24}\b/gi },
 ];
@@ -119,7 +122,31 @@ const PATTERNS: Array<{ type: IocType; pattern: RegExp }> = [
 const FILE_NAME = /^[\w.-]{1,120}\.(?:exe|dll|ps1|psm1|bat|cmd|vbs|vbe|js|jse|jar|msi|lnk|hta|scr|iso|img|zip|rar|7z|sh|elf|so|py|docm|xlsm|pptm|wsf|sys)$/i;
 
 /* The most directly huntable types first, so a shortened post keeps them. */
-const TYPE_ORDER: IocType[] = ["ipv4", "domain", "url", "sha256", "filename", "sha1", "md5"];
+const TYPE_ORDER: IocType[] = ["ipv4", "ipv6", "domain", "url", "sha256", "filename", "sha1", "md5"];
+
+/** A public IPv6 address, as the lookup and hunting tools would accept it. */
+function isPublicIpv6(value: string): boolean {
+    const plain = value.replace(/\[:\]/g, ":");
+
+    if (!/[0-9a-f]/i.test(plain) || (plain.match(/:/g) ?? []).length < 2) return false;
+
+    const parsed = parseIndicator(plain);
+
+    return !("error" in parsed) && parsed.type === "ipv6";
+}
+
+/**
+ * The key that decides whether two indicators are the same. A URL's path and
+ * query can be case-sensitive, so only its scheme and host are folded; other
+ * types compare without case.
+ */
+function dedupeKey(type: IocType, value: string): string {
+    if (type !== "url") return value.toLowerCase();
+
+    const authority = value.match(/^[a-z]+(?:\[:\]|:)\/\/[^/?#]*/i)?.[0] ?? "";
+
+    return authority.toLowerCase() + value.slice(authority.length);
+}
 
 function hostOf(url: string): string {
     try {
@@ -141,7 +168,7 @@ class Collector {
     constructor(private readonly sourceUrl: string) {}
 
     add(type: IocType, value: string, note?: string): void {
-        const key = `${type}:${value.toLowerCase()}`;
+        const key = `${type}:${dedupeKey(type, value)}`;
 
         if (!this.found.has(key)) {
             this.found.set(key, { type, value, source: this.sourceUrl, ...(note ? { note } : {}) });
@@ -177,10 +204,12 @@ export function extractIocs(html: string, sourceUrl: string): Ioc[] {
         // The source's own warning about these indicators travels with them.
         const caution = cautionIn(text)?.replace(/\s+/g, " ").trim().slice(0, 240);
 
-        for (const { type, pattern } of PATTERNS) {
+        for (const { type, pattern, valid } of PATTERNS) {
             for (const match of text.matchAll(pattern)) {
                 // Sentence punctuation after a URL is not part of it.
                 const value = type === "url" ? match[0].replace(/[.,;:!?]+$/, "") : match[0];
+
+                if (valid && !valid(value)) continue;
 
                 if (type === "url") {
                     const host = hostOf(value);
@@ -262,6 +291,7 @@ export function extractIocsFromIndicatorFile(text: string, sourceUrl: string): I
         else if (/^[a-f0-9]{40}$/i.test(line)) collector.add("sha1", line);
         else if (/^[a-f0-9]{32}$/i.test(line)) collector.add("md5", line);
         else if (PLAIN_IPV4.test(line) || /^\d{1,3}(?:\[\.\]\d{1,3}){3}$/.test(line)) collector.add("ipv4", line);
+        else if (/^[0-9a-f:[\]]+$/i.test(line) && isPublicIpv6(line)) collector.add("ipv6", line);
         else if (/^(?:hxxps?|https?)(?:\[:\]|:)\/\//i.test(line)) collector.add("url", line);
         else if (PLAIN_DOMAIN.test(line) || /\[\.\]/.test(line)) collector.add("domain", line);
     }

@@ -94,7 +94,7 @@ export type Exploitation = "confirmed" | "reported" | "none";
 export type Priority = "P1" | "P2" | "P3" | "ignore";
 export type Confidence = "high" | "medium" | "low";
 
-export type IocType = "ipv4" | "domain" | "url" | "sha256" | "sha1" | "md5" | "filename";
+export type IocType = "ipv4" | "ipv6" | "domain" | "url" | "sha256" | "sha1" | "md5" | "filename";
 
 export type Ioc = {
     type: IocType;

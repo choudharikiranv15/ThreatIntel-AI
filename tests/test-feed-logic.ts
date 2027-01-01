@@ -607,6 +607,27 @@ function testIocs(): void {
     assert(!values.some((value) => /example\.com|192\.0\.2\.1|10\.2\.1\.4|vendor\.example|evil\[\.\]example\.org|203\.0\.113\.99/.test(value)), "text outside the indicator section is never an indicator");
     assert(iocs.every((ioc) => ioc.source === "https://example.test/aa26-001a"), "each indicator records its source");
 
+    /* IPv6 indicators, plain or defanged; times, MAC addresses and non-public ranges are not. */
+    const v6 = extractIocs(`<h2>Indicators of Compromise</h2><table>
+<tr><td>2a03:2880:f12f:83:face:b00c:0:25de</td><td>C2</td></tr>
+<tr><td>2606[:]4700[:]4700[:]0000[:]0000[:]0000[:]0000[:]1111</td><td>Staging</td></tr>
+<tr><td>Seen at 12:30:45 from 00:1a:2b:3c:4d:5e</td></tr>
+<tr><td>2001:db8::1</td><td>Documentation</td></tr>
+<tr><td>fe80::1</td><td>Link-local</td></tr>
+<tr><td>::1</td><td>Loopback</td></tr>
+</table>`, "https://example.test/v6").map((ioc) => `${ioc.type}=${ioc.value}`);
+    assert(v6.length === 2 && v6.includes("ipv6=2a03:2880:f12f:83:face:b00c:0:25de") && v6.includes("ipv6=2606[:]4700[:]4700[:]0000[:]0000[:]0000[:]0000[:]1111"), `public IPv6 addresses are extracted as published, nothing else: ${v6.join(", ")}`);
+    const v6File = extractIocsFromIndicatorFile("```\n2a03:2880:f12f:83:face:b00c:0:25de\n2001:db8::1\n```", "x").map((ioc) => ioc.type);
+    assert(v6File.join() === "ipv6", `an indicator file's public IPv6 line is extracted: ${v6File.join()}`);
+
+    /* A URL's path keeps its case: two paths that differ only in case are two indicators. */
+    const urls = extractIocs(`<h2>IOCs</h2><ul>
+<li>hxxps://bad-host[.]example/Payload.bin</li>
+<li>hxxps://bad-host[.]example/payload.bin</li>
+<li>hxxps://BAD-HOST[.]example/Payload.bin</li>
+</ul>`, "https://example.test/urls").map((ioc) => ioc.value);
+    assert(urls.length === 2 && urls.includes("hxxps://bad-host[.]example/Payload.bin") && urls.includes("hxxps://bad-host[.]example/payload.bin"), `path case is kept, host case is folded: ${urls.join(", ")}`);
+
     /* 10. No indicator section: no indicators, and the post says so. */
     assert(extractIocs("<p>Patch now. Contact 203.0.113[.]1 for support.</p>", "x").length === 0, "without an indicator section, nothing is extracted");
 

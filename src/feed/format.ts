@@ -17,6 +17,7 @@ const NOT_SPECIFIED = "Not specified in the source.";
 
 const IOC_LABELS: Record<Ioc["type"], string> = {
     ipv4: "IP",
+    ipv6: "IPv6",
     domain: "Domain",
     url: "URL",
     sha256: "SHA256",
