@@ -17,6 +17,7 @@ import {
     MAX_TERMS,
     containsTerm,
     matchedName,
+    namesOf,
     otherNameTerms,
     ownFeedsFor,
     parseQuery,
@@ -284,6 +285,20 @@ async function testNotCollectedYet(): Promise<void> {
     assert(!summary.includes("Nothing matching"), "a match is not reported as a miss");
 
     console.log("✓ What the feed has not collected yet is found in the sources' current feeds, by its summary, and marked as not yet collected");
+}
+
+/* Words that are also names on every object are search terms, nothing more (audit P1-L). */
+async function testObjectKeyTerms(): Promise<void> {
+    for (const term of ["constructor", "__proto__", "toString", "hasOwnProperty"]) {
+        assert(JSON.stringify(namesOf(term)) === JSON.stringify([term]), `${term} has no other names: ${JSON.stringify(namesOf(term))}`);
+    }
+
+    assert(rawItemMatches(raw({ itemKey: "x:1", title: "A constructor flaw" }), ["constructor"]), "the word is matched as a word");
+
+    const result = await searchFeed({ query: "constructor" }, ANALYST, deps({}));
+    assert(typeof result.summary === "string", "a search for it answers instead of throwing");
+
+    console.log("✓ constructor, __proto__ and similar words are searched as words, never read as table entries");
 }
 
 async function testMiss(): Promise<void> {
@@ -560,6 +575,7 @@ async function main(): Promise<void> {
     await testStoredHit();
     await testNotCollectedYet();
     await testMiss();
+    await testObjectKeyTerms();
     await testStoreUnavailable();
     await testLimitAndRefresh();
     await testSizeAndTool();

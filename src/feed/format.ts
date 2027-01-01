@@ -26,16 +26,41 @@ const IOC_LABELS: Record<Ioc["type"], string> = {
     filename: "File",
 };
 
-function list(values: string[], limit = 8): string {
+/** Up to `limit` values and `maxChars` characters, with how many more there are. */
+function list(values: string[], limit = 8, maxChars = 300): string {
     const unique = [...new Set(values.map((value) => value.trim()).filter(Boolean))];
 
     if (unique.length === 0) {
         return NOT_SPECIFIED;
     }
 
-    const shown = unique.slice(0, limit).map((value) => sanitize(value, 120)).join(", ");
+    const shown: string[] = [];
 
-    return unique.length > limit ? `${shown}, and ${unique.length - limit} more` : shown;
+    for (const value of unique.slice(0, limit)) {
+        const next = sanitize(value, 120);
+        if (shown.length > 0 && [...shown, next].join(", ").length > maxChars) break;
+        shown.push(next);
+    }
+
+    return unique.length > shown.length ? `${shown.join(", ")}, and ${unique.length - shown.length} more` : shown.join(", ");
+}
+
+const MAX_POSTED_URL = 400;
+
+/**
+ * A source link as posted (audit P1-L): whole when it fits, otherwise the
+ * site's address and the reason, never a link cut short. Angle brackets stop
+ * a link preview card; the link stays clickable.
+ */
+export function articleLink(url: string | null | undefined): string | null {
+    if (!url || !/^https?:\/\/[^\s<>]+$/i.test(url)) return null;
+    if (url.length <= MAX_POSTED_URL) return `<${url}>`;
+
+    try {
+        return `<${new URL(url).origin}/> (the article's own link is ${url.length} characters, too long to post; find it on that site)`;
+    } catch {
+        return null;
+    }
 }
 
 /** A code span that a backtick inside the value cannot break. */
@@ -62,9 +87,9 @@ export function formatRetroHuntAlert(match: {
     return [
         POST_DIVIDER,
         "**Retro-hunt match**",
-        `${code(match.published)} was looked up by the team ${times} in the last ${match.days} days (last on ${match.lastAt.slice(0, 10)}). It is now listed as an indicator in:`,
+        `${code(match.published.length > 300 ? `${match.published.slice(0, 300)}…` : match.published)} was looked up by the team ${times} in the last ${match.days} days (last on ${match.lastAt.slice(0, 10)}). It is now listed as an indicator in:`,
         `**${sanitize(match.title, 180)}** (${sanitize(match.source, 60)})`,
-        /^https?:\/\/[^\s<>]+$/i.test(match.url) ? `<${match.url}>` : NOT_SPECIFIED,
+        articleLink(match.url) ?? NOT_SPECIFIED,
         "Re-check the alerts and investigations where it appeared.",
     ].join("\n");
 }
@@ -98,10 +123,18 @@ function inventorySection(item: EvaluatedItem, inventory: InventoryEntry[] | und
     if (matches.length === 0) return [];
 
     const named = matches.map((entry) => `${sanitize(entry.names[0], 80)}${entry.version ? ` (we run ${sanitize(entry.version, 60)})` : ""}`);
+    const shown: string[] = [];
+
+    for (const name of named) {
+        if (shown.length > 0 && [...shown, name].join(", ").length > 300) break;
+        shown.push(name);
+    }
+
+    const more = named.length > shown.length ? `, and ${named.length - shown.length} more` : "";
 
     return [
         "**In Our Inventory:**",
-        `${named.join(", ")}. Matched by product name only: check the affected versions in the article before acting.`,
+        `${shown.join(", ")}${more}. Matched by product name only: check the affected versions in the article before acting.`,
         "",
     ];
 }
@@ -145,7 +178,7 @@ function epssSection(cves: string[], scores: FeedEpss): string[] {
 }
 
 export function formatFeedPost(item: EvaluatedItem, options: { updated?: boolean; inventory?: InventoryEntry[]; epss?: FeedEpss } = {}): string {
-    const head = [
+    const build = (optional: { attack: boolean; epss: boolean }, trimmed: boolean) => [
         POST_DIVIDER,
         "**Threat Name:**",
         `${sanitize(threatName(item), 180)}${options.updated ? " (updated)" : ""}`,
@@ -156,15 +189,21 @@ export function formatFeedPost(item: EvaluatedItem, options: { updated?: boolean
         "**Affected Platforms:**",
         list(item.platforms),
         "",
-        ...attackSection(item.attack),
-        ...epssSection(item.cves, options.epss),
+        ...(optional.attack ? attackSection(item.attack) : []),
+        ...(optional.epss ? epssSection(item.cves, options.epss) : []),
         ...inventorySection(item, options.inventory),
+        ...(trimmed ? ["-# Some sections were left out to keep this to one message; see the article.", ""] : []),
         "**Article:**",
-        // Angle brackets stop a link preview card; the link stays clickable.
-        /^https?:\/\/[^\s<>]+$/i.test(item.url) ? `<${item.url}>` : NOT_SPECIFIED,
+        articleLink(item.url) ?? NOT_SPECIFIED,
         "",
         "**IOCs to Hunt:**",
     ].join("\n");
+
+    // One Discord message (audit P1-L): the optional sections give way first, EPSS then ATT&CK, and the post says so.
+    const room = DISCORD_LIMIT - NO_IOCS.length - 1;
+    let head = build({ attack: true, epss: true }, false);
+    if (head.length > room) head = build({ attack: true, epss: false }, true);
+    if (head.length > room) head = build({ attack: false, epss: false }, true);
 
     if (item.iocs.length === 0) {
         return `${head}\n${NO_IOCS}`;
@@ -261,7 +300,8 @@ export function formatKevDigest(items: Array<Pick<EvaluatedItem, "title" | "cves
         };
         const shown = cves.slice(0, 6).map((cve) => `${code(cve)}${scoreOf(cve)}`).join(", ");
         const more = cves.length > 6 ? `, and ${cves.length - 6} more` : "";
-        const link = group.url && /^https?:\/\/[^\s<>]+$/i.test(group.url) ? ` <${group.url}>` : "";
+        const posted = articleLink(group.url);
+        const link = posted ? ` ${posted}` : "";
         const count = group.count > 1 ? ` (${group.count})` : "";
         const line = `- **${sanitize(label, 120)}**${count}${shown ? `: ${shown}${more}` : ""}${link}`;
         const remaining = entries.length - index;

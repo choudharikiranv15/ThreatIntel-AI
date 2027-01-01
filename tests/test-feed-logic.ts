@@ -9,7 +9,7 @@ import path from "node:path";
 
 import { BUNDLE_LIMIT, DIGEST_REASON, evaluate, inDigest, type ScopeConfig } from "../src/feed/classify.js";
 import { CONCEPTS } from "../src/feed/concepts.js";
-import { formatFeedPost, formatKevDigest, formatQuietNotice, NO_IOCS, POST_DIVIDER } from "../src/feed/format.js";
+import { articleLink, formatFeedPost, formatKevDigest, formatQuietNotice, formatRetroHuntAlert, NO_IOCS, POST_DIVIDER } from "../src/feed/format.js";
 import { parseInventory, VENDOR_EXPLOITED_REASON, withInventory } from "../src/feed/inventory.js";
 import { extractIocs, extractIocsFromIndicatorFile, indicatorFileLinks, MAX_IOCS } from "../src/feed/iocs.js";
 import { HOW_TO_READ, summarizeFeed } from "../src/feed/tools.js";
@@ -1212,6 +1212,40 @@ function testFluency(): void {
     console.log("✓ Fluency advisories and detection releases are collected from its JSON Feed and always posted");
 }
 
+/* A post stays one Discord message, whatever the source sends (audit P1-L). */
+function testPostBounds(): void {
+    const longUrl = `https://unit42.paloaltonetworks.com/${"a".repeat(2_400)}`;
+    const many = Array.from({ length: 40 }, (_, i) => `Product number ${i} with a long descriptive name`);
+    const cves = Array.from({ length: 30 }, (_, i) => `CVE-2026-${1000 + i}`);
+    const attack = ["T1059", "T1059.001", "T1566", "T1566.001", "T1190", "T1133", "T1078", "T1486"];
+    const item = { ...evaluated({ title: "X".repeat(500), url: longUrl, products: many, platforms: many, cves }), attack };
+    const epss = new Map(cves.map((cve) => [cve, { cve, probability: 0.5, percentile: 0.9, scoreDate: "2026-12-01" }]));
+    const post = formatFeedPost(item as never, { epss: epss as never });
+
+    assert(post.length <= 1950, `a post with an oversized link, lists, techniques and scores stays in one message: ${post.length}`);
+    assert(!post.includes("a".repeat(500)) && post.includes("<https://unit42.paloaltonetworks.com/> (the article's own link is"), "an oversized link is replaced by its site and the reason, never cut");
+    assert(/EPSS \(FIRST/.test(post) && /ATT&CK Techniques/.test(post), "what fits is kept");
+
+    // With a long inventory match as well, the optional sections give way, and the post says so.
+    const inventory = many.map((name, i) => ({ names: [name], version: `${i}.${"9".repeat(50)}` }));
+    const crowded = formatFeedPost(item as never, { epss: epss as never, inventory });
+    assert(crowded.length <= 1950 && /left out to keep this to one message/.test(crowded) && /In Our Inventory/.test(crowded), `optional sections give way to the inventory, and the post says so: ${crowded.length}`);
+    assert(/and \d+ more/.test(post), "long lists say how many more there are");
+
+    const withIocs = formatFeedPost({ ...item, iocs: Array.from({ length: 80 }, (_, i) => ({ type: "ipv4" as const, value: `45.33.${i}.1`, source: longUrl })) } as never, { epss: epss as never });
+    assert(withIocs.length <= 1950 && /more in the article/.test(withIocs), `with indicators too: ${withIocs.length}`);
+
+    assert(articleLink("https://example.com/short") === "<https://example.com/short>" && articleLink("javascript:alert(1)") === null, "a normal link is posted whole, a non-web one not at all");
+
+    const retro = formatRetroHuntAlert({ published: `https://evil.example/${"b".repeat(2_000)}`, title: "T", source: "Unit 42", url: longUrl, lookups: 2, lastAt: "2026-12-01T00:00:00Z", days: 30 });
+    assert(retro.length <= 1950, `a retro-hunt alert stays in one message: ${retro.length}`);
+
+    const digest = formatKevDigest([{ title: "Thing", cves: ["CVE-2026-1"], products: [], url: longUrl }]);
+    assert(digest.length <= 1950 && !digest.includes("a".repeat(500)), "the KEV digest bounds its links too");
+
+    console.log("✓ Oversized links, titles, lists and sections are bounded, and a post stays one message");
+}
+
 async function main(): Promise<void> {
     testFluency();
     await testResearch();
@@ -1229,6 +1263,7 @@ async function main(): Promise<void> {
     testReportedAttacks();
     testIocs();
     testFormat();
+    testPostBounds();
 
     console.log("Threat feed logic tests PASSED");
 }

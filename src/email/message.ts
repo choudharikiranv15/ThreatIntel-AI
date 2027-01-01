@@ -47,6 +47,8 @@ export type MessageBody = {
     linkMismatches: LinkMismatch[];
     /** True when part of the message did not arrive, so some content may be missing. */
     truncated: boolean;
+    /** Parts not read because they were nested too deep or past the part limit (audit P1-L). */
+    unreadParts: number;
 };
 
 /** The header block and the rest, split at the first blank line. */
@@ -289,6 +291,7 @@ type Collected = {
     linkMismatches: LinkMismatch[];
     truncated: boolean;
     parts: number;
+    unread: number;
 };
 
 function collectLinks(text: string, html: boolean, into: Collected): void {
@@ -328,7 +331,11 @@ function collectLinks(text: string, html: boolean, into: Collected): void {
 function walk(headerText: string, body: string, complete: boolean, depth: number, exact: boolean, into: Collected): void {
     into.parts += 1;
 
-    if (depth > MAX_DEPTH || into.parts > MAX_PARTS) return;
+    // A part past the limits is counted, never dropped silently.
+    if (depth > MAX_DEPTH || into.parts > MAX_PARTS) {
+        into.unread += 1;
+        return;
+    }
 
     const headers = splitHeaders(`${headerText}\n`);
     const contentType = parseParams(headerOf(headers, "content-type"));
@@ -424,7 +431,7 @@ function walk(headerText: string, body: string, complete: boolean, depth: number
  */
 export function parseMessageBody(raw: string, exact: boolean): MessageBody {
     const { headerText, body } = splitMessage(raw);
-    const into: Collected = { urls: [], attachments: [], linkMismatches: [], truncated: false, parts: 0 };
+    const into: Collected = { urls: [], attachments: [], linkMismatches: [], truncated: false, parts: 0, unread: 0 };
 
     walk(headerText, body, true, 0, exact, into);
 
@@ -437,7 +444,8 @@ export function parseMessageBody(raw: string, exact: boolean): MessageBody {
         attachments: attachments.slice(0, MAX_ATTACHMENTS),
         attachmentsOmitted: Math.max(0, attachments.length - MAX_ATTACHMENTS),
         linkMismatches: into.linkMismatches,
-        truncated: into.truncated || into.parts > MAX_PARTS,
+        truncated: into.truncated,
+        unreadParts: into.unread,
     };
 }
 

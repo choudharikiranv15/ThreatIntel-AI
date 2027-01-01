@@ -116,8 +116,8 @@ const OTHER_NAMES: Record<string, string[]> = {
     panos: ["pan-os"],
 };
 
-/** The term and any other name for the same product; an item matches with any of them. */
-export const namesOf = (term: string): string[] => [term, ...(OTHER_NAMES[term] ?? [])];
+/** The term and any other name for the same product; an item matches with any of them. Own keys only: "constructor" is a search term, not a table entry (audit P1-L). */
+export const namesOf = (term: string): string[] => [term, ...(Object.hasOwn(OTHER_NAMES, term) ? OTHER_NAMES[term] : [])];
 
 export function rawItemMatches(item: RawItem, terms: string[]): boolean {
     const haystack = foldForSearch(

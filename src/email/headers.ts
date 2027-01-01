@@ -1,4 +1,6 @@
-import { isPublicIpv4 } from "../lookup/indicator.js";
+import { isIPv6 } from "node:net";
+
+import { ipv6Scope, isPublicIpv4 } from "../lookup/indicator.js";
 import { lookalikeOf } from "../lookup/lookalike.js";
 
 /*
@@ -174,12 +176,21 @@ export function parseAuthResults(value: string): AuthResults {
 
 const IPV4_IN = /(?<![\d.])((?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3})(?![\d.])/;
 
+/** An IPv6 address written alone, with or without brackets or an "IPv6:" prefix; null otherwise. */
+function v6Of(value: string | null | undefined): string | null {
+    const text = value?.trim().replace(/^\[?(?:IPv6:)?|\]$/gi, "") ?? "";
+
+    return text && isIPv6(text) && !text.includes("%") ? text.toLowerCase() : null;
+}
+
 /** One Received header: "from X (Y [IP]) by Z with P; date". */
 export function parseReceived(value: string): Omit<Hop, "index" | "delaySeconds"> {
     const [route, date] = splitDate(value);
     const fromPart = route.match(/\bfrom\s+([\s\S]*?)(?=\s+by\s|\s+with\s|\s+id\s|\s+for\s|$)/i)?.[1] ?? "";
-    const bracketed = fromPart.match(/\[(?:IPv6:)?([^\]]+)\]/i)?.[1];
-    const ip = (bracketed && IPV4_IN.test(bracketed) ? bracketed.match(IPV4_IN)?.[1] : fromPart.match(IPV4_IN)?.[1]) ?? null;
+    const bracketed = fromPart.match(/\[(?:IPv6:)?([^\]]+)\]/i)?.[1]?.trim();
+    // "[IPv6:2001:db8::1]" and "[2a00:1450::5]" are read as IPv6 addresses too (audit P1-L).
+    const v6 = bracketed && !IPV4_IN.test(bracketed) && isIPv6(bracketed) && !bracketed.includes("%") ? bracketed.toLowerCase() : null;
+    const ip = v6 ?? (bracketed && IPV4_IN.test(bracketed) ? bracketed.match(IPV4_IN)?.[1] : fromPart.match(IPV4_IN)?.[1]) ?? null;
     const parsed = date ? Date.parse(date.trim().replace(/\s+\([^)]*\)\s*$/, "")) : NaN;
 
     return {
@@ -260,7 +271,9 @@ export function analyseHeaders(raw: unknown): HeaderAnalysis | HeaderRejection {
         return { index: i + 1, ...hop, delaySeconds: delay };
     });
 
-    const originatingIp = hops.find((hop) => hop.fromIp && isPublicIpv4(hop.fromIp))?.fromIp ?? null;
+    // Each family by its own rule: isPublicIpv4 does not check that it was given IPv4.
+    const isPublic = (ip: string) => (isIPv6(ip) ? ipv6Scope(ip) === "public" : isPublicIpv4(ip));
+    const originatingIp = hops.find((hop) => hop.fromIp && isPublic(hop.fromIp))?.fromIp ?? null;
     const xOrig = first(headers, "x-originating-ip") ?? first(headers, "x-sender-ip");
     const recipients = [...all(headers, "to"), ...all(headers, "cc")].join(",").match(new RegExp(ADDRESS, "g")) ?? [];
 
@@ -279,7 +292,7 @@ export function analyseHeaders(raw: unknown): HeaderAnalysis | HeaderRejection {
         receivedSpf,
         hops,
         originatingIp,
-        xOriginatingIp: xOrig?.match(IPV4_IN)?.[1] ?? null,
+        xOriginatingIp: xOrig?.match(IPV4_IN)?.[1] ?? v6Of(xOrig),
         findings: [],
     };
 

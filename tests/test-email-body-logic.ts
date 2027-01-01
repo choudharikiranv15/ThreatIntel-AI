@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
+import { bodyStatement } from "../src/email/body.js";
 import { attachedMessage, attachedMessages, captureAttachedMessage, clearAttachedForTesting } from "../src/email/attached.js";
 import { parseMessageBody, parseParams, riskOf, shareableUrl } from "../src/email/message.js";
 import { buildHeaderTool, emailToolSettings, registerAttachedEmailCapture } from "../src/email/tool.js";
@@ -236,8 +237,29 @@ async function testCaptureAndTool(): Promise<void> {
     console.log("✓ An attached email is read from the original file, and its links and attachments are checked");
 }
 
+/* Parts past the nesting or part limits are counted and stated, never dropped silently (audit P1-L). */
+function testUnreadParts(): void {
+    const nest = (depth: number): string => depth === 0
+        ? 'Content-Type: text/html\n\n<a href="https://deep.example/login">Sign in</a>\n'
+        : `Content-Type: multipart/mixed; boundary="b${depth}"\n\n--b${depth}\n${nest(depth - 1)}--b${depth}--\n`;
+    const message = (depth: number) => `From: a@sender.example\nSubject: nested\n${nest(depth)}`;
+
+    const shallow = parseMessageBody(message(3), false);
+    assert(shallow.urls.includes("https://deep.example/login") && shallow.unreadParts === 0, `a link three levels down is read: ${JSON.stringify(shallow)}`);
+
+    const deep = parseMessageBody(message(9), false);
+    assert(!deep.urls.includes("https://deep.example/login") && deep.unreadParts > 0, `a link nested past the limit is counted as unread: ${JSON.stringify(deep)}`);
+    assert(!deep.truncated, "and not described as a message that did not arrive");
+
+    const statement = bodyStatement({ source: "pasted text", ...deep, triage: null });
+    assert(/part\(s\) of the message were not read \(nested more than 6 levels deep/.test(statement), `the body statement says so: ${statement}`);
+
+    console.log("✓ Parts nested too deep are counted and stated, not dropped silently");
+}
+
 async function main(): Promise<void> {
     testParsing();
+    testUnreadParts();
     await testCaptureAndTool();
     console.log("Email body logic tests PASSED");
 }

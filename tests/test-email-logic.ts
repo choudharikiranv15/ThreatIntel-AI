@@ -261,8 +261,32 @@ async function testGate(): Promise<void> {
     console.log("✓ The answer gate flags SPF, DKIM, and DMARC results that contradict the receiving server");
 }
 
+/* IPv6 sending servers are read like IPv4 ones (audit P1-L). */
+function testIpv6Received(): void {
+    const headers = [
+        "Received: from mx.recipient.example (mx.recipient.example [10.0.0.5]) by inbox.recipient.example with ESMTP id 1; Mon, 1 Dec 2026 10:00:05 +0000",
+        "Received: from mail.sender.example (mail.sender.example [IPv6:2a00:1450:4864:20::52e]) by mx.recipient.example with ESMTPS id 2; Mon, 1 Dec 2026 10:00:03 +0000",
+        "Received: from laptop (laptop [IPv6:fd00::12]) by mail.sender.example with ESMTPSA id 3; Mon, 1 Dec 2026 10:00:01 +0000",
+        "X-Originating-IP: [2001:4860:4860::8888]",
+        "From: Alice <alice@sender.example>",
+        "To: bob@recipient.example",
+        "Subject: v6",
+    ].join("\n");
+    const analysis = analyseHeaders(headers) as HeaderAnalysis;
+
+    assert(!("error" in analysis), "fixture parses");
+    assert(analysis.originatingIp === "2a00:1450:4864:20::52e", `the earliest public IPv6 hop is the likely sender, the private one skipped: ${analysis.originatingIp}`);
+    assert(analysis.xOriginatingIp === "2001:4860:4860::8888", `X-Originating-IP in IPv6 is read: ${analysis.xOriginatingIp}`);
+
+    const zone = analyseHeaders(headers.replace("2a00:1450:4864:20::52e", "fe80::1%eth0")) as HeaderAnalysis;
+    assert(zone.originatingIp === null, `a link-local address with a zone id is never the sender: ${zone.originatingIp}`);
+
+    console.log("✓ IPv6 addresses in Received and X-Originating-IP headers are read");
+}
+
 async function main(): Promise<void> {
     testParsing();
+    testIpv6Received();
     await testPrivacy();
     await testMxToolbox();
     await testNetwork();
