@@ -40,7 +40,7 @@ const MATCHING: Record<Kind, string> = {
     ip: "Addresses are matched exactly (in).",
     domain: "Domains are matched as whole terms (has_any): a hit can be the domain, a subdomain of it, or a longer name or URL that contains it, so check each hit's full name.",
     url: "URLs are matched without regard to case (in~), so a URL whose path differs only in case also matches.",
-    hash: "Hashes are matched exactly, each against its own column (SHA256, SHA1 or MD5).",
+    hash: "Hashes are matched exactly, each against its own column (SHA256, SHA1 or MD5); MatchedOn shows which one matched. Email attachments carry SHA256 only.",
 };
 
 /* In the analyst's own table (see custom()). */
@@ -140,13 +140,13 @@ function defender(kind: Kind, values: string[], days: number, hashes: Record<"sh
                     ...lets,
                     "union isfuzzy=true",
                     `    (DeviceFileEvents | where Timestamp > ago(lookback) | where ${match}`,
-                    "        | project Timestamp, Table = \"DeviceFileEvents\", DeviceName, Account = InitiatingProcessAccountName, FileName, FolderPath, SHA256, Detail = ActionType),",
+                    "        | project Timestamp, Table = \"DeviceFileEvents\", DeviceName, Account = InitiatingProcessAccountName, FileName, FolderPath, MatchedOn = case(SHA256 in (sha256), \"SHA256\", SHA1 in (sha1), \"SHA1\", \"MD5\"), SHA256, SHA1, MD5, Detail = ActionType),",
                     `    (DeviceProcessEvents | where Timestamp > ago(lookback) | where ${match}`,
-                    "        | project Timestamp, Table = \"DeviceProcessEvents\", DeviceName, Account = AccountName, FileName, FolderPath, SHA256, Detail = ProcessCommandLine),",
+                    "        | project Timestamp, Table = \"DeviceProcessEvents\", DeviceName, Account = AccountName, FileName, FolderPath, MatchedOn = case(SHA256 in (sha256), \"SHA256\", SHA1 in (sha1), \"SHA1\", \"MD5\"), SHA256, SHA1, MD5, Detail = ProcessCommandLine),",
                     `    (DeviceImageLoadEvents | where Timestamp > ago(lookback) | where ${match}`,
-                    "        | project Timestamp, Table = \"DeviceImageLoadEvents\", DeviceName, Account = InitiatingProcessAccountName, FileName, FolderPath, SHA256, Detail = InitiatingProcessFileName),",
+                    "        | project Timestamp, Table = \"DeviceImageLoadEvents\", DeviceName, Account = InitiatingProcessAccountName, FileName, FolderPath, MatchedOn = case(SHA256 in (sha256), \"SHA256\", SHA1 in (sha1), \"SHA1\", \"MD5\"), SHA256, SHA1, MD5, Detail = InitiatingProcessFileName),",
                     "    (EmailAttachmentInfo | where Timestamp > ago(lookback) | where SHA256 in (sha256)",
-                    "        | project Timestamp, Table = \"EmailAttachmentInfo\", DeviceName = \"\", Account = RecipientEmailAddress, FileName, FolderPath = \"\", SHA256, Detail = SenderFromAddress)",
+                    "        | project Timestamp, Table = \"EmailAttachmentInfo\", DeviceName = \"\", Account = RecipientEmailAddress, FileName, FolderPath = \"\", MatchedOn = \"SHA256\", SHA256, Detail = SenderFromAddress)",
                     "| order by Timestamp desc",
                 ),
             }];
@@ -212,9 +212,9 @@ function sentinel(kind: Kind, values: string[], days: number, hashes: Record<"sh
                     `let lookback = ${days}d;`,
                     "union isfuzzy=true",
                     "    (DeviceFileEvents | where TimeGenerated > ago(lookback) | where SHA256 in (sha256) or SHA1 in (sha1) or MD5 in (md5)",
-                    "        | project TimeGenerated, Table = \"DeviceFileEvents\", DeviceName, FileName, FolderPath, SHA256, Detail = ActionType),",
+                    "        | project TimeGenerated, Table = \"DeviceFileEvents\", DeviceName, FileName, FolderPath, MatchedOn = case(SHA256 in (sha256), \"SHA256\", SHA1 in (sha1), \"SHA1\", \"MD5\"), SHA256, SHA1, MD5, Detail = ActionType),",
                     "    (DeviceProcessEvents | where TimeGenerated > ago(lookback) | where SHA256 in (sha256) or SHA1 in (sha1) or MD5 in (md5)",
-                    "        | project TimeGenerated, Table = \"DeviceProcessEvents\", DeviceName, FileName, FolderPath, SHA256, Detail = ProcessCommandLine)",
+                    "        | project TimeGenerated, Table = \"DeviceProcessEvents\", DeviceName, FileName, FolderPath, MatchedOn = case(SHA256 in (sha256), \"SHA256\", SHA1 in (sha1), \"SHA1\", \"MD5\"), SHA256, SHA1, MD5, Detail = ProcessCommandLine)",
                     "| order by TimeGenerated desc",
                 ),
             }];

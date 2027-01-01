@@ -27,7 +27,7 @@ const skeleton = (query: string) => query.replace(LITERAL, '""');
 const TEMPLATE_STRINGS = new Set([
     "DeviceNetworkEvents", "IdentityLogonEvents", "EmailEvents", "EmailUrlInfo", "UrlClickEvents", "DeviceFileEvents", "DeviceProcessEvents",
     "DeviceImageLoadEvents", "EmailAttachmentInfo", "SigninLogs", "AADNonInteractiveUserSignInLogs", "CommonSecurityLog", "AzureActivity",
-    "OfficeActivity", "DnsEvents", " ", ":", " | ", " | result ", "",
+    "OfficeActivity", "DnsEvents", " ", ":", " | ", " | result ", "", "SHA256", "SHA1", "MD5",
 ]);
 
 /* 1. One query per kind, for both platforms, with the indicators as literals. */
