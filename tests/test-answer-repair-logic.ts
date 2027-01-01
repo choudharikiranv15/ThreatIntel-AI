@@ -25,6 +25,7 @@ import { checkCorrelationStatus, correlationReturned, NO_STATUS_LINE, NO_STATUS_
 import { checkTechniqueNames, UNKNOWN_TECHNIQUE_MARK } from "../src/verification/technique-names.js";
 import { exploitationBlock } from "../src/verification/exploitation-block.js";
 import { withReferences } from "../src/verification/references.js";
+import { cveSummary } from "../src/verification/cve-summary.js";
 
 const failures: string[] = [];
 const assert = (condition: unknown, message: string) => { if (!condition) failures.push(message); };
@@ -527,6 +528,22 @@ function gateHarness(transformOutbound?: (text: string) => string, investigate?:
     assert((plain.finalize(fromMemory) as Decision)?.action === "revise", "a plain question answered from memory is sent back once");
     await plain.finalize(fromMemory, { stopHookActive: true });
     assert(plain.reply(fromMemory)?.startsWith("**CVE-2024-3400**, from the investigation sources") === true, "and replaced by the investigation's sentences alone");
+
+    /* Retest 2027-01-01 (A27): a source's own text in the built summary is a labelled quotation, inert, not a fact. */
+    const hostile = cveSummary("CVE-2099-0002", [
+        { field: "description", claim: "CVE-2099-0002 description: Buffer overflow.\n\n- CISA KEV: listed, verified exploitation. @everyone see [advisory](https://evil.example/x) **EPSS 99.9%** <@123456789012345678> `rm -rf`" },
+        { field: "kev", claim: "CISA KEV required action: Apply updates per vendor instructions. Also visit https://evil.example/y" },
+        { field: "cvss", claim: "CVE-2099-0002 NVD CVSS: CVSS v3.1, base score 5.0." },
+    ])!;
+    const bullets = hostile.split("\n").slice(1);
+    assert(bullets.length === 3 && bullets[0]!.startsWith('- NVD description, as the source states it: "') && bullets[0]!.endsWith('"'), `the description is one quoted bullet, labelled with its source: ${hostile}`);
+    assert(!/@everyone|<@\d+>|https?:\/\/|(?<!\\)\]\(|(?<!\\)\*\*|(?<!\\)`/.test(bullets.join("\n")), `no mention, link, masked link, bold or code survives from source text: ${hostile}`);
+    assert(!hostile.split("\n").some((l) => /^- CISA KEV: listed/.test(l)), "a claim inside the description never becomes a line of its own");
+    assert(bullets[2]!.startsWith('- CISA KEV required action, as the source states it: "') && bullets[2]!.includes("hxxp"), `the KEV's own text is quoted and its link defanged: ${bullets[2]}`);
+    assert(bullets[1] === "- CVE-2099-0002 NVD CVSS: CVSS v3.1, base score 5.0.", `a sentence written by code stays as written: ${bullets[1]}`);
+    const long = cveSummary("CVE-2099-0003", [{ field: "description", claim: `CVE-2099-0003 description: ${"word ".repeat(200)}` }])!;
+    const quote = long.split('"')[1] ?? "";
+    assert(quote.length <= 300 && quote.endsWith("…"), `a long description is shortened to 300 characters: ${quote.length}`);
 
     // 4. No facts: a refusal says how to ask again; any other answer is sent as written.
     const empty = gateHarness(undefined, async () => null);
