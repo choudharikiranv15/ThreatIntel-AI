@@ -124,12 +124,12 @@ function testParsing(): void {
     const notes = body.attachments.find((a) => a.name === "notes.txt")!;
 
     assert(notes.sha256 === null && /cannot be hashed exactly/.test(notes.notHashed ?? ""), "a quoted-printable attachment is listed without a hash");
-    assert(!body.truncated, "a complete message is not truncated");
+    assert(!body.truncated && !body.tooLarge, "a complete message is not truncated");
 
     /* A message cut short: the last attachment gets no hash. */
     const cut = parseMessageBody(message(base64.slice(0, 200), false), true);
 
-    assert(cut.truncated && cut.attachments[0].sha256 === null && /cut short/.test(cut.attachments[0].notHashed ?? ""), "an attachment cut short is never hashed");
+    assert(cut.truncated && cut.tooLarge && cut.attachments[0].sha256 === null && /cut short/.test(cut.attachments[0].notHashed ?? ""), "an attachment cut short is never hashed");
 
     /* Damaged base64. */
     const damaged = parseMessageBody(message(`${base64.slice(0, 100)}!!!${base64.slice(100)}`), true);
@@ -257,10 +257,12 @@ function testUnreadParts(): void {
 
     const deep = parseMessageBody(message(9), false);
     assert(!deep.urls.includes("https://deep.example/login") && deep.unreadParts > 0, `a link nested past the limit is counted as unread: ${JSON.stringify(deep)}`);
-    assert(!deep.truncated, "and not described as a message that did not arrive");
+    // Retest 2027-01-01 (M06): a message read in part is marked truncated, for the right reason.
+    assert(deep.truncated && !deep.tooLarge, "it is marked truncated, but not as a message that did not arrive");
 
     const statement = bodyStatement({ source: "pasted text", ...deep, triage: null });
-    assert(/part\(s\) of the message were not read \(nested more than 6 levels deep/.test(statement), `the body statement says so: ${statement}`);
+    assert(/part\(s\) of the message were not read \(nested more than 6 levels deep/.test(statement) && !/too large|did not arrive/.test(statement), `the body statement says so, and gives no other reason: ${statement}`);
+    assert(!parseMessageBody(message(3), false).truncated, "a message read whole is not truncated");
 
     console.log("✓ Parts nested too deep are counted and stated, not dropped silently");
 }

@@ -17,7 +17,10 @@ export type BodyReport = {
     attachments: AttachmentInfo[];
     attachmentsOmitted: number;
     linkMismatches: LinkMismatch[];
+    /** Any of the message not read: cut short for size, or parts past the limits. */
     truncated: boolean;
+    /** Part of the message did not arrive: cut short for size. */
+    tooLarge: boolean;
     /** Parts nested too deep or past the part limit, which were not read. */
     unreadParts: number;
     /** The links and hashes, checked; or why they were not. */
@@ -53,7 +56,7 @@ export function bodyStatement(report: Omit<BodyReport, "statement">): string {
         parts.push(`Links and hashes not checked: ${report.triage.message}`);
     }
 
-    if (report.truncated) parts.push("Part of the message did not arrive (it was too large), so some links or attachments may be missing.");
+    if (report.tooLarge) parts.push("Part of the message did not arrive (it was too large), so some links or attachments may be missing.");
     if (report.unreadParts > 0) parts.push(`${report.unreadParts} part(s) of the message were not read (nested more than 6 levels deep, or past 150 parts), so some links or attachments may be missing.`);
 
     return parts.join(" ");

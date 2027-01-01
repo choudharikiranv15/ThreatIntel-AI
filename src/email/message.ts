@@ -46,8 +46,10 @@ export type MessageBody = {
     attachmentsOmitted: number;
     /** Links whose visible text names a different domain from where they go. */
     linkMismatches: LinkMismatch[];
-    /** True when part of the message did not arrive, so some content may be missing. */
+    /** True when any of the message was not read, for either reason below, so some content may be missing (retest 2027-01-01, M06). */
     truncated: boolean;
+    /** True when part of the message did not arrive: it was cut short for size. */
+    tooLarge: boolean;
     /** Parts not read because they were nested too deep or past the part limit (audit P1-L). */
     unreadParts: number;
 };
@@ -443,7 +445,8 @@ export function parseMessageBody(raw: string, exact: boolean): MessageBody {
         attachments: attachments.slice(0, MAX_ATTACHMENTS),
         attachmentsOmitted: Math.max(0, attachments.length - MAX_ATTACHMENTS),
         linkMismatches: into.linkMismatches,
-        truncated: into.truncated,
+        truncated: into.truncated || into.unread > 0,
+        tooLarge: into.truncated,
         unreadParts: into.unread,
     };
 }
