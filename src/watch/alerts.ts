@@ -34,10 +34,16 @@ export function coreChecksComplete(result: InvestigationResult): boolean {
     return completed("NVD") && completed("CISA_KEV");
 }
 
-/** Every provider the check asked answered, so the result can be a baseline. */
+/**
+ * Every provider the check asked answered, so the result can be a baseline.
+ * An empty list is not "all answered", and NVD and CISA KEV must be among
+ * those that did: the helper holds on its own, not only through its callers.
+ */
 export function allChecksComplete(result: InvestigationResult): boolean {
-    return result.providerResults.every(
-        (item) => item.status === "success" || item.status === "observed_absence",
+    return (
+        result.providerResults.length > 0 &&
+        coreChecksComplete(result) &&
+        result.providerResults.every((item) => item.status === "success" || item.status === "observed_absence")
     );
 }
 
