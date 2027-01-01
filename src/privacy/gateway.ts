@@ -276,6 +276,8 @@ export function createPrivacyGatewayService(settings: GatewaySettings, redactor:
     return {
         id: "threatintel-privacy-gateway",
         async start(ctx: { logger?: Logger }) {
+            // Without a gateway logger nothing is logged. The handler writes only info lines today,
+            // so the fallback's warn is a required no-op of the Logger shape, never called (audit P2).
             const logger = ctx.logger ?? { info: () => undefined, warn: () => undefined };
 
             const handler = createGatewayHandler(settings, redactor, logger, fetch, governor);

@@ -26,13 +26,15 @@ const bytes = (text: string) => new TextEncoder().encode(text);
     seen.push(bytes(first.slice(40) + second.slice(0, 77)));
     seen.push(bytes(second.slice(77)));
     seen.end();
-    assert(cache.get("call_A") === "SIG-AAAA", `signature matched to its call by index: ${cache.get("call_A")}`);
+    const callA = { id: "call_A", name: "threatintel_hunting_query", arguments: '{"scenario":"top_sign_ins"}' };
+    assert(cache.get(callA) === "SIG-AAAA", `signature matched to its call by index: ${cache.get(callA)}`);
+    assert(cache.get({ ...callA, arguments: '{ "scenario": "top_sign_ins" }' }) === "SIG-AAAA", "the same arguments spaced differently are the same call");
 
     // A plain JSON (non-streamed) answer.
     const json = cache.observer();
     json.push(bytes('{"choices":[{"message":{"role":"assistant","tool_calls":[{"id":"call_B","type":"function","function":{"name":"x","arguments":"{}","thought_signature":"SIG-B"}}]}}]}'));
     json.end();
-    assert(cache.get("call_B") === "SIG-B", "a signature in a JSON answer is learned too");
+    assert(cache.get({ id: "call_B", name: "x", arguments: "{}" }) === "SIG-B", "a signature in a JSON answer is learned too");
 
     // Garbage never throws and teaches nothing.
     const junk = cache.observer();
@@ -46,7 +48,7 @@ const bytes = (text: string) => new TextEncoder().encode(text);
 /* 2. Requests get signatures back: the real one when known, Google's placeholder otherwise. */
 {
     const cache = new ThoughtSignatures();
-    cache.remember("call_A", "SIG-AAAA");
+    cache.remember({ id: "call_A", name: "t", arguments: "{}" }, "SIG-AAAA");
     const body = {
         model: "gemini-3.5-flash",
         messages: [
@@ -66,6 +68,15 @@ const bytes = (text: string) => new TextEncoder().encode(text);
     assert(calls[1]!.extra_content?.google?.thought_signature === SKIP_VALIDATOR, "an unknown call gets Google's placeholder");
     assert(calls[2]!.extra_content?.google?.thought_signature === "KEEP", "an existing signature is never replaced");
     assert(isGeminiUpstream("gemini", "http://127.0.0.1:1/x") && isGeminiUpstream("g2", "https://generativelanguage.googleapis.com/v1beta/openai") && !isGeminiUpstream("openrouter", "https://openrouter.ai/api/v1"), "only Gemini upstreams");
+
+    // A repeated call id with a different call never gets that signature (audit P2).
+    const reused = { messages: [{ role: "assistant", content: null, tool_calls: [
+        { id: "call_A", type: "function", function: { name: "other_tool", arguments: "{}" } },
+        { id: "call_A", type: "function", function: { name: "t", arguments: '{"x":1}' } },
+    ] }] };
+    cache.inject(reused as never);
+    const reusedCalls = reused.messages[0]!.tool_calls as Array<{ extra_content?: { google?: { thought_signature?: string } } }>;
+    assert(reusedCalls.every((c) => c.extra_content?.google?.thought_signature === SKIP_VALIDATOR), "the same id on another tool or other arguments gets the placeholder, not the earlier signature");
     console.log("✓ requests carry each tool call's signature");
 }
 
