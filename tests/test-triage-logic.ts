@@ -134,7 +134,7 @@ async function testOrchestration(): Promise<void> {
     const { payload, lookups } = outcome;
     const vt = fake.calls.filter((c) => c.startsWith("virustotal:")).map((c) => c.slice(11));
 
-    assert(vt.includes("275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f") && vt.includes("https://cdn-update.top/gate.php?id=42"), `VirusTotal checks hashes and URLs: ${vt}`);
+    assert(vt.includes("275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f") && vt.includes("https://cdn-update.top/gate.php") && !vt.some((v) => v.includes("?id=42")), `VirusTotal checks hashes and URLs, the URL without its query string: ${vt}`);
     assert(vt.includes("185.220.101.47") && vt.includes("opmanager.pro"), `and indicators another service flagged: ${vt}`);
     assert(!vt.includes("8.8.8.8") && !vt.includes("paypa1-secure.com"), `but not quiet IPs and domains, to save its quota: ${vt}`);
     assert(vt.indexOf("275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f") < vt.indexOf("185.220.101.47"), "hashes are asked before flagged addresses");

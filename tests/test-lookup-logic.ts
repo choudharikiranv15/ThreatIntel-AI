@@ -288,6 +288,30 @@ async function testOrchestration(): Promise<void> {
     const urlLookup = (await runLookup("hxxps://evil[.]com/login", "u1", SETTINGS, { fetchSource, store: fakeStore().store })) as LookupPayload;
     assert(calls.sort().join(",") === "otx,virustotal" && urlLookup.type === "url" && /look up evil\.com/.test(urlLookup.note ?? ""), `a URL is checked by the URL services: ${calls}`);
 
+    /* Audit 2026-12-29 (P0-C): a query string can carry a recipient's address or a token; it is sent only when asked. */
+    const sent: string[] = [];
+    const recordingFetch = async (source: LookupSourceId, indicator: { value: string }) => {
+        sent.push(`${source} ${indicator.value}`);
+        return result(source, { status: "observed_absence", facts: null });
+    };
+    const personal = "hxxps://login-paypa1[.]com/verify?user=jane.doe%40contoso-example.com&t=abc123#step2";
+    const stripped = (await runLookup(personal, "u1", SETTINGS, { fetchSource: recordingFetch as never, store: fakeStore().store })) as LookupPayload;
+
+    assert(sent.length === 2 && sent.every((line) => line.endsWith(" https://login-paypa1.com/verify")), `by default the services get the URL without its query string or fragment: ${sent.join(" | ")}`);
+    assert(stripped.indicator === "https://login-paypa1.com/verify" && /without its query string/.test(stripped.note ?? "") && /ask to check the full URL/.test(stripped.note ?? "") && /look up login-paypa1\.com for the domain/i.test(stripped.note ?? ""), `the answer says what was removed and how to include it: ${stripped.note}`);
+
+    sent.length = 0;
+    await runLookup(personal, "u1", SETTINGS, { fetchSource: recordingFetch as never, store: fakeStore().store }, { fullUrl: true });
+    assert(sent.length === 2 && sent.every((line) => line.endsWith("/verify?user=jane.doe%40contoso-example.com&t=abc123")), `asked for the full URL, the query string is sent, never the fragment: ${sent.join(" | ")}`);
+
+    sent.length = 0;
+    const credentials = (await runLookup("https://admin:hunter2@185.220.101.47/panel?id=7", "u1", SETTINGS, { fetchSource: recordingFetch as never, store: fakeStore().store })) as LookupPayload;
+    assert(sent.every((line) => line.endsWith(" https://185.220.101.47/panel")) && /Credentials in the URL were removed/.test(credentials.note ?? "") && /for the address itself/.test(credentials.note ?? ""), `credentials and the query string both go; the note keeps both facts: ${credentials.note}`);
+
+    sent.length = 0;
+    const plain = (await runLookup("https://evil.com/login", "u1", SETTINGS, { fetchSource: recordingFetch as never, store: fakeStore().store })) as LookupPayload;
+    assert(sent.every((line) => line.endsWith(" https://evil.com/login")) && !/query string/.test(plain.note ?? ""), "a URL without a query string is looked up and described as before");
+
     /* Cache, budget, and per-person limit. */
     calls = [];
     const cached = { ...result("otx", parseOtx(fixture("otx-domain.json"))), cached: true };

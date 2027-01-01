@@ -301,7 +301,42 @@ export type LookupRun = {
     skipHistory?: boolean;
     /** Asks every service again instead of reusing a recent answer. Budgets still apply. */
     refresh?: boolean;
+    /** Sends a URL with its query string, only when the analyst asked for the full URL. */
+    fullUrl?: boolean;
 };
+
+/**
+ * A URL as the intelligence services get it by default: without its query
+ * string, which can carry a recipient's address or a personal token (audit
+ * 2026-12-29, P0-C). The fragment is never sent.
+ */
+export function withoutQuery(indicator: Indicator): Indicator {
+    if (indicator.type !== "url") return indicator;
+
+    let url: URL;
+
+    try {
+        url = new URL(indicator.value);
+    } catch {
+        return indicator;
+    }
+
+    if (!url.search) return indicator;
+
+    url.search = "";
+    url.hash = "";
+
+    const host = url.hostname.replace(/^\[|\]$/g, "");
+
+    return {
+        value: url.toString(),
+        type: "url",
+        note: [
+            indicator.note?.match(/Credentials in the URL were removed and not sent\./)?.[0],
+            `Looked up without its query string, which can carry a recipient's address or a personal token; ask to check the full URL to include it. Look up ${host} for the ${/^[\d.]+$|:/.test(host) ? "address" : "domain"} itself.`,
+        ].filter(Boolean).join(" "),
+    };
+}
 
 export async function runLookup(
     rawIndicator: unknown,
@@ -313,14 +348,16 @@ export async function runLookup(
     const fetchSource = deps.fetchSource ?? lookupSource;
     const data = deps.store ?? store;
 
-    const indicator = parseIndicator(rawIndicator);
+    const parsed = parseIndicator(rawIndicator);
 
-    if ("error" in indicator) {
+    if ("error" in parsed) {
         // A reserved name is never looked up, but a name that imitates a brand is still worth saying (s14: micros0ft-support.example).
-        const lookalike = indicator.error === "not_public" && typeof rawIndicator === "string" ? lookalikeOf(refang(rawIndicator)) : null;
+        const lookalike = parsed.error === "not_public" && typeof rawIndicator === "string" ? lookalikeOf(refang(rawIndicator)) : null;
 
-        return lookalike ? { ...indicator, message: `${indicator.message} ${lookalike.statement}`, lookalike } : indicator;
+        return lookalike ? { ...parsed, message: `${parsed.message} ${lookalike.statement}`, lookalike } : parsed;
     }
+
+    const indicator = run.fullUrl === true ? parsed : withoutQuery(parsed);
 
     if (run.checkUserLimit !== false && (await data.lookupsLastHour(requestedBy)) >= settings.perUserPerHour) {
         return { error: "rate_limited", message: `Lookup limit reached (${settings.perUserPerHour} per hour). Try again later.` };

@@ -76,6 +76,7 @@ export const LOOKUP_TOOL_DEFINITION = {
     parameters: Type.Object({
         indicator: Type.String({ description: "One IP address (IPv4 or IPv6), domain, URL, or file hash. Defanged forms are fine." }),
         refresh: Type.Optional(Type.Boolean({ description: "True only when the analyst asks to re-check or revalidate: asks every service again instead of reusing a recent answer." })),
+        fullUrl: Type.Optional(Type.Boolean({ description: "True only when the analyst explicitly asks to check the full URL with its query string. By default a URL is looked up without it, because it can carry a recipient's address or a personal token." })),
     }),
 } as const;
 
@@ -84,9 +85,9 @@ type ToolContext = { requesterSenderId?: string; senderIsOwner?: boolean };
 export function buildLookupTool(context: ToolContext, settings: LookupSettings, deps: LookupDeps = {}) {
     return {
         ...LOOKUP_TOOL_DEFINITION,
-        execute: async (_id: string, params: { indicator?: unknown; refresh?: unknown }) => {
+        execute: async (_id: string, params: { indicator?: unknown; refresh?: unknown; fullUrl?: unknown }) => {
             try {
-                const payload = await runLookup(params.indicator, context.requesterSenderId ?? "unknown", settings, deps, { refresh: params.refresh === true });
+                const payload = await runLookup(params.indicator, context.requesterSenderId ?? "unknown", settings, deps, { refresh: params.refresh === true, fullUrl: params.fullUrl === true });
                 const text = toToolText(payload);
 
                 return { content: [{ type: "text" as const, text }], details: text };
