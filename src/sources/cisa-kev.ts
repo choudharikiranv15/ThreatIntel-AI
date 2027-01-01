@@ -5,6 +5,7 @@ import type {
 import { ENGINE_VERSION } from "../version.js";
 
 import { fetchWithRetry, type RetryPolicy } from "./request-signal.js";
+import { isAbsentOrPlausibleDate, isCount, isRecord, readSourceJson } from "./response-shape.js";
 
 interface CisaKevEntry {
   cveID?: string;
@@ -71,15 +72,37 @@ export async function fetchKevCatalog(
     );
   }
 
-  const catalog = (await response.json()) as CisaKevCatalog;
+  const body = await readSourceJson(response, "CISA_KEV", "CISA KEV");
 
-  if (!Array.isArray(catalog.vulnerabilities)) {
+  return { catalog: checkKevCatalog(body), fetchedAt };
+}
+
+/**
+ * The catalog as CISA publishes it, or an error: an empty, truncated or
+ * miscounted catalog would make every CVE look unlisted.
+ */
+export function checkKevCatalog(body: unknown): CisaKevCatalog {
+  if (!isRecord(body) || !Array.isArray(body.vulnerabilities)) {
     throw new Error(
       "CISA KEV response did not contain a vulnerabilities array.",
     );
   }
 
-  return { catalog, fetchedAt };
+  const entries = body.vulnerabilities as unknown[];
+
+  if (entries.length === 0 || !entries.every(isRecord)) {
+    throw new Error("CISA KEV response held no readable entries.");
+  }
+
+  if (!isCount(body.count) || body.count !== entries.length) {
+    throw new Error("CISA KEV response's entry count does not match the entries it holds.");
+  }
+
+  if (!isAbsentOrPlausibleDate(body.dateReleased)) {
+    throw new Error("CISA KEV response has an impossible release date.");
+  }
+
+  return body as CisaKevCatalog;
 }
 
 /**
@@ -155,6 +178,10 @@ export async function fetchCisaKev(
      * "safe"
      * "no active exploitation"
      */
+    if (entry && (!isAbsentOrPlausibleDate(entry.dateAdded) || !isAbsentOrPlausibleDate(entry.dueDate, Date.now() + 10 * 365 * 24 * 3600 * 1000))) {
+      throw new Error("CISA KEV entry has an impossible date.");
+    }
+
     if (!entry) {
       return {
         provider: "CISA_KEV",

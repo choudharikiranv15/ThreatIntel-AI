@@ -31,9 +31,12 @@ globalThis.fetch = (async (input: string | URL | Request) => {
         const id = new URL(url).searchParams.get("cveId");
 
         return Response.json({
+            totalResults: 1,
             vulnerabilities: [{
                 cve: {
                     id,
+                    published: "2026-01-01T00:00:00.000",
+                    lastModified: "2026-01-02T00:00:00.000",
                     metrics: {
                         cvssMetricV31: [{
                             source: "nvd@nist.gov",
@@ -46,9 +49,13 @@ globalThis.fetch = (async (input: string | URL | Request) => {
     }
 
     if (url.includes("cisa.gov")) {
+        // A whole catalog, as CISA publishes it: its count matches its entries.
+        const entries = [{ cveID: "CVE-2000-0001", dateAdded: "2021-11-03" }, ...(world.kevListed ? [{ cveID: CVE, dateAdded: "2026-12-01" }] : [])];
+
         return Response.json({
-            catalogVersion: "2099.01.01",
-            vulnerabilities: world.kevListed ? [{ cveID: CVE, dateAdded: "2099-01-01" }] : [],
+            catalogVersion: "2026.12.01",
+            count: entries.length,
+            vulnerabilities: entries,
         });
     }
 

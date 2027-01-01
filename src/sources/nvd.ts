@@ -6,6 +6,7 @@ import type {
 import { ENGINE_VERSION } from "../version.js";
 
 import { fetchWithRetry, type RetryPolicy } from "./request-signal.js";
+import { isCount, isPlausibleDate, isRecord, readSourceJson } from "./response-shape.js";
 
 export interface NvdOptions {
   apiKey?: string;
@@ -22,6 +23,28 @@ interface NvdResponse {
   vulnerabilities?: Array<{
     cve?: Record<string, unknown>;
   }>;
+}
+
+/**
+ * NVD's answer as documented: a result count and a list that agree. An empty
+ * list is "no record" only when NVD also says it found nothing.
+ */
+export function checkNvdAnswer(body: unknown): NvdResponse {
+  if (!isRecord(body) || !Array.isArray(body.vulnerabilities) || !isCount(body.totalResults)) {
+    throw new Error("NVD's answer was not in the expected form, so it could not be read.");
+  }
+
+  const list = body.vulnerabilities as unknown[];
+
+  if ((body.totalResults === 0) !== (list.length === 0)) {
+    throw new Error("NVD's result count does not match the records it returned.");
+  }
+
+  if (list.length > 0 && (!isRecord(list[0]) || !isRecord(list[0].cve))) {
+    throw new Error("NVD's answer was not in the expected form, so it could not be read.");
+  }
+
+  return body as NvdResponse;
 }
 
 function isTimeoutError(error: unknown): boolean {
@@ -125,8 +148,9 @@ export async function fetchNvdCve(
       );
     }
 
-    const data =
-      (await response.json()) as NvdResponse;
+    const data = checkNvdAnswer(
+      await readSourceJson(response, "NVD", "NVD"),
+    );
 
     const vulnerability =
       data.vulnerabilities?.[0]?.cve;
@@ -154,8 +178,12 @@ export async function fetchNvdCve(
       returnedId.toUpperCase() !== normalized
     ) {
       throw new Error(
-        `NVD returned unexpected CVE ${String(returnedId)} for requested ${normalized}`,
+        `NVD returned unexpected CVE ${String(returnedId).slice(0, 40)} for requested ${normalized}`,
       );
+    }
+
+    if (!isPlausibleDate(vulnerability.published) || !isPlausibleDate(vulnerability.lastModified)) {
+      throw new Error("NVD returned a record with an impossible date.");
     }
 
     const evidence: Evidence = {

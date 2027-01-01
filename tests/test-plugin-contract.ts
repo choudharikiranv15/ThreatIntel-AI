@@ -22,6 +22,8 @@ function assert(condition: unknown, message: string): asserts condition {
 
 const nvdRecord = {
     id: CVE,
+    published: "2021-12-10T10:15:09.143",
+    lastModified: "2026-01-01T00:00:00.000",
     vulnStatus: "Analyzed",
     descriptions: [
         {
@@ -102,6 +104,7 @@ globalThis.fetch = (async (input: string | URL | Request) => {
 
     if (url.includes("nvd.nist.gov")) {
         return Response.json({
+            totalResults: 1,
             vulnerabilities: [{ cve: nvdRecord }],
         });
     }
@@ -119,7 +122,8 @@ globalThis.fetch = (async (input: string | URL | Request) => {
             ? new Response("remote-error-body", { status: 503 })
             : Response.json({
                 catalogVersion: "2099.01.01",
-                vulnerabilities: [],
+                count: 1,
+                vulnerabilities: [{ cveID: "CVE-2000-0001", dateAdded: "2021-11-03" }],
             });
     }
 

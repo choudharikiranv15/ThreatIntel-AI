@@ -1,6 +1,7 @@
 import type { Evidence, ExploitPrediction, ProviderResult } from "../types.js";
 import { ENGINE_VERSION } from "../version.js";
 import { fetchWithRetry, type RetryPolicy } from "./request-signal.js";
+import { isPlausibleDate, isRecord, readSourceJson } from "./response-shape.js";
 
 /*
  * FIRST's Exploit Prediction Scoring System: the estimated probability that a
@@ -26,25 +27,37 @@ export function epssBand(probability: number): ExploitPrediction["band"] {
 
 type EpssRow = { cve?: unknown; epss?: unknown; percentile?: unknown; date?: unknown };
 
+/** A probability from 0 to 1, given by EPSS as a decimal string; anything else is null. */
+function score(value: unknown): number | null {
+    const text = typeof value === "number" ? String(value) : typeof value === "string" ? value.trim() : "";
+
+    if (!/^(?:0|1)(?:\.\d+)?(?:e-?\d+)?$|^\.\d+$/i.test(text)) return null;
+
+    const number = Number(text);
+
+    return Number.isFinite(number) && number >= 0 && number <= 1 ? number : null;
+}
+
 /** Pure: reads one CVE's row from an API answer. Null when EPSS has no score for it. */
 export function parseEpss(cveId: string, body: unknown): { probability: number; percentile: number; scoreDate: string } | null {
-    const rows = ((body ?? {}) as { data?: unknown }).data;
+    const rows = isRecord(body) ? body.data : undefined;
 
-    if (!Array.isArray(rows)) {
+    if (!Array.isArray(rows) || !rows.every(isRecord)) {
         throw new Error("EPSS answered without a data list");
     }
 
-    const row = (rows as EpssRow[]).find((item) => String(item.cve ?? "").toUpperCase() === cveId);
+    const row = (rows as EpssRow[]).find((item) => typeof item.cve === "string" && item.cve.toUpperCase() === cveId);
 
     if (!row) {
         return null;
     }
 
-    const probability = Number(row.epss);
-    const percentile = Number(row.percentile);
-    const scoreDate = String(row.date ?? "");
+    // Number(null) and Number("") are 0: a missing score must never read as a 0% chance.
+    const probability = score(row.epss);
+    const percentile = score(row.percentile);
+    const scoreDate = row.date;
 
-    if (!Number.isFinite(probability) || probability < 0 || probability > 1 || !Number.isFinite(percentile) || percentile < 0 || percentile > 1 || !/^\d{4}-\d{2}-\d{2}$/.test(scoreDate)) {
+    if (probability === null || percentile === null || !isPlausibleDate(scoreDate) || !/^\d{4}-\d{2}-\d{2}$/.test(scoreDate)) {
         throw new Error("EPSS answered with an unreadable score");
     }
 
@@ -72,22 +85,22 @@ export async function fetchEpssRecord(cveId: string, options: EpssOptions): Prom
             throw new Error(`EPSS request failed: HTTP ${response.status} ${response.statusText}`);
         }
 
-        const score = parseEpss(normalized, await response.json());
+        const found = parseEpss(normalized, await readSourceJson(response, "EPSS", "EPSS"));
 
-        if (!score) {
+        if (!found) {
             // New or rejected CVEs have no score yet: an answer, not a failure.
             return { provider: "EPSS", status: "observed_absence", evidence: null, error: null, checkedAt };
         }
 
         const evidence: Evidence = {
-            id: `EPSS:${normalized}:${score.scoreDate}`,
+            id: `EPSS:${normalized}:${found.scoreDate}`,
             source: "EPSS",
             sourceType: "community",
             retrievedAt: checkedAt,
             url,
             title: `FIRST EPSS score - ${normalized}`,
             confidence: "medium",
-            facts: { epss: score.probability, percentile: score.percentile, scoreDate: score.scoreDate },
+            facts: { epss: found.probability, percentile: found.percentile, scoreDate: found.scoreDate },
             extractedFacts: [],
             references: [],
         };
@@ -152,11 +165,11 @@ export async function fetchEpssScores(cves: string[], options: EpssOptions): Pro
         );
 
         if (!response.ok) return null;
-        const body = await response.json();
+        const body = await readSourceJson(response, "EPSS", "EPSS");
 
         for (const cve of wanted) {
-            const score = parseEpss(cve, body);
-            if (score) scores.set(cve, score);
+            const found = parseEpss(cve, body);
+            if (found) scores.set(cve, found);
         }
 
         return scores;

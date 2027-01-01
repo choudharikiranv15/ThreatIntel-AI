@@ -5,6 +5,7 @@ import type {
 import { ENGINE_VERSION } from "../version.js";
 
 import { fetchWithRetry, type RetryPolicy } from "./request-signal.js";
+import { isRecord, readSourceJson } from "./response-shape.js";
 
 export interface RedHatOptions {
   timeoutMs: number;
@@ -78,8 +79,17 @@ export async function fetchRedHatCve(
       );
     }
 
-    const data =
-      (await response.json()) as RedHatCveResponse;
+    const body =
+      await readSourceJson(response, "REDHAT", "Red Hat");
+
+    if (
+      !isRecord(body) ||
+      !(body.package_state === undefined || body.package_state === null || Array.isArray(body.package_state))
+    ) {
+      throw new Error("Red Hat's answer was not in the expected form, so it could not be read.");
+    }
+
+    const data = body as RedHatCveResponse;
 
     /*
      * Defensive verification:
@@ -94,7 +104,7 @@ export async function fetchRedHatCve(
       returnedId.toUpperCase() !== normalized
     ) {
       throw new Error(
-        `Red Hat API returned unexpected CVE ${String(returnedId)} for requested ${normalized}`,
+        `Red Hat API returned unexpected CVE ${String(returnedId).slice(0, 40)} for requested ${normalized}`,
       );
     }
 

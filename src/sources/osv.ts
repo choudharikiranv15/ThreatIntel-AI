@@ -5,6 +5,7 @@ import type {
 import { ENGINE_VERSION } from "../version.js";
 
 import { fetchWithRetry, type RetryPolicy } from "./request-signal.js";
+import { isAbsentOrPlausibleDate, isRecord, readSourceJson } from "./response-shape.js";
 
 export interface OsvOptions {
   timeoutMs: number;
@@ -75,7 +76,21 @@ async function getRecord(
     );
   }
 
-  return (await response.json()) as OsvRecord;
+  const body = await readSourceJson(response, "OSV", "OSV");
+
+  // The record must be the one asked for, in OSV's documented shape.
+  if (
+    !isRecord(body) ||
+    typeof body.id !== "string" ||
+    body.id.toUpperCase() !== id.toUpperCase() ||
+    !(body.aliases === undefined || (Array.isArray(body.aliases) && body.aliases.every((alias) => typeof alias === "string"))) ||
+    !(body.affected === undefined || (Array.isArray(body.affected) && body.affected.every(isRecord))) ||
+    ![body.modified, body.published, body.withdrawn].every((date) => isAbsentOrPlausibleDate(date))
+  ) {
+    throw new Error(`OSV's answer for ${id} was not the record asked for, or not in the expected form.`);
+  }
+
+  return body as OsvRecord;
 }
 
 function packageRanges(record: OsvRecord) {
@@ -115,16 +130,6 @@ export async function fetchOsvRecord(
       };
     }
 
-    const identifiers = [root.id, ...(root.aliases ?? [])].map((id) =>
-      String(id).toUpperCase(),
-    );
-
-    if (!identifiers.includes(normalized)) {
-      throw new Error(
-        `OSV returned unexpected record ${String(root.id)} for requested ${normalized}`,
-      );
-    }
-
     const allAdvisoryIds = (root.aliases ?? [])
       .filter((id) => id.startsWith("GHSA-"));
 
@@ -145,7 +150,7 @@ export async function fetchOsvRecord(
         }
 
         // An advisory that does not name this CVE cannot speak for it.
-        if (!(advisory.aliases ?? []).includes(normalized)) {
+        if (!(advisory.aliases ?? []).some((alias) => alias.toUpperCase() === normalized)) {
           advisoriesNotFound.push(id);
           continue;
         }
