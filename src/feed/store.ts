@@ -11,6 +11,17 @@ import type { EvaluatedItem, Exploitation, Ioc, Priority, ProviderOutcome, Sever
  * with watch alerts.
  */
 
+/** Raised when the feed lease passed to another worker before this cycle's posts were queued. */
+export class FeedLeaseLost extends Error {
+    constructor() {
+        super("the feed lease was lost before this cycle's posts were queued");
+        this.name = "FeedLeaseLost";
+    }
+}
+
+/** True while `owner` holds the feed lease; $N is the owner parameter. */
+const LEASE_HELD = (n: number) => `EXISTS (SELECT 1 FROM public.feed_state WHERE id = 1 AND lease_owner = $${n})`;
+
 export type FeedState = {
     nextRunAt: string;
     lastRunAt: string | null;
@@ -102,10 +113,13 @@ export const EMPTY_COUNTS: RunCounts = {
     deferred: 0,
 };
 
+const LEASE_LOST_NOTE = "The feed lease passed to another worker before this run finished; the schedule was left to it.";
+
 /**
  * Records the run and releases the lease. A failed run retries sooner, backing
  * off from 30 minutes, never later than the normal interval. Only the lease
- * holder can record, so a worker that lost its lease cannot reschedule.
+ * holder can reschedule; returns false when the lease was lost, and the run's
+ * row then says so.
  */
 export async function finishRun(
     runId: string,
@@ -124,29 +138,6 @@ export async function finishRun(
 
     try {
         await client.query("BEGIN");
-
-        await client.query(
-            `UPDATE public.feed_runs
-             SET finished_at = now(), status = $2, duration_ms = $3,
-                 discovered = $4, new_items = $5, updated_items = $6, filtered = $7,
-                 duplicates_suppressed = $8, selected = $9, deferred = $10,
-                 providers = $11, error = $12
-             WHERE id = $1`,
-            [
-                runId,
-                result.status,
-                result.durationMs,
-                result.counts.discovered,
-                result.counts.newItems,
-                result.counts.updatedItems,
-                result.counts.filtered,
-                result.counts.duplicatesSuppressed,
-                result.counts.selected,
-                result.counts.deferred,
-                JSON.stringify(result.providers),
-                result.error?.slice(0, 500) ?? null,
-            ],
-        );
 
         const failed = result.status === "failed";
 
@@ -169,9 +160,35 @@ export async function finishRun(
             [owner, intervalHours, failed, result.error?.slice(0, 500) ?? null, result.published],
         );
 
+        // Only the lease holder reschedules the feed (audit P1-G); the run's own row is recorded either way.
+        const held = (rowCount ?? 0) > 0;
+
+        await client.query(
+            `UPDATE public.feed_runs
+             SET finished_at = now(), status = $2, duration_ms = $3,
+                 discovered = $4, new_items = $5, updated_items = $6, filtered = $7,
+                 duplicates_suppressed = $8, selected = $9, deferred = $10,
+                 providers = $11, error = $12
+             WHERE id = $1`,
+            [
+                runId,
+                result.status,
+                result.durationMs,
+                result.counts.discovered,
+                result.counts.newItems,
+                result.counts.updatedItems,
+                result.counts.filtered,
+                result.counts.duplicatesSuppressed,
+                result.counts.selected,
+                result.counts.deferred,
+                JSON.stringify(result.providers),
+                [result.error, held ? null : LEASE_LOST_NOTE].filter(Boolean).join(" ").slice(0, 500) || null,
+            ],
+        );
+
         await client.query("COMMIT");
 
-        return (rowCount ?? 0) > 0;
+        return held;
     } catch (error) {
         await client.query("ROLLBACK").catch(() => undefined);
         throw error;
@@ -415,6 +432,7 @@ const STATE_FOR: Record<Exclude<Decision["kind"], "publish" | "keep">, StoredIte
 export type DigestPost = { runId: string; message: string; itemKeys: string[] };
 
 export async function applyDecisions(
+    owner: string,
     decisions: Map<string, Decision>,
     items: Map<string, EvaluatedItem & { contentHash: string }>,
     messages: Map<string, string>,
@@ -428,6 +446,11 @@ export async function applyDecisions(
 
     try {
         await client.query("BEGIN");
+
+        // The lease row is locked for the transaction: the posts are queued only by the lease holder, and the lease cannot pass mid-way (audit P1-G).
+        const held = await client.query(`SELECT 1 FROM public.feed_state WHERE id = 1 AND lease_owner = $1 FOR UPDATE`, [owner]);
+
+        if (held.rows.length === 0) throw new FeedLeaseLost();
 
         for (const [itemKey, decision] of decisions) {
             const item = items.get(itemKey);
@@ -794,31 +817,33 @@ export async function quietNoticeCount(): Promise<number> {
     return Number(rows[0].n);
 }
 
-/** Saves a retro-hunt alert in the outbox, once per article and indicator. */
-export async function insertRetroAlert(runId: string, itemKey: string, indicator: string, message: string): Promise<boolean> {
+/** Saves a retro-hunt alert in the outbox, once per article and indicator, while `owner` holds the feed lease. */
+export async function insertRetroAlert(runId: string, itemKey: string, indicator: string, message: string, owner: string): Promise<boolean> {
     const { rowCount } = await db.query(
         `INSERT INTO public.watch_events (
              target, check_id, kind, fingerprint, field, explanation, deliverable, delivery_status,
              next_attempt_at, channel, message
          )
-         VALUES ('feed:retro', $1, 'threat_feed', $2, 'retro_hunt', 'An indicator the team looked up is now listed in an article.', true, 'pending', now(), 'feed', $3)
+         SELECT 'feed:retro', $1, 'threat_feed', $2, 'retro_hunt', 'An indicator the team looked up is now listed in an article.', true, 'pending', now(), 'feed', $3
+         WHERE ${LEASE_HELD(4)}
          ON CONFLICT (fingerprint) DO NOTHING`,
-        [runId, `retro:${itemKey}:${indicator}`, message],
+        [runId, `retro:${itemKey}:${indicator}`, message, owner],
     );
 
     return (rowCount ?? 0) > 0;
 }
 
-/** Saves a quiet notice in the outbox, once per run. */
-export async function insertQuietNotice(runId: string, message: string): Promise<void> {
+/** Saves a quiet notice in the outbox, once per run, while `owner` holds the feed lease. */
+export async function insertQuietNotice(runId: string, message: string, owner: string): Promise<void> {
     await db.query(
         `INSERT INTO public.watch_events (
              target, check_id, kind, fingerprint, field, explanation, deliverable, delivery_status,
              next_attempt_at, channel, message
          )
-         VALUES ('feed:quiet', $1, 'threat_feed', $2, $3, 'No new feed items this cycle.', true, 'pending', now(), 'feed', $4)
+         SELECT 'feed:quiet', $1, 'threat_feed', $2, $3, 'No new feed items this cycle.', true, 'pending', now(), 'feed', $4
+         WHERE ${LEASE_HELD(5)}
          ON CONFLICT (fingerprint) DO NOTHING`,
-        [runId, `feed-quiet:${runId}`, QUIET_FIELD, message],
+        [runId, `feed-quiet:${runId}`, QUIET_FIELD, message, owner],
     );
 }
 

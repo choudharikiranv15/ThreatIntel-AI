@@ -19,7 +19,7 @@ import {
     fingerprint,
     type CandidateEvent,
 } from "./alerts.js";
-import type { NewWatchEvent, WatchEntry, WatchEvent } from "./store.js";
+import type { LeaseFence, NewWatchEvent, WatchEntry, WatchEvent } from "./store.js";
 
 /*
  * One check of one watched CVE. Every dependency is injected so the same code
@@ -34,7 +34,8 @@ export type CheckDependencies = {
         baseline: InvestigationContext,
         current: InvestigationResult,
     ) => Promise<InvestigationComparison>;
-    insertEvents: (events: NewWatchEvent[]) => Promise<WatchEvent[]>;
+    /** With a fence, saves the events only while that check lease is held. */
+    insertEvents: (events: NewWatchEvent[], fence?: LeaseFence) => Promise<WatchEvent[]>;
 };
 
 export const defaultCheckDependencies = (

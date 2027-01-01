@@ -712,6 +712,65 @@ async function testDuplicateSafety(): Promise<void> {
     console.log("✓ Interrupted sends are labelled, and one alert never has two retry owners");
 }
 
+async function testLeaseFencing(): Promise<void> {
+    /* A check's events are saved only while its lease is held, all or none (audit P1-G). */
+    const target = newTarget();
+
+    await add(target);
+
+    const event = (n: number): store.NewWatchEvent => ({
+        target,
+        checkId: `fence-${n}`,
+        kind: "integrity_warning",
+        fingerprint: `fence:${target}:${n}`,
+        field: "baseline",
+        scope: null,
+        before: null,
+        after: null,
+        explanation: "lease fence test",
+        sources: [],
+        baselineInvestigationId: null,
+        investigationId: null,
+        deliverable: true,
+    });
+
+    assert(await store.claimWatch(target, "fence-holder", 60), "fixture: the holder claims the CVE");
+
+    const lost = await store.insertEvents([event(1), event(2)], { target, owner: "fence-other" }).then(() => false, (error: unknown) => error instanceof store.WatchLeaseLost);
+
+    assert(lost && (await events(target)).length === 0, "a worker without the lease saves none of its events");
+
+    const saved = await store.insertEvents([event(1), event(2)], { target, owner: "fence-holder" });
+
+    assert(saved.length === 2, "the lease holder's events are saved");
+
+    /* A send goes ahead only while the delivery lease is still this worker's. */
+    // Oldest first, so a claim of two takes exactly these and leaves other tests' events alone.
+    await db.query("UPDATE public.watch_events SET observed_at = now() - interval '10 years' WHERE target = $1", [target]);
+
+    const claimed = (await store.claimDeliveries("sender-a", 60, 2)).filter((e) => e.target === target);
+    const ids = claimed.map((e) => e.id);
+
+    assert(ids.length === 2, "fixture: the first worker claims both events");
+    assert((await store.renewDeliveryLease(ids, "sender-a", 60)) === 2, "the holder renews its delivery lease");
+
+    await db.query("UPDATE public.watch_events SET lease_expires_at = now() - interval '1 second' WHERE id = ANY($1::uuid[])", [ids]);
+
+    const taken = (await store.claimDeliveries("sender-b", 60, 2)).filter((e) => e.target === target);
+
+    assert(taken.length === 2, "fixture: another worker takes over after the lease expires");
+    assert((await store.renewDeliveryLease(ids, "sender-a", 60)) === 0, "the first worker can no longer renew, so it does not send");
+    assert((await store.releaseDeliveries(ids, "sender-a")) === 0, "nor release what is now the other worker's");
+    assert((await store.markSent(ids, "sender-a", ["x"])) === 0, "and a late result from it is not recorded");
+
+    assert((await store.releaseDeliveries(ids, "sender-b")) === 2, "a holder that does not send returns the events to the queue");
+    assert((await events(target)).every((e) => e.deliveryStatus === "pending"), "released events wait for the next send");
+
+    await db.query("UPDATE public.watch_events SET deliverable = false, delivery_status = 'not_deliverable' WHERE target = $1", [target]);
+
+    console.log("✓ Events and sends are fenced to the worker that holds the lease");
+}
+
 async function testSchedulerRecovery(): Promise<void> {
     /* A due watch, left mid-check by a crashed gateway, is picked up after restart. */
     const target = newTarget();
@@ -850,6 +909,7 @@ async function main(): Promise<void> {
         await testMonitorHealth();
         await testDelivery();
         await testDuplicateSafety();
+        await testLeaseFencing();
         await testSchedulerRecovery();
 
         console.log("Watch persistence tests PASSED");

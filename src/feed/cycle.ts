@@ -103,12 +103,12 @@ export async function runFeedCycleIfDue(deps: FeedCycleDeps): Promise<FeedCycleR
             // Nothing was collected: a failure, never an empty success.
             const error = deps.sources.length === 0 ? "no sources enabled" : "every source failed";
 
-            await store.finishRun(
+            if (!(await store.finishRun(
                 runId,
                 deps.owner,
                 { status: "failed", counts: store.EMPTY_COUNTS, providers, error, durationMs: Date.now() - started, published: false },
                 deps.intervalHours,
-            );
+            ))) deps.log?.("threat feed: the lease passed to another worker before this run finished; the schedule was left to it");
 
             return { runId, status: "failed", counts: store.EMPTY_COUNTS, providers };
         }
@@ -186,7 +186,7 @@ ${item.text}`).known.map((t) => t.id);
                         days: RETRO_DAYS,
                     });
 
-                    if (await store.insertRetroAlert(runId, match.itemKey, match.indicator, message)) queued += 1;
+                    if (await store.insertRetroAlert(runId, match.itemKey, match.indicator, message, deps.owner)) queued += 1;
                 }
 
                 if (queued > 0) deps.log?.(`threat feed: ${queued} retro-hunt match(es) queued`);
@@ -247,6 +247,7 @@ ${item.text}`).known.map((t) => t.id);
         }
 
         await store.applyDecisions(
+            deps.owner,
             decisions,
             evaluated,
             messages,
@@ -263,10 +264,11 @@ ${item.text}`).known.map((t) => t.id);
             await store.insertQuietNotice(
                 runId,
                 formatQuietNotice(deps.intervalHours, concept, { failed: failed.length, total: deps.sources.length }),
+                deps.owner,
             );
         }
 
-        await store.finishRun(
+        const stillHeld = await store.finishRun(
             runId,
             deps.owner,
             {
@@ -279,6 +281,8 @@ ${item.text}`).known.map((t) => t.id);
             },
             deps.intervalHours,
         );
+
+        if (!stillHeld) deps.log?.("threat feed: the lease passed to another worker before this run finished; the schedule was left to it");
 
         deps.log?.(
             `threat feed: ${status}; ${counts.discovered} found, ${counts.selected} selected, ${counts.duplicatesSuppressed} duplicates, ${counts.deferred} deferred, ${counts.filtered} filtered`,

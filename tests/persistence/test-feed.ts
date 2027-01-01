@@ -527,6 +527,33 @@ async function testLeasesAndRecovery(): Promise<void> {
     assert(recovered?.status === "success" && stateRow?.leaseOwner === null, "after expiry, the overdue cycle runs and releases the lease");
     assert(new Date(stateRow!.nextRunAt).getTime() - Date.now() > 2.5 * 3_600_000, "the next cycle is scheduled one interval ahead, in the database");
 
+    /* A cycle whose lease passed to another gateway mid-way queues no post and does not reschedule (audit P1-G). */
+    await reset();
+    state.items.fortinet = [raw({ itemKey: "fortinet:FG-IR-26-005", title: "FortiGate flaw two", severity: "critical" })];
+
+    const slow = deps(state, {
+        owner: "gateway-slow",
+        fetchSource: async (source) => {
+            // The lease expires during collection and another gateway takes it.
+            await db.query("UPDATE public.feed_state SET lease_owner = 'gateway-new', lease_expires_at = now() + interval '10 minutes' WHERE id = 1");
+            return state.items[source] ?? [];
+        },
+    });
+    const stale = await runFeedCycleIfDue(slow).then(() => "finished", (error: unknown) => (error instanceof feedStore.FeedLeaseLost ? "lease_lost" : String(error)));
+    const afterStale = await feedStore.getFeedState();
+    const { rows: [staleRun] } = await db.query("SELECT status, error FROM public.feed_runs ORDER BY started_at DESC LIMIT 1");
+
+    assert(stale === "lease_lost" && (await posts()).length === 0, `a gateway that lost the lease queues nothing: ${stale}`);
+    assert(afterStale?.leaseOwner === "gateway-new", "and leaves the lease and schedule to the current holder");
+    assert(staleRun?.status === "failed" && /lease passed to another worker/.test(staleRun.error ?? ""), `its run says why: ${JSON.stringify(staleRun)}`);
+
+    const runId = await feedStore.startRun();
+
+    await feedStore.insertQuietNotice(runId, "quiet test", "gateway-slow");
+    assert((await quietNotices()).length === 0, "a quiet notice needs the lease too");
+    assert(!(await feedStore.insertRetroAlert(runId, "fortinet:FG-IR-26-005", "45.33.1.1", "retro test", "gateway-slow")), "so does a retro-hunt alert");
+    assert(await feedStore.insertRetroAlert(runId, "fortinet:FG-IR-26-005", "45.33.1.1", "retro test", "gateway-new"), "which the holder can queue");
+
     console.log("✓ Leases allow one cycle at a time, and the schedule recovers after a crash or restart");
 }
 

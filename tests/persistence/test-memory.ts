@@ -60,9 +60,16 @@ async function main(): Promise<void> {
 
         assert(matches.length === 1 && matches[0].indicator === ip.value && matches[0].lookups === 3, `only indicators the team looked up are matched: ${JSON.stringify(matches)}`);
 
-        /* A retro-hunt alert is queued once per article and indicator. */
-        assert(await insertRetroAlert(runId, itemKey, ip.value, "retro test"), "the first alert is queued");
-        assert(!(await insertRetroAlert(randomUUID(), itemKey, ip.value, "retro test again")), "the same match is never queued twice");
+        /* A retro-hunt alert is queued once per article and indicator, and only by the feed lease holder (audit P1-G). */
+        const held = await db.query(
+            `UPDATE public.feed_state SET lease_owner = $1, lease_expires_at = now() + interval '5 minutes'
+             WHERE id = 1 AND (lease_owner IS NULL OR lease_expires_at < now())`,
+            [`memory-test-${RUN}`],
+        );
+        assert(held.rowCount === 1, "the test holds the feed lease");
+        assert(!(await insertRetroAlert(runId, itemKey, ip.value, "retro test", `not-the-holder-${RUN}`)), "a worker without the feed lease queues nothing");
+        assert(await insertRetroAlert(runId, itemKey, ip.value, "retro test", `memory-test-${RUN}`), "the first alert is queued");
+        assert(!(await insertRetroAlert(randomUUID(), itemKey, ip.value, "retro test again", `memory-test-${RUN}`)), "the same match is never queued twice");
 
         const { rows } = await db.query("SELECT channel, kind, field, delivery_status FROM public.watch_events WHERE fingerprint = $1", [`retro:${itemKey}:${ip.value}`]);
 
@@ -72,6 +79,7 @@ async function main(): Promise<void> {
         console.log("Team memory database tests PASSED");
     } finally {
         await db.query("DELETE FROM public.watch_events WHERE fingerprint LIKE $1", [`retro:%${RUN}%`]).catch(() => undefined);
+        await db.query("UPDATE public.feed_state SET lease_owner = NULL, lease_expires_at = NULL WHERE id = 1 AND lease_owner = $1", [`memory-test-${RUN}`]).catch(() => undefined);
         await db.query("DELETE FROM public.feed_items WHERE item_key = $1", [itemKey]).catch(() => undefined);
         await db.query("DELETE FROM public.indicator_lookups WHERE requested_by LIKE $1", [`discord:${RUN}%`]).catch(() => undefined);
         await db.end();

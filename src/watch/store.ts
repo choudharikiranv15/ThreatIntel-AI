@@ -428,50 +428,79 @@ function toEvent(row: EventRow): WatchEvent {
     };
 }
 
+/** The CVE check whose lease an event write must still hold. */
+export type LeaseFence = { target: string; owner: string };
+
+/** Raised when a worker's check lease passed to another worker before its events were saved. */
+export class WatchLeaseLost extends Error {
+    constructor(target: string) {
+        super(`the lease on ${target} was lost before its events were saved`);
+        this.name = "WatchLeaseLost";
+    }
+}
+
 /**
  * Saves events before any delivery is attempted. An event already seen, with
  * the same fingerprint, is ignored, so repeated checks store a change once.
  * Returns the events actually inserted.
+ *
+ * With a fence, the events are saved only while the worker still holds the
+ * CVE's check lease, all or none (audit P1-G): the watchlist row is locked
+ * for the transaction, so the lease cannot pass to another worker between
+ * the check and the writes, and a worker that lost it saves nothing.
  */
-export async function insertEvents(events: NewWatchEvent[]): Promise<WatchEvent[]> {
-    const inserted: WatchEvent[] = [];
+export async function insertEvents(events: NewWatchEvent[], fence?: LeaseFence): Promise<WatchEvent[]> {
+    if (events.length === 0) return [];
 
-    for (const event of events) {
-        const { rows } = await db.query<EventRow>(
-            `INSERT INTO public.watch_events (
-                 target, check_id, kind, fingerprint, field, scope,
-                 before_value, after_value, explanation, sources,
-                 baseline_investigation_id, investigation_id,
-                 deliverable, delivery_status, next_attempt_at
-             )
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
-                     CASE WHEN $13 THEN now() ELSE NULL END)
-             ON CONFLICT (fingerprint) DO NOTHING
-             RETURNING *`,
-            [
-                event.target,
-                event.checkId,
-                event.kind,
-                event.fingerprint,
-                event.field,
-                event.scope,
-                JSON.stringify(event.before ?? null),
-                JSON.stringify(event.after ?? null),
-                event.explanation,
-                JSON.stringify(event.sources),
-                event.baselineInvestigationId,
-                event.investigationId,
-                event.deliverable,
-                event.deliverable ? "pending" : "not_deliverable",
-            ],
-        );
+    return withLocks([], async (client) => {
+        if (fence) {
+            const held = await client.query(
+                "SELECT 1 FROM public.watchlist WHERE target = $1 AND lease_owner = $2 FOR UPDATE",
+                [fence.target, fence.owner],
+            );
 
-        if (rows[0]) {
-            inserted.push(toEvent(rows[0]));
+            if (held.rows.length === 0) throw new WatchLeaseLost(fence.target);
         }
-    }
 
-    return inserted;
+        const inserted: WatchEvent[] = [];
+
+        for (const event of events) {
+            const { rows } = await client.query<EventRow>(
+                `INSERT INTO public.watch_events (
+                     target, check_id, kind, fingerprint, field, scope,
+                     before_value, after_value, explanation, sources,
+                     baseline_investigation_id, investigation_id,
+                     deliverable, delivery_status, next_attempt_at
+                 )
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
+                         CASE WHEN $13 THEN now() ELSE NULL END)
+                 ON CONFLICT (fingerprint) DO NOTHING
+                 RETURNING *`,
+                [
+                    event.target,
+                    event.checkId,
+                    event.kind,
+                    event.fingerprint,
+                    event.field,
+                    event.scope,
+                    JSON.stringify(event.before ?? null),
+                    JSON.stringify(event.after ?? null),
+                    event.explanation,
+                    JSON.stringify(event.sources),
+                    event.baselineInvestigationId,
+                    event.investigationId,
+                    event.deliverable,
+                    event.deliverable ? "pending" : "not_deliverable",
+                ],
+            );
+
+            if (rows[0]) {
+                inserted.push(toEvent(rows[0]));
+            }
+        }
+
+        return inserted;
+    });
 }
 
 export type ClaimedEvent = WatchEvent & {
@@ -521,6 +550,35 @@ export async function claimDeliveries(
         ...toEvent(row),
         resumedAfterCrash: row.previous_status === "sending",
     }));
+}
+
+/**
+ * Extends this worker's delivery lease on events right before they are sent.
+ * Returns how many are still this worker's; fewer than asked means another
+ * worker took some over, and the send must not go ahead (audit P1-G).
+ */
+export async function renewDeliveryLease(ids: string[], owner: string, leaseSeconds: number): Promise<number> {
+    const { rowCount } = await db.query(
+        `UPDATE public.watch_events
+         SET lease_expires_at = now() + make_interval(secs => $3::int)
+         WHERE id = ANY($1::uuid[]) AND lease_owner = $2 AND delivery_status = 'sending'`,
+        [ids, owner, leaseSeconds],
+    );
+
+    return rowCount ?? 0;
+}
+
+/** Returns claimed events that were not sent to the queue, as if never claimed. */
+export async function releaseDeliveries(ids: string[], owner: string): Promise<number> {
+    const { rowCount } = await db.query(
+        `UPDATE public.watch_events
+         SET delivery_status = 'pending', attempts = GREATEST(attempts - 1, 0),
+             lease_owner = NULL, lease_expires_at = NULL
+         WHERE id = ANY($1::uuid[]) AND lease_owner = $2 AND delivery_status = 'sending'`,
+        [ids, owner],
+    );
+
+    return rowCount ?? 0;
 }
 
 export async function markSent(

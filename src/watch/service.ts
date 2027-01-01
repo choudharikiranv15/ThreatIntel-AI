@@ -86,7 +86,9 @@ export async function checkAndRecord(
     entry: store.WatchEntry,
     runtime: WatchRuntime,
 ): Promise<{ outcome: CheckOutcome; entry: store.WatchEntry | null }> {
-    const outcome = await runWatchCheck(entry, runtime.check);
+    // Alerts are saved only while this worker still holds the check lease (audit P1-G).
+    const fence = { target: entry.target, owner: runtime.owner };
+    const outcome = await runWatchCheck(entry, { ...runtime.check, insertEvents: (events) => runtime.check.insertEvents(events, fence) });
 
     const updated = await store.completeCheck(
         entry.target,
@@ -198,20 +200,32 @@ export async function deliverPending(runtime: WatchRuntime): Promise<{ sent: num
             ? `${first.message ?? ""}${events.some((event) => event.possibleDuplicate) ? POSSIBLE_REPEAT_NOTE : ""}`
             : formatNotification(events);
 
+        // Earlier sends in this tick may have outlasted the claim: send only what is still ours (audit P1-G).
+        if ((await store.renewDeliveryLease(ids, runtime.owner, DELIVERY_LEASE_SECONDS)) < ids.length) {
+            await store.releaseDeliveries(ids, runtime.owner);
+            runtime.log?.(`delivery ${first.checkId}: skipped, another worker took over part of it`);
+            continue;
+        }
+
         const result = await deliver(text);
+        let recorded: number;
 
         if (result.status === "sent") {
-            await store.markSent(ids, runtime.owner, result.messageIds);
+            recorded = await store.markSent(ids, runtime.owner, result.messageIds);
             counts.sent += events.length;
         } else if (result.status === "handed_off") {
-            await store.markHandedOff(ids, runtime.owner, result.note);
+            recorded = await store.markHandedOff(ids, runtime.owner, result.note);
             counts.handedOff += events.length;
         } else {
-            await store.markFailed(ids, runtime.owner, result.error, {
+            recorded = await store.markFailed(ids, runtime.owner, result.error, {
                 maxAttempts: MAX_DELIVERY_ATTEMPTS,
                 possibleDuplicate: result.sentBeforeError,
             });
             counts.failed += events.length;
+        }
+
+        if (recorded < ids.length) {
+            runtime.log?.(`delivery ${first.checkId}: ${result.status}, but ${ids.length - recorded} of ${ids.length} event(s) had passed to another worker, which may send them again`);
         }
     }
 
