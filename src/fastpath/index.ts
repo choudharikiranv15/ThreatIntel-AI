@@ -6,6 +6,7 @@ import { triageSettings, type TriagePluginConfig } from "../triage/tool.js";
 import { runTriage } from "../triage/triage.js";
 import { formatLookupReply, formatRefusal, formatTriageReply } from "./format.js";
 import { caseNote, NOTHING_TO_NOTE, recordLookup } from "../memory/case-note.js";
+import { requesterId } from "../requester.js";
 import { detectFastPath, isCaseNoteRequest } from "./intent.js";
 import { INTERNAL_ONLY_REPLY, routeTriageMessage, triageChannelIds, TriageChannels } from "./triage-channel.js";
 
@@ -16,6 +17,23 @@ import { INTERNAL_ONLY_REPLY, routeTriageMessage, triageChannelIds, TriageChanne
  * every model is rate-limited. Anything else goes to the model as before, and
  * an unexpected failure here also falls back to the model.
  */
+
+export const UNCONFIRMED_CONVERSATION = "This conversation could not be confirmed, so no case note is written. Ask again in the thread where the evidence was checked.";
+
+/**
+ * The conversation a message belongs to. The gateway's context key is the
+ * trusted one; the event's own key is used only when the context has none.
+ * When both are present and differ, the message is tied to no conversation:
+ * its evidence is not recorded and no case note is read (audit P1-F).
+ */
+export function conversationKey(eventKey: unknown, contextKey: unknown): { key: string | undefined; mismatch: boolean } {
+    const trusted = typeof contextKey === "string" && contextKey ? contextKey : undefined;
+    const claimed = typeof eventKey === "string" && eventKey ? eventKey : undefined;
+
+    if (trusted && claimed && trusted !== claimed) return { key: undefined, mismatch: true };
+
+    return { key: trusted ?? claimed, mismatch: false };
+}
 
 export type FastPathConfig = TriagePluginConfig & { lookupFastPath?: boolean; triageChannels?: string[]; triageBotUserId?: string };
 
@@ -48,7 +66,10 @@ export function registerFastPath(
     };
 
     api.on("before_dispatch", async (event, context) => {
-        const sessionKey = event.sessionKey ?? context.sessionKey ?? undefined;
+        const conversation = conversationKey(event.sessionKey, context.sessionKey);
+        const sessionKey = conversation.key;
+
+        if (conversation.mismatch) api.logger?.warn("threatintel fast path: the message's conversation did not match the gateway's; evidence is not kept for it");
 
         // #soc-triage: no mention needed; triage indicators, ignore chat.
         if (triageChannels.enabled && triageChannels.covers(context.conversationId, sessionKey)) {
@@ -61,7 +82,7 @@ export function registerFastPath(
 
             if (route === "triage") {
                 try {
-                    const reply = await answer(text, String(context.senderId ?? event.senderId ?? "unknown"), sessionKey, found);
+                    const reply = await answer(text, requesterId(String(context.senderId ?? event.senderId ?? "")) ?? "unknown", sessionKey, found);
 
                     api.logger?.info?.(`threatintel triage channel: answered ${found.indicators.length} indicator(s) without a model`);
                     return { handled: true, text: reply };
@@ -76,6 +97,7 @@ export function registerFastPath(
         // A case note is written from the conversation's evidence; no model needed.
         if (isCaseNoteRequest(event.content ?? event.body)) {
             api.logger?.info?.("threatintel fast path: case note written without a model");
+            if (conversation.mismatch) return { handled: true, text: UNCONFIRMED_CONVERSATION };
             return { handled: true, text: caseNote(sessionKey) ?? NOTHING_TO_NOTE };
         }
 
@@ -86,7 +108,7 @@ export function registerFastPath(
         }
 
         // The same requester id the tools record, so the hourly limit counts both paths together.
-        const requester = String(context.senderId ?? event.senderId ?? "unknown");
+        const requester = requesterId(String(context.senderId ?? event.senderId ?? "")) ?? "unknown";
 
         try {
             const found = extractIndicators(intent.text, { maxIndicators: settings.maxIndicators, infrastructure: settings.infrastructure });

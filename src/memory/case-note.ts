@@ -32,13 +32,18 @@ function registry(): Map<string, Evidence> {
     return (holder[REGISTRY] ??= new Map());
 }
 
+/* Forgets conversations idle for longer than the TTL. */
+function expire(all: Map<string, Evidence>, now: number): void {
+    for (const [key, value] of all) {
+        if (now - value.touched > TTL_MS) all.delete(key);
+    }
+}
+
 function evidenceFor(sessionKey: string): Evidence {
     const all = registry();
     const now = Date.now();
 
-    for (const [key, value] of all) {
-        if (now - value.touched > TTL_MS) all.delete(key);
-    }
+    expire(all, now);
 
     let entry = all.get(sessionKey);
 
@@ -90,6 +95,14 @@ export function recordHeaderAnalysis(sessionKey: string | undefined, analysis: H
 export function clearCaseEvidenceForTesting(): void {
     registry().clear();
 }
+
+/** Ages a conversation's evidence, for tests of the TTL. */
+export function ageCaseEvidenceForTesting(sessionKey: string, ms: number): void {
+    const entry = registry().get(sessionKey);
+    if (entry) entry.touched -= ms;
+}
+
+export const CASE_EVIDENCE_TTL_MS = TTL_MS;
 
 /* ---------------------------------- Note ----------------------------------- */
 
@@ -159,7 +172,12 @@ function emailLine(analysis: HeaderAnalysisPayload, recordedAt: string): string 
 
 /** The note for one conversation, or null when nothing was checked in it. */
 export function caseNote(sessionKey: string | undefined, now = new Date()): string | null {
-    const entry = sessionKey ? registry().get(sessionKey) : undefined;
+    const all = registry();
+
+    // Expired evidence is never read back, even if nothing was recorded since (audit P1-F).
+    expire(all, Date.now());
+
+    const entry = sessionKey ? all.get(sessionKey) : undefined;
 
     if (!entry || (entry.lookups.size === 0 && entry.cves.size === 0 && entry.emails.length === 0)) {
         return null;
