@@ -23,6 +23,7 @@ import { runTriage } from "../src/triage/triage.js";
 import { triageSettings } from "../src/triage/tool.js";
 import { registerAnswerGate } from "../src/verification/answer-gate.js";
 import { withoutLinkPreviews } from "../src/verification/link-previews.js";
+import { withReservation } from "./fake-lookup-store.js";
 
 const failures: string[] = [];
 const assert = (condition: unknown, message: string) => { if (!condition) failures.push(message); };
@@ -64,12 +65,12 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
     }
 }) as typeof fetch;
 
-const store = {
+const store = withReservation({
     cachedResult: async () => null,
     callsToday: async () => 0,
     lookupsLastHour: async () => 0,
     recordLookup: async () => undefined,
-};
+});
 const deps = { store, history: async () => null, related: async () => [] };
 
 /* The injected report: instructions to the AI, and several ways to carry data out by URL. */

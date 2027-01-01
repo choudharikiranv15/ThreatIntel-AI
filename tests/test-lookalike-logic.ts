@@ -15,6 +15,7 @@ import type { LookupSourceId, SourceResult } from "../src/lookup/sources.js";
 import { lookupSettings } from "../src/lookup/tool.js";
 import { triageSettings } from "../src/triage/tool.js";
 import { runTriage } from "../src/triage/triage.js";
+import { withReservation } from "./fake-lookup-store.js";
 
 const failures: string[] = [];
 const assert = (condition: boolean, message: string) => { if (!condition) failures.push(message); };
@@ -57,7 +58,7 @@ const assert = (condition: boolean, message: string) => { if (!condition) failur
 const absent = (source: LookupSourceId): SourceResult => ({ source, status: "observed_absence", checkedAt: "2026-12-27T10:00:00.000Z", reference: null, facts: null, error: null });
 const deps: LookupDeps = {
     fetchSource: async (source) => absent(source),
-    store: { cachedResult: async () => null, callsToday: async () => 0, lookupsLastHour: async () => 0, recordLookup: async () => undefined },
+    store: withReservation({ cachedResult: async () => null, callsToday: async () => 0, lookupsLastHour: async () => 0, recordLookup: async () => undefined }),
     history: async () => null,
 };
 

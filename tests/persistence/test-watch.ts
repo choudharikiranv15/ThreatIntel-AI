@@ -181,6 +181,15 @@ async function testWatchlistStorage(): Promise<void> {
 
     assert(full.status === "limit", "the size limit must be enforced");
 
+    // Concurrent adds cannot pass the watchlist's size or one analyst's limit together (audit P1-E).
+    const racer = `race-${Date.now()}`;
+    const racedPerson = await Promise.all(Array.from({ length: 6 }, () => store.addWatch(newTarget(), { intervalHours: 24, createdBy: racer, maxEntries: 100_000, perCreatorLimit: 2 })));
+    assert(racedPerson.filter((r) => r.status === "added").length === 2 && racedPerson.filter((r) => r.status === "person_limit").length === 4, `two of six concurrent adds by one analyst succeed: ${racedPerson.map((r) => r.status).join(",")}`);
+
+    const { rows: now } = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM public.watchlist");
+    const racedTotal = await Promise.all(Array.from({ length: 6 }, (_, i) => store.addWatch(newTarget(), { intervalHours: 24, createdBy: `${racer}-${i}`, maxEntries: now[0].n + 1 })));
+    assert(racedTotal.filter((r) => r.status === "added").length === 1, `one of six concurrent adds fills the last place: ${racedTotal.map((r) => r.status).join(",")}`);
+
     let rejected = false;
 
     try {

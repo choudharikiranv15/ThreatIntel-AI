@@ -15,6 +15,7 @@ import type { LookupSourceId, SourceResult } from "../src/lookup/sources.js";
 import { caseNote, clearCaseEvidenceForTesting, NOTHING_TO_NOTE, recordHeaderAnalysis, recordInvestigation, recordLookup } from "../src/memory/case-note.js";
 import type { InvestigationView } from "../src/tool-result.js";
 import { registerAnswerGate } from "../src/verification/answer-gate.js";
+import { withReservation } from "./fake-lookup-store.js";
 
 function assert(condition: unknown, message: string): asserts condition {
     if (!condition) {
@@ -40,7 +41,7 @@ const deps = {
             : source === "greynoise" && indicator.value === "45.33.10.9"
                 ? make(source, "success", { riot: true, classification: "benign", name: "@everyone" })
                 : make(source, "observed_absence"),
-    store: { cachedResult: async () => null, callsToday: async () => 0, lookupsLastHour: async () => 0, recordLookup: async () => undefined },
+    store: withReservation({ cachedResult: async () => null, callsToday: async () => 0, lookupsLastHour: async () => 0, recordLookup: async () => undefined }),
     history: async () => null,
 };
 

@@ -28,6 +28,7 @@ import { buildLookupTool, lookupSettings } from "../src/lookup/tool.js";
 import { MAX_TOOL_RESULT_CHARS } from "../src/tool-result.js";
 import { checkIndicatorAnswer } from "../src/verification/check-indicators.js";
 import { repairAnswer } from "../src/verification/repair.js";
+import { withReservation } from "./fake-lookup-store.js";
 
 function assert(condition: unknown, message: string): asserts condition {
     if (!condition) {
@@ -251,14 +252,14 @@ function fakeStore(overrides: Partial<{ cached: SourceResult | null; calls: numb
 
     return {
         recorded,
-        store: {
+        store: withReservation({
             cachedResult: async (_i: Indicator, source: LookupSourceId) => (overrides.cached && overrides.cached.source === source ? overrides.cached : null),
             callsToday: async () => overrides.calls ?? 0,
             lookupsLastHour: async () => overrides.perHour ?? 0,
             recordLookup: async (_id: string, indicator: Indicator, _by: string, results: SourceResult[]) => {
                 recorded.push({ indicator, results });
             },
-        },
+        }),
     };
 }
 
@@ -338,7 +339,7 @@ async function testOrchestration(): Promise<void> {
     const store = fakeStore().store;
     const tool = buildLookupTool({ requesterSenderId: "discord:111" }, SETTINGS, {
         fetchSource,
-        store: { ...store, lookupsLastHour: async (by: string) => (seen.push(by), 0) },
+        store: withReservation({ ...store, lookupsLastHour: async (by: string) => (seen.push(by), 0) }),
     });
     const output = await tool.execute("x", { indicator: "opmanager.pro", requesterSenderId: "discord:999" } as never);
 

@@ -4,6 +4,7 @@ import { safeDatabaseError } from "../persistence/db.js";
 import { toToolText } from "../tool-result.js";
 import { runLookup, type LookupDeps, type LookupSettings } from "./lookup.js";
 import { ALL_LOOKUP_SOURCES, type LookupSourceId } from "./sources.js";
+import { requesterId } from "../requester.js";
 
 /*
  * threatintel_lookup_indicator: reputation and exposure for one IP, domain, or
@@ -87,7 +88,7 @@ export function buildLookupTool(context: ToolContext, settings: LookupSettings, 
         ...LOOKUP_TOOL_DEFINITION,
         execute: async (_id: string, params: { indicator?: unknown; refresh?: unknown; fullUrl?: unknown }) => {
             try {
-                const payload = await runLookup(params.indicator, context.requesterSenderId ?? "unknown", settings, deps, { refresh: params.refresh === true, fullUrl: params.fullUrl === true });
+                const payload = await runLookup(params.indicator, requesterId(context.requesterSenderId) ?? "unknown", settings, deps, { refresh: params.refresh === true, fullUrl: params.fullUrl === true });
                 const text = toToolText(payload);
 
                 return { content: [{ type: "text" as const, text }], details: text };

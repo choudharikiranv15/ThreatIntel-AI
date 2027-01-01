@@ -1,4 +1,4 @@
-import { db } from "../persistence/db.js";
+import { db, withLocks } from "../persistence/db.js";
 
 /*
  * PostgreSQL is the source of truth for the watchlist, the schedule, the locks,
@@ -93,28 +93,40 @@ export function validInterval(hours: number): boolean {
 
 export async function addWatch(
     target: string,
-    options: { intervalHours: number; createdBy: string | null; maxEntries: number },
-): Promise<{ status: "added" | "exists" | "limit"; entry: WatchEntry | null }> {
-    // The count check and insert are one statement, so concurrent adds cannot
-    // both slip under the limit. The primary key prevents duplicates.
-    const { rows } = await db.query<WatchRow>(
-        `INSERT INTO public.watchlist (target, interval_hours, created_by)
-         SELECT $1, $2, $3
-         WHERE (SELECT count(*) FROM public.watchlist) < $4
-         ON CONFLICT (target) DO NOTHING
-         RETURNING ${WATCH_COLUMNS}`,
-        [target, options.intervalHours, options.createdBy, options.maxEntries],
-    );
+    options: { intervalHours: number; createdBy: string | null; maxEntries: number; perCreatorLimit?: number },
+): Promise<{ status: "added" | "exists" | "limit" | "person_limit"; entry: WatchEntry | null }> {
+    // The watchlist's size, the person's count and the insert are one locked
+    // transaction, so concurrent adds cannot both slip under either limit
+    // (audit P1-E). The primary key prevents duplicates.
+    return withLocks(["threatintel:watchlist"], async (client) => {
+        const existing = await client.query<WatchRow>(`SELECT ${WATCH_COLUMNS} FROM public.watchlist WHERE target = $1`, [target]);
 
-    if (rows[0]) {
-        return { status: "added", entry: toEntry(rows[0]) };
-    }
+        if (existing.rows[0]) {
+            return { status: "exists" as const, entry: toEntry(existing.rows[0]) };
+        }
 
-    const existing = await getWatch(target);
+        const { rows: [counts] } = await client.query<{ total: number; mine: number }>(
+            "SELECT count(*)::int AS total, count(*) FILTER (WHERE created_by = $1)::int AS mine FROM public.watchlist",
+            [options.createdBy],
+        );
 
-    return existing
-        ? { status: "exists", entry: existing }
-        : { status: "limit", entry: null };
+        if ((counts?.total ?? 0) >= options.maxEntries) {
+            return { status: "limit" as const, entry: null };
+        }
+
+        if (options.perCreatorLimit !== undefined && (counts?.mine ?? 0) >= options.perCreatorLimit) {
+            return { status: "person_limit" as const, entry: null };
+        }
+
+        const { rows } = await client.query<WatchRow>(
+            `INSERT INTO public.watchlist (target, interval_hours, created_by)
+             VALUES ($1, $2, $3)
+             RETURNING ${WATCH_COLUMNS}`,
+            [target, options.intervalHours, options.createdBy],
+        );
+
+        return { status: "added" as const, entry: toEntry(rows[0]) };
+    });
 }
 
 export async function removeWatch(target: string): Promise<boolean> {

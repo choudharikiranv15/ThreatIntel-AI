@@ -8,6 +8,7 @@ import { detectFastPath, stripMentions } from "../src/fastpath/intent.js";
 import { registerFastPath } from "../src/fastpath/index.js";
 import type { Indicator } from "../src/lookup/indicator.js";
 import type { LookupSourceId, SourceResult } from "../src/lookup/sources.js";
+import { withReservation } from "./fake-lookup-store.js";
 
 function assert(condition: unknown, message: string): asserts condition {
     if (!condition) {
@@ -77,12 +78,12 @@ function fakeDeps(options: { throws?: boolean } = {}) {
                 }
                 return make(source, "observed_absence");
             },
-            store: {
+            store: withReservation({
                 cachedResult: async () => null,
                 callsToday: async () => 0,
                 lookupsLastHour: async (by: string) => (seen.requester.push(by), options.throws ? Promise.reject(new Error("db down")) : 0),
                 recordLookup: async () => undefined,
-            },
+            }),
             history: async () => null,
         },
     };

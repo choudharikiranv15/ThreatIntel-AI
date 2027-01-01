@@ -6,6 +6,7 @@ import { extractIndicators } from "../triage/extract.js";
 import { runTriage, type TriageSettings } from "../triage/triage.js";
 import { correlateEvents, type CorrelateOptions } from "./correlate.js";
 import { HASH_TYPES } from "./hashes.js";
+import { requesterId } from "../requester.js";
 
 export type CorrelateRequest = Omit<CorrelateOptions, "hashLookups"> & { logs: string };
 
@@ -68,7 +69,7 @@ export function buildCorrelateTool(context: ToolContext = {}, settings?: TriageS
         ...CORRELATE_TOOL_DEFINITION,
         execute: async (_id: string, params: CorrelateRequest) => {
             const logs = String(params.logs ?? "");
-            const hashLookups = settings ? await lookUpHashes(logs, context.requesterSenderId ?? "unknown", settings, deps) : undefined;
+            const hashLookups = settings ? await lookUpHashes(logs, requesterId(context.requesterSenderId) ?? "unknown", settings, deps) : undefined;
             const text = toToolText(correlateEvents(logs, { logTimezone: params.logTimezone, year: params.year, hashLookups }));
             const lookups: LookupPayload[] = hashLookups?.lookups ?? [];
 

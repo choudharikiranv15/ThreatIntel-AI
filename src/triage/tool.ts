@@ -6,6 +6,7 @@ import { safeDatabaseError } from "../persistence/db.js";
 import { toToolText } from "../tool-result.js";
 import { DEFAULT_INFRASTRUCTURE, DEFAULT_MAX_INDICATORS } from "./extract.js";
 import { runTriage, type TriageSettings } from "./triage.js";
+import { requesterId } from "../requester.js";
 
 /*
  * threatintel_triage_alert: every indicator in a pasted alert, log excerpt, or
@@ -51,7 +52,7 @@ export function buildTriageTool(context: ToolContext, settings: TriageSettings, 
         ...TRIAGE_TOOL_DEFINITION,
         execute: async (_id: string, params: { text?: unknown }) => {
             try {
-                const outcome = await runTriage(params.text, context.requesterSenderId ?? "unknown", settings, deps);
+                const outcome = await runTriage(params.text, requesterId(context.requesterSenderId) ?? "unknown", settings, deps);
 
                 if ("error" in outcome) {
                     const text = toToolText(outcome);

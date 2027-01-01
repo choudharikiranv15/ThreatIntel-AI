@@ -13,6 +13,7 @@ import { correlateEvents, formatDuration, parseOffset } from "../src/timeline/co
 import { epochToUtc, isoToUtc, readEvents } from "../src/timeline/events.js";
 import { buildCorrelateTool, recordHashes } from "../src/timeline/tool.js";
 import { triageSettings } from "../src/triage/tool.js";
+import { withReservation } from "./fake-lookup-store.js";
 
 function assert(condition: unknown, message: string): asserts condition {
     if (!condition) throw new Error(`Assertion failed: ${message}`);
@@ -282,7 +283,7 @@ function fakeLookups(options: { hourly?: number; storeFails?: boolean } = {}) {
         calls.push(`${id}:${indicator.value}`);
         return id === "virustotal" ? source(id, parseVirusTotal(200, vtFile(), indicator.type)) : source(id, { status: "observed_absence", facts: null });
     };
-    const store = {
+    const store = withReservation({
         cachedResult: async () => null,
         callsToday: async () => 0,
         lookupsLastHour: async () => {
@@ -290,7 +291,7 @@ function fakeLookups(options: { hourly?: number; storeFails?: boolean } = {}) {
             return (options.hourly ?? 0) + new Set(recorded).size;
         },
         recordLookup: async (id: string) => { recorded.push(id); },
-    };
+    });
     return { calls, recorded, deps: { fetchSource, store } };
 }
 

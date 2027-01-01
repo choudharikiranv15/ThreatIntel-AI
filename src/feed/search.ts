@@ -9,6 +9,7 @@ import { createSourceFetcher, type SourceFetcher } from "./sources.js";
 import * as store from "./store.js";
 import { BUNDLE_LIMIT } from "./classify.js";
 import { NEWS_SOURCES, RESEARCH_SOURCES, SOURCE_LABELS, type FeedSourceId, type Ioc, type RawItem, type Severity } from "./types.js";
+import { requesterId } from "../requester.js";
 
 /*
  * Search what the feed's trusted sources have published, in two places:
@@ -753,7 +754,7 @@ export function buildSearchFeedTool(context: ToolContext, settings: FeedSettings
                 ...(overrides.live && overrides.limiter ? {} : sharedSearch(settings)),
                 ...overrides,
             } as SearchDeps;
-            const requester = { id: context.requesterSenderId ?? "unidentified", isOwner: context.senderIsOwner === true };
+            const requester = { id: requesterId(context.requesterSenderId) ?? "unidentified", isOwner: context.senderIsOwner === true };
             let payload: unknown;
 
             try {

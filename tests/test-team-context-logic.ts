@@ -7,6 +7,7 @@ import { cveContextStatement, cveTeamContext, relatedCvesStatement } from "../sr
 import { runLookup } from "../src/lookup/lookup.js";
 import { lookupSettings } from "../src/lookup/tool.js";
 import type { LookupSourceId, SourceResult } from "../src/lookup/sources.js";
+import { withReservation } from "./fake-lookup-store.js";
 
 const failures: string[] = [];
 const assert = (condition: boolean, message: string) => { if (!condition) failures.push(message); };
@@ -62,7 +63,7 @@ const assert = (condition: boolean, message: string) => { if (!condition) failur
 
     const internetdb: SourceResult = { source: "internetdb", status: "success", checkedAt: "2026-11-28T00:00:00Z", reference: null, error: null, facts: { ports: [443], vulns: ["CVE-2024-3400", "CVE-2023-0001"], hostnames: [], cpes: [], tags: [] } };
     const settings = { ...lookupSettings({ requestTimeoutMs: 2000 }), sources: ["internetdb" as LookupSourceId] };
-    const store = { cachedResult: async () => null, callsToday: async () => 0, lookupsLastHour: async () => 0, recordLookup: async () => undefined };
+    const store = withReservation({ cachedResult: async () => null, callsToday: async () => 0, lookupsLastHour: async () => 0, recordLookup: async () => undefined });
     let asked: string[] = [];
     const payload = await runLookup("8.8.4.4", "a1", settings, {
         fetchSource: (async () => internetdb) as never,

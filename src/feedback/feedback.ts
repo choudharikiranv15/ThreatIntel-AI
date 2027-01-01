@@ -1,7 +1,8 @@
 import { Type } from "typebox";
 
 import { parseIndicator } from "../lookup/indicator.js";
-import { db, safeDatabaseError } from "../persistence/db.js";
+import { db, safeDatabaseError, withLocks } from "../persistence/db.js";
+import { requesterId } from "../requester.js";
 import { toToolText } from "../tool-result.js";
 
 /*
@@ -24,8 +25,12 @@ export type FeedbackCounts = {
 export type FeedbackStore = {
     feedItemByUrl: (url: string) => Promise<{ itemKey: string; title: string } | null>;
     marksLastHour: (markedBy: string) => Promise<number>;
-    /** Replaces the analyst's active mark on the target, if any. */
-    upsert: (mark: { about: FeedbackAbout; target: string; verdict: Verdict; reason: string | null; markedBy: string }) => Promise<void>;
+    /**
+     * Replaces the analyst's active mark on the target, if any, unless they
+     * already made maxPerHour marks in the last hour. The count and the write
+     * are one step, so concurrent marks cannot pass the limit (audit P1-E).
+     */
+    upsert: (mark: { about: FeedbackAbout; target: string; verdict: Verdict; reason: string | null; markedBy: string }, maxPerHour: number) => Promise<"recorded" | "rate_limited">;
     withdraw: (about: FeedbackAbout, target: string, markedBy: string) => Promise<number>;
     counts: (about: FeedbackAbout, target: string) => Promise<FeedbackCounts>;
     recent: (days: number) => Promise<Array<{ about: FeedbackAbout; target: string; title: string | null; verdict: Verdict; reason: string | null; at: string; withdrawn: boolean }>>;
@@ -87,7 +92,7 @@ export type FeedbackRequest = { action?: unknown; about?: unknown; target?: unkn
 
 export async function handleFeedback(
     request: FeedbackRequest,
-    requester: { id: string; isOwner: boolean },
+    requester: { id: string | null | undefined; isOwner: boolean },
     store: FeedbackStore,
 ): Promise<Record<string, unknown>> {
     const action = request.action ?? "mark";
@@ -106,7 +111,10 @@ export async function handleFeedback(
         };
     }
 
-    if (requester.id === "unknown") {
+    // A blank, padded or placeholder identity is not a person: marks are attributed and rate-limited by it.
+    const markedBy = requesterId(requester.id);
+
+    if (!markedBy) {
         return { error: "unknown_requester", message: "Feedback needs to know who is marking; it cannot be recorded here." };
     }
 
@@ -115,7 +123,7 @@ export async function handleFeedback(
     if ("error" in resolved) return resolved;
 
     if (action === "withdraw") {
-        const withdrawn = await store.withdraw(resolved.about, resolved.target, requester.id);
+        const withdrawn = await store.withdraw(resolved.about, resolved.target, markedBy);
         const counts = await store.counts(resolved.about, resolved.target);
 
         return {
@@ -138,11 +146,11 @@ export async function handleFeedback(
         return { error: "reason_required", message: "Say briefly why it is a false positive; the reason helps tune the feed and lookups." };
     }
 
-    if ((await store.marksLastHour(requester.id)) >= MARKS_PER_HOUR) {
+    const outcome = await store.upsert({ about: resolved.about, target: resolved.target, verdict: request.verdict, reason, markedBy }, MARKS_PER_HOUR);
+
+    if (outcome === "rate_limited") {
         return { error: "rate_limited", message: `Feedback limit reached (${MARKS_PER_HOUR} marks per hour). Try again later.` };
     }
-
-    await store.upsert({ about: resolved.about, target: resolved.target, verdict: request.verdict, reason, markedBy: requester.id });
     const counts = await store.counts(resolved.about, resolved.target);
 
     return {
@@ -176,11 +184,15 @@ export const databaseFeedbackStore: FeedbackStore = {
 
         return rows[0]?.n ?? 0;
     },
-    async upsert(mark) {
-        const client = await db.connect();
+    async upsert(mark, maxPerHour) {
+        return withLocks([`threatintel:feedback:${mark.markedBy}`], async (client) => {
+            const { rows } = await client.query<{ n: number }>(
+                "SELECT count(*)::int AS n FROM public.analyst_feedback WHERE marked_by = $1 AND created_at > now() - interval '1 hour'",
+                [mark.markedBy],
+            );
 
-        try {
-            await client.query("BEGIN");
+            if ((rows[0]?.n ?? 0) >= maxPerHour) return "rate_limited";
+
             await client.query(
                 "UPDATE public.analyst_feedback SET withdrawn_at = now() WHERE about = $1 AND target = $2 AND marked_by = $3 AND withdrawn_at IS NULL",
                 [mark.about, mark.target, mark.markedBy],
@@ -189,13 +201,9 @@ export const databaseFeedbackStore: FeedbackStore = {
                 "INSERT INTO public.analyst_feedback (about, target, verdict, reason, marked_by) VALUES ($1, $2, $3, $4, $5)",
                 [mark.about, mark.target, mark.verdict, mark.reason, mark.markedBy],
             );
-            await client.query("COMMIT");
-        } catch (error) {
-            await client.query("ROLLBACK").catch(() => undefined);
-            throw error;
-        } finally {
-            client.release();
-        }
+
+            return "recorded";
+        });
     },
     async withdraw(about, target, markedBy) {
         const { rowCount } = await db.query(
@@ -262,7 +270,7 @@ export function buildFeedbackTool(context: { requesterSenderId?: string; senderI
         ...FEEDBACK_TOOL_DEFINITION,
         execute: async (_id: string, params: FeedbackRequest) => {
             try {
-                const result = await handleFeedback(params, { id: context.requesterSenderId ?? "unknown", isOwner: context.senderIsOwner === true }, store);
+                const result = await handleFeedback(params, { id: context.requesterSenderId, isOwner: context.senderIsOwner === true }, store);
                 const text = toToolText(result);
 
                 return { content: [{ type: "text" as const, text }], details: text };

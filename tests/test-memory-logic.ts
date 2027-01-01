@@ -12,6 +12,7 @@ import { lookupSettings } from "../src/lookup/tool.js";
 import { historyStatement, retroHuntMatches, RETRO_MAX_PER_CYCLE, type TeamHistory } from "../src/memory/history.js";
 import { triageSettings } from "../src/triage/tool.js";
 import { runTriage } from "../src/triage/triage.js";
+import { withReservation } from "./fake-lookup-store.js";
 
 function assert(condition: unknown, message: string): asserts condition {
     if (!condition) {
@@ -53,12 +54,12 @@ function testStatements(): void {
 const make = (source: LookupSourceId): SourceResult => ({ source, status: "observed_absence", checkedAt: new Date().toISOString(), reference: null, facts: null, error: null });
 
 function fakeStore() {
-    return {
+    return withReservation({
         cachedResult: async () => null,
         callsToday: async () => 0,
         lookupsLastHour: async () => 0,
         recordLookup: async () => undefined,
-    };
+    });
 }
 
 async function testLookups(): Promise<void> {

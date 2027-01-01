@@ -16,6 +16,7 @@ import type { LookupSourceId, SourceResult } from "../src/lookup/sources.js";
 import { caseNote, clearCaseEvidenceForTesting } from "../src/memory/case-note.js";
 import { MAX_TOOL_RESULT_CHARS } from "../src/tool-result.js";
 import { registerAnswerGate } from "../src/verification/answer-gate.js";
+import { withReservation } from "./fake-lookup-store.js";
 
 function assert(condition: unknown, message: string): asserts condition {
     if (!condition) {
@@ -182,7 +183,7 @@ async function testCaptureAndTool(): Promise<void> {
                 ? make(source, "success", { malicious: 41, suspicious: 0, engines: 70, threatLabel: "trojan.agent" })
                 : make(source, "observed_absence");
         },
-        store: { cachedResult: async () => null, callsToday: async () => 0, lookupsLastHour: async () => 0, recordLookup: async () => undefined },
+        store: withReservation({ cachedResult: async () => null, callsToday: async () => 0, lookupsLastHour: async () => 0, recordLookup: async () => undefined }),
         history: async () => null,
     };
     const settings = { ...emailToolSettings({ virustotalApiKey: "k", otxApiKey: "k", headerDnsChecks: false }), dnsChecks: false };

@@ -17,9 +17,11 @@ function memoryStore(perHour = 0) {
     const store: FeedbackStore = {
         feedItemByUrl: async (url) => (url.replace(/\/$/, "") === "https://unit42.example/akira" ? { itemKey: "unit42:akira", title: "Akira loader returns" } : null),
         marksLastHour: async () => perHour,
-        upsert: async (mark) => {
+        upsert: async (mark, maxPerHour) => {
+            if (perHour >= maxPerHour) return "rate_limited";
             for (const m of marks) if (m.about === mark.about && m.target === mark.target && m.markedBy === mark.markedBy) m.withdrawn = true;
             marks.push({ ...mark, withdrawn: false, at: "2026-11-27T10:00:00.000Z" });
+            return "recorded";
         },
         withdraw: async (about, target, by) => {
             const active = marks.filter((m) => m.about === about && m.target === target && m.markedBy === by && !m.withdrawn);
@@ -78,6 +80,12 @@ const analyst = (id: string) => ({ id, isOwner: false });
     assert((await handleFeedback({ about: "indicator", target: "1.2.3.4", verdict: "false_positive", reason: "   " }, analyst("a1"), store)).error === "reason_required", "a false positive needs a reason");
     assert((await handleFeedback({ about: "indicator", target: "1.2.3.4", verdict: "benign" }, analyst("a1"), store)).error === "invalid_verdict", "unknown verdicts are refused");
     assert((await handleFeedback({ about: "indicator", target: "1.2.3.4", verdict: "confirmed" }, { id: "unknown", isOwner: false }, store)).error === "unknown_requester", "an unknown requester cannot mark");
+    for (const id of ["", "   ", " unknown ", "UNIDENTIFIED", undefined, null]) {
+        assert((await handleFeedback({ about: "indicator", target: "1.2.3.4", verdict: "confirmed" }, { id, isOwner: false }, store)).error === "unknown_requester", `a blank or placeholder requester cannot mark: ${JSON.stringify(id)}`);
+    }
+    const padded = memoryStore();
+    await handleFeedback({ about: "indicator", target: "1.2.3.4", verdict: "confirmed" }, analyst("  a9  "), padded.store);
+    assert(padded.marks[0]?.markedBy === "a9", `a padded id is trimmed, not a second identity: ${JSON.stringify(padded.marks[0]?.markedBy)}`);
     assert((await handleFeedback({ about: "host", target: "1.2.3.4", verdict: "confirmed" }, analyst("a1"), store)).error === "invalid_target", "only indicators and feed posts");
     const limited = memoryStore(MARKS_PER_HOUR);
     assert((await handleFeedback({ about: "indicator", target: "1.2.3.4", verdict: "confirmed" }, analyst("a1"), limited.store)).error === "rate_limited" && limited.marks.length === 0, "marks are limited per hour");

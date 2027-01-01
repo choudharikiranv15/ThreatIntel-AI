@@ -1,6 +1,7 @@
 import { Type } from "typebox";
 
 import { safeDatabaseError } from "../persistence/db.js";
+import { requesterId } from "../requester.js";
 import { toToolText } from "../tool-result.js";
 import { monitoringFailureText, publicCheckError, type CheckOutcome } from "./monitor.js";
 import * as store from "./store.js";
@@ -57,7 +58,7 @@ type Access = "owner" | "member";
 function denied(context: WatchToolContext, access: Access): ToolResult | null {
     if (context.senderIsOwner === true) return null;
     if (access === "owner") return result(OWNER_ONLY);
-    return context.requesterSenderId ? null : result(UNIDENTIFIED);
+    return requesterId(context.requesterSenderId) ? null : result(UNIDENTIFIED);
 }
 
 function entryView(entry: store.WatchEntry) {
@@ -207,19 +208,20 @@ export function buildWatchTools(context: WatchToolContext, deps: WatchToolDeps) 
                         : undefined;
                     const limit = deps.perAnalystLimit ?? 10;
 
-                    if (!owner && (await store.countWatchesBy(context.requesterSenderId as string)) >= limit) {
-                        return { error: "per_person_limit", message: `You already watch ${limit} CVEs, the most one analyst may add. Remove one first, or ask the administrator.` };
-                    }
-
                     if (!store.validInterval(intervalHours)) {
                         return { error: "invalid_interval", message: `Interval must be ${store.MIN_INTERVAL_HOURS} to ${store.MAX_INTERVAL_HOURS} hours.` };
                     }
 
                     const added = await store.addWatch(target, {
                         intervalHours,
-                        createdBy: context.requesterSenderId ?? null,
+                        createdBy: requesterId(context.requesterSenderId),
                         maxEntries: deps.maxEntries,
+                        ...(owner ? {} : { perCreatorLimit: limit }),
                     });
+
+                    if (added.status === "person_limit") {
+                        return { error: "per_person_limit", message: `You already watch ${limit} CVEs, the most one analyst may add. Remove one first, or ask the administrator.` };
+                    }
 
                     if (added.status === "limit") {
                         return { error: "watchlist_full", message: `The watchlist already holds ${deps.maxEntries} CVEs.` };
@@ -262,7 +264,7 @@ export function buildWatchTools(context: WatchToolContext, deps: WatchToolDeps) 
                         return { target, removed: await store.removeWatch(target) };
                     }
 
-                    const outcome = await store.removeOwnWatch(target, context.requesterSenderId as string);
+                    const outcome = await store.removeOwnWatch(target, requesterId(context.requesterSenderId) as string);
 
                     return outcome === "not_yours"
                         ? { error: "owner_only", message: `${target} was added by someone else; only they or the administrator can remove it.` }
@@ -292,7 +294,7 @@ export function buildWatchTools(context: WatchToolContext, deps: WatchToolDeps) 
                             consecutiveFailures: entry.consecutiveFailures,
                             lastError: publicCheckError(entry.lastError),
                             // Whose it is stays private; the requester only learns which are theirs.
-                            addedByYou: Boolean(context.requesterSenderId) && entry.createdBy === context.requesterSenderId,
+                            addedByYou: requesterId(context.requesterSenderId) !== null && entry.createdBy === requesterId(context.requesterSenderId),
                         })),
                     };
                 }, "member"),

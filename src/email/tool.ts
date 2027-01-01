@@ -9,6 +9,7 @@ import { runHeaderAnalysis, type HeaderAnalysisDeps, type HeaderAnalysisSettings
 import { attachedMessage, captureAttachedMessage } from "./attached.js";
 import { analyseBody } from "./body.js";
 import { hasBody, splitMessage } from "./message.js";
+import { requesterId } from "../requester.js";
 
 /*
  * threatintel_analyze_email_headers: who really sent a message, whether the
@@ -78,7 +79,7 @@ export function buildHeaderTool(context: ToolContext, settings: EmailToolSetting
             const reply = (value: unknown, details: unknown = toToolText(value)) => ({ content: [{ type: "text" as const, text: toToolText(value) }], details });
 
             try {
-                const requester = context.requesterSenderId ?? "unknown";
+                const requester = requesterId(context.requesterSenderId) ?? "unknown";
                 const pasted = typeof params.headers === "string" ? params.headers : "";
                 const useAttached = params.attachedMessage === true || pasted.trim() === "";
                 const attached = useAttached ? attachedMessage(context.sessionKey) : null;

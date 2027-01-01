@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-import { Pool, type PoolConfig } from "pg";
+import { Pool, type PoolClient, type PoolConfig } from "pg";
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
 
@@ -122,6 +122,44 @@ export function safeDatabaseError(
     console.error(`ThreatIntel ${action} failed${knownCode ? ` (${knownCode})` : ""}: ${cleanDatabaseMessage(error) || "unknown error"}`);
 
     return knownCode ? `${action} failed (database error ${knownCode}).` : `${action} failed (database error).`;
+}
+
+/**
+ * Runs fn in one transaction that first takes a PostgreSQL advisory lock on
+ * each key, held until the transaction ends. A quota check and the write it
+ * allows go inside fn, so two requests cannot both read the count under the
+ * limit and both write (audit P1-E). Keys are taken in sorted order, so two
+ * callers that share keys cannot deadlock.
+ */
+export async function withLocks<T>(keys: string[], fn: (client: PoolClient) => Promise<T>): Promise<T> {
+    const client = await db.connect();
+    let broken: Error | undefined;
+
+    try {
+        await client.query("BEGIN");
+
+        if (keys.length > 0) {
+            // One round trip to a distant database; the keys are locked in the order given.
+            await client.query(
+                `SELECT pg_advisory_xact_lock(hashtextextended(k, 0))
+                 FROM unnest($1::text[]) WITH ORDINALITY AS t(k, n) ORDER BY n`,
+                [[...new Set(keys)].sort()],
+            );
+        }
+
+        const value = await fn(client);
+        await client.query("COMMIT");
+
+        return value;
+    } catch (error) {
+        await client.query("ROLLBACK").catch((rollbackError: Error) => {
+            broken = rollbackError;
+        });
+        throw error;
+    } finally {
+        // A connection whose rollback failed is discarded, not reused mid-transaction.
+        client.release(broken);
+    }
 }
 
 export async function checkDatabaseConnection(): Promise<void> {

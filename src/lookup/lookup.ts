@@ -34,7 +34,7 @@ export type LookupSettings = {
 
 export type LookupDeps = {
     fetchSource?: typeof lookupSource;
-    store?: Pick<typeof store, "cachedResult" | "callsToday" | "lookupsLastHour" | "recordLookup">;
+    store?: Pick<typeof store, "cachedResult" | "reserveLookup" | "releaseLookup" | "recordLookup">;
     /** What the team and the feed already know; defaults to the database when the real store is used. */
     history?: (indicator: Indicator, lookupId: string) => Promise<TeamHistory | null>;
     /** The team's records for the CVEs a service associates with the host; defaults to the database with the real store. */
@@ -369,20 +369,35 @@ export async function runLookup(
 
     const indicator = run.fullUrl === true ? parsed : withoutQuery(parsed);
 
-    if (run.checkUserLimit !== false && (await data.lookupsLastHour(requestedBy)) >= settings.perUserPerHour) {
+    const applicable = settings.sources.filter((source) => COVERS[source].includes(indicator.type) && (!run.sources || run.sources.includes(source)));
+    const cached = new Map<LookupSourceId, SourceResult>();
+
+    if (!run.refresh) {
+        await Promise.all(applicable.map(async (source) => {
+            const answer = await data.cachedResult(indicator, source, settings.cacheHours);
+            if (answer) cached.set(source, answer);
+        }));
+    }
+
+    const lookupId = run.lookupId ?? randomUUID();
+    // The per-person limit and the daily budgets are checked and spent in one step (audit P1-E).
+    const reservation = await data.reserveLookup(lookupId, indicator, requestedBy, {
+        perUserPerHour: run.checkUserLimit === false ? null : settings.perUserPerHour,
+        calls: applicable.filter((source) => !cached.has(source)).map((source) => ({ source, budget: settings.dailyBudgets[source] })),
+    });
+
+    if ("error" in reservation) {
         return { error: "rate_limited", message: `Lookup limit reached (${settings.perUserPerHour} per hour). Try again later.` };
     }
 
-    const applicable = settings.sources.filter((source) => COVERS[source].includes(indicator.type) && (!run.sources || run.sources.includes(source)));
-
     const results = await Promise.all(applicable.map(async (source): Promise<SourceResult> => {
-        const cached = run.refresh ? null : await data.cachedResult(indicator, source, settings.cacheHours);
+        const answer = cached.get(source);
 
-        if (cached) {
-            return cached;
+        if (answer) {
+            return answer;
         }
 
-        if ((await data.callsToday(source)) >= settings.dailyBudgets[source]) {
+        if (!reservation.granted.includes(source)) {
             return {
                 source,
                 status: "budget_exhausted",
@@ -396,12 +411,11 @@ export async function runLookup(
         return fetchSource(source, indicator, settings.options);
     }));
 
-    const lookupId = run.lookupId ?? randomUUID();
     const historyOf = deps.history ?? (deps.store ? null : teamHistory);
     // Team memory never blocks or fails a lookup.
     const history = run.skipHistory || !historyOf ? null : await historyOf(indicator, lookupId).catch(() => null);
 
-    await data.recordLookup(lookupId, indicator, requestedBy, results);
+    await data.recordLookup(lookupId, indicator, requestedBy, results, reservation.ids);
 
     // Correlation with the team's records never blocks or fails a lookup.
     const vulns = results.find((r) => r.source === "internetdb" && r.status === "success")?.facts?.vulns;

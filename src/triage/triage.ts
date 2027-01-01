@@ -174,11 +174,31 @@ export async function runTriage(
         };
     }
 
-    if ((await (deps.store ?? lookupStore).lookupsLastHour(requestedBy)) >= settings.lookup.perUserPerHour) {
+    const data = deps.store ?? lookupStore;
+    const lookupId = randomUUID();
+    // The whole triage is one lookup for the per-person limit, counted before any service is asked (audit P1-E).
+    const slot = await data.reserveLookup(lookupId, extraction.indicators[0], requestedBy, { perUserPerHour: settings.lookup.perUserPerHour, calls: [] });
+
+    if ("error" in slot) {
         return { error: "rate_limited", message: `Lookup limit reached (${settings.lookup.perUserPerHour} per hour). Try again later.` };
     }
 
-    const lookupId = randomUUID();
+    try {
+        return await triageLookups(extraction, unread, lookupId, requestedBy, settings, deps);
+    } finally {
+        // The recorded answers carry the same lookup id, so the person stays counted.
+        await data.releaseLookup(slot.ids).catch(() => undefined);
+    }
+}
+
+async function triageLookups(
+    extraction: Extraction,
+    unread: string[],
+    lookupId: string,
+    requestedBy: string,
+    settings: TriageSettings,
+    deps: LookupDeps,
+): Promise<{ payload: TriagePayload; lookups: LookupPayload[] }> {
     const run = (indicator: Indicator, sources: LookupSettings["sources"]) =>
         runLookup(indicator.value, requestedBy, settings.lookup, deps, { lookupId, checkUserLimit: false, sources });
 

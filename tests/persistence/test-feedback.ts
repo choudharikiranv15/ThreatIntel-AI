@@ -3,7 +3,7 @@
  * target, withdrawal, counts for team memory, and the owner's review.
  */
 import "./test-database-guard.js";
-import { databaseFeedbackStore as store, feedbackCounts } from "../../src/feedback/feedback.js";
+import { databaseFeedbackStore as store, feedbackCounts, MARKS_PER_HOUR } from "../../src/feedback/feedback.js";
 import { db } from "../../src/persistence/db.js";
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -17,13 +17,19 @@ const BY = `feedback-test-${Date.now()}`;
 
 async function main(): Promise<void> {
     try {
-        await store.upsert({ about: "indicator", target: TARGET, verdict: "false_positive", reason: "test scanner", markedBy: `${BY}-1` });
-        await store.upsert({ about: "indicator", target: TARGET, verdict: "confirmed", reason: null, markedBy: `${BY}-1` });
-        await store.upsert({ about: "indicator", target: TARGET, verdict: "false_positive", reason: "allowlisted", markedBy: `${BY}-2` });
+        await store.upsert({ about: "indicator", target: TARGET, verdict: "false_positive", reason: "test scanner", markedBy: `${BY}-1` }, MARKS_PER_HOUR);
+        await store.upsert({ about: "indicator", target: TARGET, verdict: "confirmed", reason: null, markedBy: `${BY}-1` }, MARKS_PER_HOUR);
+        await store.upsert({ about: "indicator", target: TARGET, verdict: "false_positive", reason: "allowlisted", markedBy: `${BY}-2` }, MARKS_PER_HOUR);
 
         const counts = await feedbackCounts("indicator", TARGET);
         assert(counts.falsePositive === 1 && counts.confirmed === 1 && counts.lastAt !== null, `one active mark per analyst: ${JSON.stringify(counts)}`);
         assert((await store.marksLastHour(`${BY}-1`)) === 2, "both of an analyst's marks count against the hourly limit");
+
+        // Concurrent marks by one analyst cannot pass the hourly limit together (audit P1-E).
+        const racer = `${BY}-race`;
+        const raced = await Promise.all(Array.from({ length: 6 }, (_, i) =>
+            store.upsert({ about: "indicator", target: `198.51.100.${i + 1}`, verdict: "confirmed", reason: null, markedBy: racer }, 3)));
+        assert(raced.filter((r) => r === "recorded").length === 3 && (await store.marksLastHour(racer)) === 3, `three of six concurrent marks are recorded: ${raced.join(",")}`);
 
         // The database itself refuses a second active mark.
         const duplicate = await db.query(
@@ -52,7 +58,7 @@ async function main(): Promise<void> {
 
         console.log("✓ one active mark per analyst, withdrawal, counts and review work against PostgreSQL");
     } finally {
-        await db.query("DELETE FROM public.analyst_feedback WHERE target = $1", [TARGET]);
+        await db.query("DELETE FROM public.analyst_feedback WHERE target = $1 OR marked_by = $2", [TARGET, `${BY}-race`]);
     }
 
     console.log("Analyst feedback database tests PASSED");

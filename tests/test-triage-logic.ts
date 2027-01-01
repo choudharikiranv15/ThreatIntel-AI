@@ -15,6 +15,7 @@ import { extractIndicators, refangText } from "../src/triage/extract.js";
 import { buildTriageTool, triageSettings } from "../src/triage/tool.js";
 import { runTriage, type TriagePayload } from "../src/triage/triage.js";
 import { checkIndicatorAnswer, extractTriageLookups } from "../src/verification/check-indicators.js";
+import { withReservation } from "./fake-lookup-store.js";
 
 function assert(condition: unknown, message: string): asserts condition {
     if (!condition) {
@@ -110,7 +111,7 @@ function fakeDeps() {
         setHourly: (n: number) => (hourly = n),
         deps: {
             fetchSource,
-            store: {
+            store: withReservation({
                 cachedResult: async () => null,
                 callsToday: async () => 0,
                 // As the database counts: earlier lookups this hour plus the distinct ids recorded since.
@@ -118,7 +119,7 @@ function fakeDeps() {
                 recordLookup: async (id: string) => {
                     recorded.push(id);
                 },
-            },
+            }),
         },
     };
 }
