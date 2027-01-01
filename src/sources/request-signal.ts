@@ -121,6 +121,69 @@ export type FetchWithRetryOptions = {
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
 };
 
+const MAX_REDIRECTS = 3;
+
+/** Raised when a server redirects somewhere this client does not follow. */
+export class RedirectRefused extends Error {
+  constructor(reason: string) {
+    super(`redirect not followed: ${reason}`);
+    this.name = "RedirectRefused";
+  }
+}
+
+const siteOf = (host: string) => host.toLowerCase().replace(/^www\./, "");
+
+/**
+ * Whether a redirect from the address first asked for may be followed (audit
+ * P1-K): https on the default port, no credentials in the URL, a host name
+ * rather than an address, and the same site (the host itself, a subdomain
+ * of it, or the host it is a subdomain of, with "www." ignored). A service
+ * cannot send this client to another site or to an internal address.
+ */
+export function redirectAllowed(from: URL, to: URL): boolean {
+  if (to.protocol !== "https:" || to.username || to.password || (to.port && to.port !== "443")) return false;
+
+  const host = to.hostname.toLowerCase();
+
+  // An address literal, a single-label name or an internal suffix is never followed.
+  if (/^\[|^\d+(?:\.\d+){3}$/.test(host) || !host.includes(".") || /\.(?:local|internal|localhost|lan|home|corp)$/.test(host)) return false;
+
+  const a = siteOf(from.hostname);
+  const b = siteOf(host);
+
+  return a === b || b.endsWith(`.${a}`) || a.endsWith(`.${b}`);
+}
+
+/**
+ * One request, following redirects by hand: each hop is checked by
+ * redirectAllowed against the address first asked for, at most three hops.
+ * A caller that passes redirect: "manual" gets the redirect response itself
+ * and applies its own rule.
+ */
+async function fetchFollowing(url: string, init: RequestInit): Promise<Response> {
+  if (init.redirect === "manual") return fetch(url, init);
+
+  const first = new URL(url);
+  let target = url;
+
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
+    const response = await fetch(target, { ...init, redirect: "manual" });
+    const location = response.headers.get("location");
+
+    if (response.status < 300 || response.status >= 400 || !location) return response;
+
+    await response.body?.cancel().catch(() => undefined);
+
+    const next = new URL(location, target);
+
+    if (!redirectAllowed(first, next)) throw new RedirectRefused(`${first.hostname} sent it elsewhere`);
+
+    target = next.toString();
+  }
+
+  throw new RedirectRefused("too many redirects");
+}
+
 /**
  * fetch, retrying timeouts, network errors, and HTTP 408/425/429/5xx with
  * backoff that respects Retry-After. Each attempt gets its own timeout. The
@@ -140,7 +203,7 @@ export async function fetchWithRetry(
     let delay: number;
 
     try {
-      const response = await fetch(url, {
+      const response = await fetchFollowing(url, {
         ...init,
         signal: requestSignal(options.timeoutMs, options.signal),
       });

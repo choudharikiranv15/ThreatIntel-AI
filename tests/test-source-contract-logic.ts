@@ -11,7 +11,9 @@ import { fetchEpssRecord, fetchEpssScores, parseEpss } from "../src/sources/epss
 import { checkNvdAnswer, fetchNvdCve } from "../src/sources/nvd.js";
 import { fetchOsvRecord } from "../src/sources/osv.js";
 import { fetchRedHatCve } from "../src/sources/redhat.js";
+import { fetchWithRetry, RedirectRefused, redirectAllowed } from "../src/sources/request-signal.js";
 import { isPlausibleDate } from "../src/sources/response-shape.js";
+import { articleAllowed, indicatorFileAllowed } from "../src/feed/sources.js";
 
 function assert(condition: unknown, message: string): asserts condition {
     if (!condition) {
@@ -280,9 +282,58 @@ async function testInvestigation(): Promise<void> {
     console.log("✓ An investigation built from bad answers states unknown, never not listed, no record or 0%");
 }
 
+/* Redirects are followed by hand, each hop checked (audit P1-K). No real address is contacted. */
+async function testRedirects(): Promise<void> {
+    const from = new URL("https://services.nvd.nist.gov/rest/json/cves/2.0");
+    const ok = (to: string) => redirectAllowed(from, new URL(to));
+
+    assert(ok("https://nvd.nist.gov/x") && ok("https://www.nvd.nist.gov/x") && ok("https://api.services.nvd.nist.gov/x"), "the same site is followed");
+    for (const bad of ["http://services.nvd.nist.gov/x", "https://services.nvd.nist.gov:444/x", "https://user:pw@services.nvd.nist.gov/x", "https://evil.example/x",
+        "https://169.254.169.254/latest/meta-data/", "https://[::1]/x", "https://10.0.0.5/x", "https://metadata/x", "https://nvd.nist.gov.evil.example/x", "https://gateway.internal/x"]) {
+        assert(!ok(bad), `not followed: ${bad}`);
+    }
+
+    const asked: string[] = [];
+    const redirects: Record<string, string> = {
+        "https://api.first.org/data/v1/epss": "https://www.first.org/data/v1/epss",
+        "https://api.osv.dev/v1/vulns/x": "http://169.254.169.254/latest/meta-data/",
+        "https://access.redhat.com/a": "https://access.redhat.com/b",
+        "https://access.redhat.com/b": "https://access.redhat.com/c",
+        "https://access.redhat.com/c": "https://access.redhat.com/d",
+        "https://access.redhat.com/d": "https://access.redhat.com/e",
+    };
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input);
+        asked.push(url);
+        assert(init?.redirect === "manual", `every hop is fetched without automatic redirects: ${url}`);
+        const to = redirects[url];
+        return to ? new Response(null, { status: 302, headers: { location: to } }) : new Response("{}", { status: 200 });
+    }) as typeof fetch;
+
+    const same = await fetchWithRetry("https://api.first.org/data/v1/epss", { method: "GET" }, OPTIONS);
+    assert(same.status === 200 && asked.at(-1) === "https://www.first.org/data/v1/epss", "a same-site redirect is followed");
+
+    const before = asked.length;
+    const internal = await fetchWithRetry("https://api.osv.dev/v1/vulns/x", { method: "GET" }, OPTIONS).then(() => "followed", (error: unknown) => (error instanceof RedirectRefused ? "refused" : String(error)));
+    assert(internal === "refused" && asked.length === before + 1, `a redirect to an internal address is refused and never requested: ${internal}`);
+
+    const chain = await fetchWithRetry("https://access.redhat.com/a", { method: "GET" }, OPTIONS).then(() => "followed", (error: unknown) => (error instanceof RedirectRefused ? "refused" : String(error)));
+    assert(chain === "refused", `more than three redirects are refused: ${chain}`);
+
+    /* Feed links: article pages on the source's own site, indicator files from the one trusted repository, default port only. */
+    assert(articleAllowed("dfir-report", new URL("https://thedfirreport.com/2026/01/01/x/")) && !articleAllowed("dfir-report", new URL("https://thedfirreport.com:444/x")), "an article on another port is refused");
+    assert(indicatorFileAllowed(new URL("https://raw.githubusercontent.com/The-DFIR-Report/DFIR-Report-Indicators/main/x.csv")), "the trusted indicator file is allowed");
+    for (const bad of ["https://raw.githubusercontent.com:444/The-DFIR-Report/DFIR-Report-Indicators/main/x.csv", "https://u:p@raw.githubusercontent.com/The-DFIR-Report/DFIR-Report-Indicators/main/x.csv", "https://raw.githubusercontent.com/The-DFIR-Report/Other/main/x.csv", "http://raw.githubusercontent.com/The-DFIR-Report/DFIR-Report-Indicators/main/x.csv"]) {
+        assert(!indicatorFileAllowed(new URL(bad)), `indicator file refused: ${bad}`);
+    }
+
+    console.log("✓ Redirects are followed only on the same site over https, checked hop by hop");
+}
+
 async function main(): Promise<void> {
     try {
         testDates();
+        await testRedirects();
         await testNvd();
         await testKev();
         await testEpss();

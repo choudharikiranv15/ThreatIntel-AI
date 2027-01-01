@@ -134,13 +134,18 @@ async function listen(handler: http.RequestListener): Promise<{ server: http.Ser
 }
 
 async function testGateway(): Promise<void> {
-    const received: { body: string; auth?: string; path?: string }[] = [];
+    const received: { body: string; auth?: string; path?: string; headers: http.IncomingHttpHeaders; method?: string }[] = [];
     const upstream = await listen((req, res) => {
         let body = "";
 
         req.on("data", (c) => (body += c));
         req.on("end", () => {
-            received.push({ body, auth: req.headers.authorization, path: req.url });
+            received.push({ body, auth: req.headers.authorization, path: req.url, headers: req.headers, method: req.method });
+            if (req.url?.startsWith("/api/v1/redirect")) {
+                res.writeHead(302, { location: "http://169.254.169.254/latest/meta-data/" });
+                res.end();
+                return;
+            }
             res.writeHead(200, { "content-type": "text/event-stream" });
             res.write('data: {"choices":[{"delta":{"content":"PII_USER_"}}]}\n\n');
             // The last event split across two writes, as a network can deliver it.
@@ -186,6 +191,43 @@ async function testGateway(): Promise<void> {
         const big = await fetch(`${base}/test/chat/completions`, { method: "POST", body: JSON.stringify({ messages: [{ role: "user", content: "x".repeat(10_000) }] }) });
 
         assert(big.status === 413 && received.length === before, "oversized requests are refused");
+
+        /* Only the routes, headers and no query string go upstream (audit P1-K). */
+        const sent = received.length;
+        const extras = await fetch(`${base}/test/chat/completions?key=LEAK&alt=sse`, {
+            method: "POST",
+            headers: { authorization: "Bearer KEY-123", "content-type": "application/json", "x-goog-api-key": "OTHER", cookie: "session=1", "x-forwarded-host": "evil.example", "http-referer": "https://threatintel.local", "x-title": "ThreatIntel" },
+            body: JSON.stringify({ model: "m", messages: [{ role: "user", content: "hi" }] }),
+        });
+        await extras.text();
+        const forwarded = received[sent];
+        assert(forwarded?.path === "/api/v1/chat/completions", `the query string is dropped: ${forwarded?.path}`);
+        assert(!("x-goog-api-key" in forwarded.headers) && !("cookie" in forwarded.headers) && !("x-forwarded-host" in forwarded.headers), `headers outside the allowlist are dropped: ${Object.keys(forwarded.headers).join(",")}`);
+        assert(forwarded.headers["http-referer"] === "https://threatintel.local" && forwarded.headers["x-title"] === "ThreatIntel" && forwarded.auth === "Bearer KEY-123", "the key and OpenRouter's attribution headers are kept");
+
+        const models = await fetch(`${base}/test/models`);
+        await models.text();
+        assert(models.status === 200 && received.at(-1)?.path === "/api/v1/models" && received.at(-1)?.method === "GET", "the model list is forwarded");
+
+        const refusedCount = received.length;
+        for (const [method, route] of [["POST", "/test/embeddings"], ["GET", "/test/files/x"], ["POST", "/test/chat/completions/../../admin"], ["GET", "/test/models/a/b"], ["POST", "/constructor/chat/completions"], ["POST", "/__proto__/chat/completions"], ["GET", "/test/chat/completions"]] as const) {
+            const refused = await fetch(`${base}${route}`, { method, ...(method === "POST" ? { body: "{}" } : {}) });
+            await refused.text();
+            assert(refused.status === 404, `${method} ${route} is refused: ${refused.status}`);
+        }
+        assert(received.length === refusedCount, "a refused route never reaches the provider");
+
+        /* A redirect from the provider is not followed. */
+        const redirecting = createGatewayHandler(
+            { port: 0, maxBodyBytes: 4096, upstreams: { test: `http://127.0.0.1:${upstream.port}/api/v1/redirect` } },
+            redactor,
+            { info: () => undefined, warn: () => undefined },
+        );
+        const redirectGateway = await listen((req, res) => void redirecting(req, res));
+        const redirected = await fetch(`http://127.0.0.1:${redirectGateway.port}/test/chat/completions`, { method: "POST", body: JSON.stringify({ model: "m", messages: [] }) });
+        await redirected.text();
+        redirectGateway.server.close();
+        assert(redirected.status === 502, `a provider redirect fails closed instead of being followed: ${redirected.status}`);
 
         /* A non-local caller is refused before anything is read. */
         let status = 0;

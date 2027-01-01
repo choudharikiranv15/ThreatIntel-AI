@@ -458,9 +458,10 @@ export function articleAllowed(source: FeedSourceId, target: URL): boolean {
     return host === home || host.endsWith(`.${home}`);
 }
 
-/* Indicator files are fetched from this one host, under the one repository the parser trusts. */
-function indicatorFileAllowed(target: URL): boolean {
-    return target.protocol === "https:" && target.hostname === "raw.githubusercontent.com" && target.pathname.startsWith("/The-DFIR-Report/DFIR-Report-Indicators/");
+/* Indicator files are fetched from this one host, on the default https port and without credentials, under the one repository the parser trusts. */
+export function indicatorFileAllowed(target: URL): boolean {
+    return target.protocol === "https:" && !target.username && !target.password && (!target.port || target.port === "443") &&
+        target.hostname === "raw.githubusercontent.com" && target.pathname.startsWith("/The-DFIR-Report/DFIR-Report-Indicators/");
 }
 
 export type TextFetcher = (url: string, kind?: "article" | "indicator-file") => Promise<string>;

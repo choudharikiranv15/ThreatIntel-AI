@@ -30,7 +30,21 @@ export type GatewaySettings = {
 
 type Logger = { info: (message: string) => void; warn: (message: string) => void };
 
-const DROP_REQUEST_HEADERS = new Set(["host", "content-length", "connection", "accept-encoding", "transfer-encoding", "keep-alive", "upgrade", "proxy-authorization", "forwarded", "x-forwarded-for"]);
+/*
+ * What is forwarded, and nothing else (audit P1-K): the provider's key, the
+ * content negotiation an OpenAI-compatible client needs, and OpenRouter's
+ * optional attribution headers. Any other header, every query string, and
+ * every route but chat completions and the model list are dropped or refused.
+ */
+const FORWARD_REQUEST_HEADERS = new Set(["authorization", "accept", "content-type", "user-agent", "http-referer", "x-title"]);
+
+/** The OpenAI-compatible routes OpenClaw uses: POST for a completion, GET for the model list. */
+export function allowedRoute(method: string | undefined, path: string[]): boolean {
+    if (path.some((segment) => !/^[A-Za-z0-9._:-]{1,120}$/.test(segment) || segment === "." || segment === "..")) return false;
+    if (method === "POST") return path.length === 2 && path[0] === "chat" && path[1] === "completions";
+    if (method === "GET") return path[0] === "models" && path.length <= 2;
+    return false;
+}
 const DROP_RESPONSE_HEADERS = new Set(["content-encoding", "content-length", "transfer-encoding", "connection", "keep-alive"]);
 
 /** Only https provider addresses are allowed as upstreams. */
@@ -94,7 +108,8 @@ export function createGatewayHandler(
 
             const url = new URL(req.url ?? "/", "http://127.0.0.1");
             const [, name, ...rest] = url.pathname.split("/");
-            const upstream = settings.upstreams[name ?? ""];
+            // Own keys only: "constructor" or "__proto__" is not a provider.
+            const upstream = name && Object.hasOwn(settings.upstreams, name) ? settings.upstreams[name] : undefined;
 
             if (!upstream || rest.length === 0) {
                 return fail(res, 404, "unknown provider");
@@ -104,10 +119,14 @@ export function createGatewayHandler(
                 return fail(res, 405, "method not allowed");
             }
 
+            if (!allowedRoute(req.method, rest)) {
+                return fail(res, 404, "route not allowed; only chat completions and the model list are forwarded");
+            }
+
             const headers: Record<string, string> = {};
 
             for (const [key, value] of Object.entries(req.headers)) {
-                if (!DROP_REQUEST_HEADERS.has(key) && typeof value === "string") headers[key] = value;
+                if (FORWARD_REQUEST_HEADERS.has(key) && typeof value === "string") headers[key] = value;
             }
 
             let body: string | undefined;
@@ -155,11 +174,12 @@ export function createGatewayHandler(
                 logger.info(`threatintel privacy gateway: ${requests} requests; redacted so far ${JSON.stringify(totals)}; pacing ${JSON.stringify(governor.counts)}`);
             }
 
-            const target = `${upstream}/${rest.join("/")}${url.search}`;
+            // The query string is never forwarded.
+            const target = `${upstream}/${rest.join("/")}`;
 
             // Model listings and other reads are not paced; completions are, per provider and model.
             if (req.method !== "POST") {
-                const response = await fetchImpl(target, { method: req.method, headers });
+                const response = await fetchImpl(target, { method: req.method, headers, redirect: "error" });
 
                 return await relay(response, res);
             }
@@ -179,7 +199,8 @@ export function createGatewayHandler(
                 }
 
                 try {
-                    const response = await fetchImpl(target, { method: "POST", headers, body });
+                    // A provider never redirects an API call; one that does is not followed.
+                    const response = await fetchImpl(target, { method: "POST", headers, body, redirect: "error" });
 
                     if (response.status !== 429) {
                         const finish = finishObserver(({ reasons, outputTokens }) =>
