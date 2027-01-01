@@ -676,6 +676,16 @@ function gateHarness(transformOutbound?: (text: string) => string, investigate?:
     }
     const inline = checkCorrelationStatus("The MFA approval and the inbox rule are **POSSIBLE** matches; nothing is CONFIRMED.", false);
     assert(inline.text === `The MFA approval and the inbox rule are **POSSIBLE** ${NO_STATUS_MARK} matches; nothing is CONFIRMED.` && inline.changes.length === 1 && inline.changes[0].kind === "flagged", `a status in a sentence is flagged where it stands, a negated one left: ${inline.text}`);
+    /* A22: the same statuses in lower or title case, where they state a correlation. */
+    assert(checkCorrelationStatus("- Status: unmatched", false).text === `- Status: ${NO_STATUS_LINE}`, "a lower-case status line is replaced");
+    assert(checkCorrelationStatus("**Correlation status:** Confirmed", false).text === `**Correlation status:** ${NO_STATUS_LINE}`, "a title-case status line is replaced");
+    const prose = checkCorrelationStatus("The MFA approval and the inbox rule are a confirmed correlation.", false);
+    assert(prose.changes.length === 1 && prose.text.includes(`confirmed ${NO_STATUS_MARK} correlation`), `a status stated in prose is flagged: ${prose.text}`);
+    assert(checkCorrelationStatus("The login and the mail burst are a possible match.", false).changes.length === 1, "\"a possible match\" is flagged");
+    assert(checkCorrelationStatus("The second event is unmatched.", false).changes.length === 1, "\"unmatched\" is flagged");
+    for (const clean of ["The user confirmed the MFA push at 08:00.", "A correlation would be possible with the sign-in logs.", "No correlation is possible from these lines.", "Account takeover is possible.", "The pair is not confirmed."]) {
+        assert(checkCorrelationStatus(clean, false).changes.length === 0, `ordinary wording is left alone: ${clean}`);
+    }
     for (const clean of ["No pair is CONFIRMED.", "There is no CONFIRMED, POSSIBLE or UNMATCHED status.", "```\nStatus: UNMATCHED\n```"]) {
         assert(checkCorrelationStatus(clean, false).changes.length === 0, `left alone: ${clean}`);
     }
@@ -872,6 +882,7 @@ console.log("✓ Q8: every indicator type is checked; a hash one character off i
 console.log("✓ Q9: labelled ATT&CK hypotheses with their observation are kept apart from source-stated techniques");
 console.log("✓ Q10: no model revision, no silent reply; each reply is repaired, noted and recorded once across both delivery hooks");
 console.log("✓ Log analyses: missing sections or a false CONFIRMED are logged, never sent back; \"No pair is CONFIRMED\" is clean");
+console.log("✓ A22: lower- and title-case statuses are caught where they state a correlation, ordinary wording left alone");
 console.log("✓ s16: a correlation status the tool never gave is replaced on its status line or flagged in a sentence; negated statuses stay");
 console.log("✓ ATT&CK names: a wrong name next to its ID takes MITRE's own, an ID that is not an active technique is flagged; correct, unusual and unclear names stay");
 console.log("✓ After a tool call: a cut-off answer gets a note on its last message, and a CVE answered from memory is built from the investigation");
