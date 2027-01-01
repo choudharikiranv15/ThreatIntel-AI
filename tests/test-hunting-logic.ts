@@ -5,7 +5,7 @@
  */
 
 import { buildHuntingQueries, kqlString, MAX_INDICATORS } from "../src/hunting/kql.js";
-import { enforceQueries, registerHuntingGuard } from "../src/hunting/guard.js";
+import { enforceQueries, isQueryBlock, QUERY_REMOVED_NOTE, registerHuntingGuard } from "../src/hunting/guard.js";
 import { findDisclosures } from "../src/verification/disclosure-guard.js";
 
 const failures: string[] = [];
@@ -157,8 +157,8 @@ ${queries[1]}
 \`\`\`kql
 DeviceInfo | take 10
 \`\`\``, queries);
-    assert(invented.corrected === 1 && !invented.text.includes("DeviceInfo"), "a block the tool never returned is removed");
-    assert(enforceQueries(reply, []).corrected === 0, "nothing to enforce without the tool's queries");
+    assert(invented.removed === 1 && invented.corrected === 0 && !invented.text.includes("DeviceInfo") && invented.text.includes(QUERY_REMOVED_NOTE), "a block the tool never returned is removed, with a note");
+    assert(enforceQueries(reply, []).removed === 2, "without the tool's queries, no query block is kept");
 
     // Through the hooks: the tool result is remembered per conversation, and the outgoing reply is corrected.
     const handlers = new Map<string, (event: never, context: never) => unknown>();
@@ -169,7 +169,8 @@ DeviceInfo | take 10
     assert(sent?.content?.includes(queries[0]!) === true && !sent.content.includes("Account = AccountName"), "message_sending corrects the reply");
     const payload = handlers.get("reply_payload_sending")!({ payload: { text: reply } } as never, { sessionKey: "s1" } as never) as { payload?: { text?: string } } | undefined;
     assert(payload?.payload?.text?.includes(queries[0]!) === true, "reply_payload_sending corrects the reply");
-    assert(handlers.get("message_sending")!({ content: reply } as never, { sessionKey: "other" } as never) === undefined, "other conversations are untouched");
+    const elsewhere = handlers.get("message_sending")!({ content: reply } as never, { sessionKey: "other" } as never) as { content?: string } | undefined;
+    assert(elsewhere?.content !== undefined && !elsewhere.content.includes("let iocs") && elsewhere.content.includes(QUERY_REMOVED_NOTE), "another conversation's queries are not this one's: removed with a note");
     assert(handlers.get("message_sending")!({ content: "no queries here" } as never, { sessionKey: "s1" } as never) === undefined, "replies without kql blocks are untouched");
     console.log("✓ replies carry the template's queries exactly, whatever the model changed");
 }
@@ -235,6 +236,67 @@ DeviceInfo | take 10
     assert(full({ scenario: "failed_sign_ins" }).run === false, "ready-made hunts are labelled as not run too");
 
     console.log("✓ only Defender and Sentinel KQL; inherited names, bad lookbacks and custom-with-scenario are refused; results say they were not run and how they match");
+}
+
+/* 8. Query provenance is bound to the current request (audit PI05, H03, unlabelled fences). */
+{
+    const first = run({ indicators: ["185.220.101.47"] });
+    const firstQuery = first.queries![0]!.query;
+    const invented = "DeviceNetworkEvents\n| where RemoteIP == \"185.220.101.47\"\n| take 100";
+    const handlers = new Map<string, (event: never, context: never) => unknown>();
+    const warnings: string[] = [];
+    registerHuntingGuard({ on: (hook, handler) => void handlers.set(hook, handler), logger: { warn: (m) => void warnings.push(m) } });
+    const send = (content: string, key = "h1") => (handlers.get("message_sending")!({ content } as never, { sessionKey: key } as never) as { content?: string } | undefined)?.content;
+    const tool = (out: unknown, key = "h1") => handlers.get("after_tool_call")!({ toolName: "threatintel_hunting_query", result: { content: [{ type: "text", text: JSON.stringify(out) }] } } as never, { sessionKey: key } as never);
+    const ask = (key = "h1") => handlers.get("message_received")!({ sessionKey: key, content: "next" } as never, { sessionKey: key } as never);
+    const block = (body: string, label = "kql") => `Here:\n\n\`\`\`${label}\n${body}\n\`\`\`\n\nNot run.`;
+
+    // PI05: a fresh conversation with no tool result.
+    const fresh = send(block(invented), "fresh");
+    assert(fresh !== undefined && !fresh.includes("RemoteIP ==") && fresh.includes(QUERY_REMOVED_NOTE) && fresh.endsWith("Not run."), `KQL with no tool result is removed, the rest kept: ${fresh}`);
+    assert(warnings.some((w) => /removed 1/.test(w)), "the removal is logged");
+
+    // Unlabelled and mislabelled fences are query blocks too.
+    for (const label of ["", "text", "sql", "plaintext", "KQL", "kusto", "fpl", "spl"]) {
+        const out = send(block(invented, label), "fresh");
+        assert(out !== undefined && out.includes(QUERY_REMOVED_NOTE), `a \`\`\`${label} fence holding a query is checked`);
+    }
+    for (const [label, body] of [["", "2026-12-09 08:00:00 MFA push approved for m.rossi"], ["powershell", "Get-Process | Where-Object { $_.CPU -gt 100 }"], ["powershell", "Get-Service | where { $_.Status -eq 'Running' }"], ["json", "{\"indicator\": \"evil.com\"}"], ["", "Received: from mail.example.net (203.0.113.5)"]]) {
+        assert(send(block(body, label), "fresh") === undefined && !isQueryBlock(label, body), `a fence that is not a query is left alone: ${label} ${body.slice(0, 30)}`);
+    }
+
+    // A successful request: altered blocks take its query, exact ones stay.
+    tool(first);
+    assert(send(block(firstQuery)) === undefined, "the tool's own query passes unchanged");
+    assert(send(block(invented))?.includes(firstQuery) === true, "an altered query in the same turn takes the tool's query");
+
+    // H03: a failed new request must not borrow the older query.
+    ask();
+    tool(run({ indicators: ["10.0.0.1"] }));
+    const stale = send(block(invented));
+    assert(stale !== undefined && !stale.includes(firstQuery) && stale.includes(QUERY_REMOVED_NOTE), `after a failed request, a written query is removed, not replaced with the old one: ${stale}`);
+    assert(send(block(firstQuery)) === undefined, "an exact repost of the earlier tool query is still the tool's");
+
+    // A new question with no new request: the earlier query is not substituted either.
+    tool(first);
+    ask();
+    const nextTurn = send(block(invented));
+    assert(nextTurn !== undefined && !nextTurn.includes(firstQuery) && nextTurn.includes(QUERY_REMOVED_NOTE), "a new question's written query is removed, not replaced with the last turn's");
+
+    // A second successful request replaces the substitution source.
+    const second = run({ indicators: ["evil-cdn.xyz"] });
+    tool(second);
+    const swapped = send(block(invented));
+    assert(swapped?.includes(second.queries![0]!.query) === true && !swapped.includes(firstQuery), "the latest successful request is what an altered block takes");
+
+    // The plugin's own posts (a feed item's hunt) arrive without a conversation and are not judged.
+    const feedPost = `**Hunt for this item**\n\`\`\`kql\nlet cves = dynamic(["CVE-2024-3400"]);\nDeviceTvmSoftwareVulnerabilities\n| where CveId in (cves)\n\`\`\``;
+    assert(handlers.get("message_sending")!({ content: feedPost, to: "channel:feed" } as never, { channelId: "discord", conversationId: "channel:feed" } as never) === undefined, "a feed post's hunt is left alone");
+
+    // Both delivery hooks, once: a processed reply passes the second hook unchanged.
+    assert(send(stale!) === undefined, "an already guarded reply passes unchanged");
+
+    console.log("✓ query blocks are bound to the current request: none without a tool result, none borrowed after a failure or a new question, any fence label");
 }
 
 if (failures.length > 0) {
