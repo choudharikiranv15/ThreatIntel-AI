@@ -167,6 +167,14 @@ function testExploitationEvidence(): void {
         ["Two of them are known to be actively exploited.", "reported"],
         ["Fortinet is aware of an instance of this vulnerability being exploited in the wild.", "reported"],
         ["Microsoft is aware of limited, targeted attacks.", "reported"],
+        // A possibility is not a report (audit: "could be exploited in the wild").
+        ["The flaw could be exploited in the wild to gain initial access.", null],
+        ["This vulnerability may be actively exploited if left unpatched.", null],
+        ["Unpatched systems might be exploited in attacks.", null],
+        ["The bug is likely to be exploited in the wild soon.", null],
+        // Hedging elsewhere in the sentence does not cancel a report.
+        ["The flaw, which can allow remote code execution, is actively exploited.", "reported"],
+        ["The bug could be abused, and Microsoft says it has been exploited in the wild.", "reported"],
     ];
 
     for (const [text, expected] of cases) {

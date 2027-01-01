@@ -93,7 +93,23 @@ export function exploitationClaimIn(text: string): "reported" | "denied" | null 
         return "denied";
     }
 
-    return REPORTED.some((pattern) => pattern.test(text)) ? "reported" : null;
+    return REPORTED.some((pattern) => asserted(pattern, text)) ? "reported" : null;
+}
+
+// "could be exploited in the wild", "may have been exploited", "if exploited": possibility, not a report.
+// Only in the same clause, just before: "which can allow RCE, is actively exploited" is a report.
+const HEDGE = /\b(?:could|may|might|would|can|cannot|should|if|whether|unless|potentially|possibly|likely to|risk of)\b[^.!?\n,;:]{0,25}$/i;
+
+/** Whether some match of the pattern is stated as fact rather than as a possibility. */
+function asserted(pattern: RegExp, text: string): boolean {
+    const global = new RegExp(pattern.source, pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`);
+
+    for (const match of text.matchAll(global)) {
+        const before = text.slice(Math.max(0, (match.index ?? 0) - 60), match.index);
+        if (!HEDGE.test(before) && !HEDGE.test(match[0].split(/\b(?:exploit|weaponi)/i)[0] ?? "")) return true;
+    }
+
+    return false;
 }
 
 /* -------------------------------- Helpers -------------------------------- */
