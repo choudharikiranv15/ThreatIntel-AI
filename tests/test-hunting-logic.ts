@@ -194,6 +194,49 @@ DeviceInfo | take 10
     console.log("✓ ready-made sign-in hunts need no indicators");
 }
 
+/* 7. Explicit platform, own-property scenarios, strict parameters, and labels (audit P1 hunting). */
+{
+    type Full = Out & { run?: boolean; matching?: string[]; notes?: string[]; notSearched?: Array<{ kind: string; count: number }>; platform?: string; supported?: string[] };
+    const full = (request: Record<string, unknown>) => buildHuntingQueries(request) as Full;
+
+    for (const platform of ["fpl", "fluency", "splunk", "elastic", "Defender", "", "toString", "__proto__", 42, { name: "defender" }]) {
+        const out = full({ indicators: ["8.8.8.8"], platform });
+        assert(out.error === "unsupported_platform" && !out.queries && (out.supported ?? []).length === 2, `an unsupported platform is refused, never read as Defender: ${JSON.stringify(platform)} -> ${out.error ?? out.platform}`);
+    }
+    assert(full({ scenario: "top_sign_ins", platform: "fpl" }).error === "unsupported_platform", "a scenario on an unsupported platform is refused too");
+    assert(full({ indicators: ["8.8.8.8"] }).platform === "Microsoft Defender XDR advanced hunting" && full({ indicators: ["8.8.8.8"], platform: null }).queries?.length === 1, "no platform still means Defender, as documented");
+
+    for (const scenario of ["toString", "constructor", "hasOwnProperty", "__proto__", "valueOf"]) {
+        const out = full({ scenario });
+        assert(out.error === "unknown_scenario" && !out.queries, `an inherited name is not a hunt: ${scenario} -> ${JSON.stringify(out).slice(0, 80)}`);
+    }
+
+    const scenarioCustom = full({ scenario: "top_sign_ins", custom: { table: "MySignins_CL", columns: { ip: "ip_s" } } });
+    assert(scenarioCustom.error === "custom_not_supported" && !scenarioCustom.queries, "a custom table with a ready-made hunt is refused, never silently ignored");
+
+    for (const lookbackDays of [0, -3, 91, 1.5, "7", "abc", Number.NaN, true]) {
+        assert(full({ indicators: ["8.8.8.8"], lookbackDays }).error === "invalid_lookback", `an invalid lookback is refused: ${String(lookbackDays)}`);
+    }
+    const clamped = full({ indicators: ["8.8.8.8"], lookbackDays: 60 });
+    assert(clamped.lookbackDays === 30 && (clamped.notes ?? []).some((note) => /keeps 30 days.*not the 60 asked for/.test(note)), `a Defender lookback over 30 days is stated, not silently shortened: ${JSON.stringify(clamped.notes)}`);
+
+    for (const columns of [{ ip: "where" }, { ip: "project" }, { domain: "and" }, { ip: "TimeGenerated" }]) {
+        assert(full({ indicators: ["8.8.8.8", "evil.xyz"], custom: { table: "T", columns } }).error === "invalid_names", `a keyword or the time column is not a column name: ${JSON.stringify(columns)}`);
+    }
+    assert(full({ indicators: ["8.8.8.8"], custom: { table: "union", columns: { ip: "a" } } }).error === "invalid_names" && full({ indicators: ["8.8.8.8"], custom: "T" }).error === "invalid_names" && full({ indicators: ["8.8.8.8"], custom: { table: "T", columns: ["ip"] } }).error === "invalid_names", "a keyword table, or a custom that is not an object, is refused");
+
+    const partial = full({ indicators: ["8.8.8.8", "44d88612fea8a8f36de82e1278abb02f", "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f"], custom: { table: "Fw_CL", columns: { ip: "dst_ip_s" } } });
+    assert(partial.queries?.length === 1 && partial.notSearched?.[0]?.kind === "hashes" && partial.notSearched[0].count === 2 && (partial.notes ?? []).some((note) => /Not searched: 2 hashes/.test(note)), `indicators with no column are stated as not searched: ${JSON.stringify(partial.notSearched)}`);
+    assert((partial.notes ?? []).some((note) => /not checked against your workspace/.test(note)), "custom names are stated as unchecked");
+
+    const labelled = full({ indicators: ["8.8.8.8", "evil.xyz", "hxxps://evil.xyz/Login", "44d88612fea8a8f36de82e1278abb02f"] });
+    assert(labelled.run === false && (labelled.notes ?? []).some((note) => /was not run or checked against your workspace/.test(note)), "every result is labelled as generated and not run");
+    assert((labelled.matching ?? []).length === 4 && (labelled.matching ?? []).some((line) => /has_any.*subdomain/.test(line)) && (labelled.matching ?? []).some((line) => /in~.*case/.test(line)), `how each kind is matched is stated: ${JSON.stringify(labelled.matching)}`);
+    assert(full({ scenario: "failed_sign_ins" }).run === false, "ready-made hunts are labelled as not run too");
+
+    console.log("✓ only Defender and Sentinel KQL; inherited names, bad lookbacks and custom-with-scenario are refused; results say they were not run and how they match");
+}
+
 if (failures.length > 0) {
     console.error("\n❌ Hunting query logic tests FAILED\n");
     for (const failure of failures) console.error(`  - ${failure}`);
