@@ -86,10 +86,11 @@ function retryAfterMs(response: Response): number | undefined {
   return Number.isFinite(date) ? Math.max(0, date - Date.now()) : undefined;
 }
 
-function backoffMs(attempt: number, policy: RetryPolicy): number {
-  const base = Math.min(policy.maxDelayMs, 500 * 2 ** (attempt - 1));
+/** Exponential backoff with jitter, never longer than the policy's cap: the jitter is added before the cap, not after. */
+export function backoffMs(attempt: number, policy: RetryPolicy, random: () => number = Math.random): number {
+  const base = 500 * 2 ** (attempt - 1);
 
-  return base + Math.floor(Math.random() * 250);
+  return Math.min(policy.maxDelayMs, base + Math.floor(random() * 250));
 }
 
 function wait(ms: number, signal?: AbortSignal): Promise<void> {
