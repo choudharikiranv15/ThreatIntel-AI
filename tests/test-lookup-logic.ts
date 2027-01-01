@@ -20,6 +20,7 @@ import {
     reserveVirusTotalCall,
     resetVirusTotalCallsForTesting,
     virusTotalUrlId,
+    UNREADABLE_ANSWER,
     type LookupSourceId,
     type SourceResult,
 } from "../src/lookup/sources.js";
@@ -200,7 +201,7 @@ function testSummary(): void {
         result("greynoise", parseGreyNoise(404, fixture("greynoise-none.json"))),
     ]);
 
-    assert(/No service reports it as malicious/.test(quiet.statement) && !/safe|clean/i.test(quiet.statement), `absence is stated as no reports, never as safe: ${quiet.statement}`);
+    assert(/^No service that answered reports it as malicious\./.test(quiet.statement) && !/safe|clean/i.test(quiet.statement), `absence is stated as no reports, never as safe: ${quiet.statement}`);
     assert(/Not checked: AbuseIPDB \(no API key\)/.test(quiet.statement), "an unconfigured service is named as not checked");
 
     const benign = summarise([result("otx", parseOtx(fixture("otx-ip-benign.json"))), result("greynoise", parseGreyNoise(200, fixture("greynoise-riot.json")))]);
@@ -441,6 +442,88 @@ async function testNetwork(): Promise<void> {
     console.log("✓ Keys stay in headers, failures are never read as clean, and unconfigured services are not called");
 }
 
+/* ------------------------- Wrong-shaped answers ---------------------------- */
+
+/*
+ * A service that answers HTTP 200 with JSON in the wrong shape (a proxy page,
+ * an API change, a truncated body) has not said it has no record: each such
+ * answer must be "could not be read", through the parser, the client and the summary.
+ */
+async function testMalformed(): Promise<void> {
+    const wrong: unknown[] = [{}, [], null, "text", 0, { data: {} }, { data: { attributes: {} } }, { pulse_info: {} }];
+    const parsers: Array<[string, (body: unknown) => { status: string; facts: unknown; error?: string }]> = [
+        ["InternetDB", (body) => parseInternetDb(200, body)],
+        ["GreyNoise", (body) => parseGreyNoise(200, body)],
+        ["AbuseIPDB", (body) => parseAbuseIpDb(body)],
+        ["OTX", (body) => parseOtx(body)],
+        ["VirusTotal", (body) => parseVirusTotal(200, body, "ipv4")],
+    ];
+
+    for (const [name, parse] of parsers) {
+        for (const body of wrong) {
+            const parsed = parse(body);
+            assert(parsed.status === "error" && parsed.facts === null && parsed.error === UNREADABLE_ANSWER, `${name} must not read ${JSON.stringify(body)} as an answer: ${parsed.status}`);
+        }
+    }
+
+    /* Field-level contracts: each of these once read as zero, false or no record. */
+    const abuse = fixture("abuseipdb-clean.json");
+    const otx = fixture("otx-none.json");
+    const vt = fixture("virustotal-ip.json");
+    const cases: Array<[string, { status: string }]> = [
+        ["AbuseIPDB without totalReports", parseAbuseIpDb({ data: { ...abuse.data, totalReports: undefined } })],
+        ["AbuseIPDB totalReports as text", parseAbuseIpDb({ data: { ...abuse.data, totalReports: "0" } })],
+        ["AbuseIPDB score above 100", parseAbuseIpDb({ data: { ...abuse.data, abuseConfidenceScore: 250 } })],
+        ["AbuseIPDB score missing", parseAbuseIpDb({ data: { ...abuse.data, abuseConfidenceScore: null } })],
+        ["OTX count as text", parseOtx({ ...otx, pulse_info: { count: "lots", pulses: [] } })],
+        ["OTX pulses missing", parseOtx({ ...otx, pulse_info: { count: 0 } })],
+        ["OTX count below the pulses listed", parseOtx({ ...otx, pulse_info: { count: 0, pulses: [{ name: "x" }] } })],
+        ["OTX pulse that is not an object", parseOtx({ ...otx, pulse_info: { count: 1, pulses: [null] } })],
+        ["GreyNoise without noise/riot", parseGreyNoise(200, { ip: "194.127.178.21", message: "Success" })],
+        ["GreyNoise noise as text", parseGreyNoise(200, { noise: "false", riot: false })],
+        ["InternetDB without ports", parseInternetDb(200, { ip: "194.127.178.21", hostnames: [] })],
+        ["InternetDB impossible port", parseInternetDb(200, { ip: "194.127.178.21", ports: [99999] })],
+        ["VirusTotal without verdict counts", parseVirusTotal(200, { data: { attributes: { ...vt.data.attributes, last_analysis_stats: undefined } } }, "ipv4")],
+        ["VirusTotal count as text", parseVirusTotal(200, { data: { attributes: { ...vt.data.attributes, last_analysis_stats: { malicious: "0", harmless: 50 } } } }, "ipv4")],
+        ["VirusTotal negative count", parseVirusTotal(200, { data: { attributes: { ...vt.data.attributes, last_analysis_stats: { malicious: -1 } } } }, "ipv4")],
+    ];
+
+    for (const [name, parsed] of cases) {
+        assert(parsed.status === "error", `${name} is unreadable, not ${parsed.status}`);
+    }
+
+    /* A genuine "no record" still reads as one, and a count above the pulses listed is paging, not a mismatch. */
+    assert(parseOtx({ ...otx, pulse_info: { count: 40, pulses: [{ name: "a" }] } }).status === "success", "OTX lists at most a page of its reports");
+    assert(parseAbuseIpDb(abuse).status === "observed_absence" && parseOtx(otx).status === "observed_absence", "documented empty answers are still no record");
+    assert(parseGreyNoise(200, fixture("greynoise-none.json")).status === "observed_absence", "GreyNoise's documented not-seen answer is still no record");
+
+    /* Through each client: HTTP 200 with {} is stated as unreadable, never no record. */
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async () => Response.json({ unexpected: true })) as typeof fetch;
+
+    try {
+        resetVirusTotalCallsForTesting();
+        const options = { timeoutMs: 2000, retry: { attempts: 1, maxDelayMs: 1, budgetMs: 1 }, keys: { abuseipdb: "k1", virustotal: "k2", otx: "k3", greynoise: "k4" }, virustotalPerMinute: 10 };
+        const ip: Indicator = { value: "194.127.178.21", type: "ipv4" };
+        const results: SourceResult[] = [];
+
+        for (const source of ["internetdb", "greynoise", "abuseipdb", "otx", "virustotal"] as LookupSourceId[]) {
+            const found = await lookupSource(source, ip, options);
+            assert(found.status === "error" && found.error === UNREADABLE_ANSWER && found.facts === null, `${source} through its client: ${found.status} ${found.error}`);
+            results.push(found);
+        }
+
+        const summary = summarise(results);
+        assert(summary.noRecord.length === 0 && summary.noDetections.length === 0 && summary.notChecked.length === 5, `wrong-shaped answers are "not checked", never "no record": ${summary.statement}`);
+        assert(/^No service could be checked/.test(summary.statement) && /AbuseIPDB \(its answer could not be read\)/.test(summary.statement), `and the statement says so: ${summary.statement}`);
+        resetVirusTotalCallsForTesting();
+    } finally {
+        globalThis.fetch = realFetch;
+    }
+
+    console.log("✓ A wrong-shaped answer from any service is 'could not be read', never no record or clean");
+}
+
 /* -------------------------------- Answer gate ------------------------------ */
 
 function payload(sources: SourceResult[], indicator = "194.127.178.21"): LookupPayload {
@@ -629,6 +712,7 @@ async function main(): Promise<void> {
     testSummary();
     await testOrchestration();
     await testNetwork();
+    await testMalformed();
     testGate();
     await testFreshness();
     await testNetworkContext();

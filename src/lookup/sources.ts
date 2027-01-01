@@ -78,14 +78,38 @@ const list = (value: unknown, limit = MAX_LIST): string[] =>
     Array.isArray(value) ? value.filter((item): item is string | number => typeof item === "string" || typeof item === "number").map(String).slice(0, limit) : [];
 
 /* --------------------------------- Parsers -------------------------------- */
-/* Pure: tested against recorded responses. */
+/*
+ * Pure: tested against recorded responses. Each checks the answer has the shape
+ * the service documents before reading it: a wrong-shaped answer is "could not
+ * be read", never "no record" or a clean result.
+ */
 
-export function parseInternetDb(status: number, body: unknown): Pick<SourceResult, "status" | "facts"> {
+type Parsed = Pick<SourceResult, "status" | "facts"> & { error?: string };
+
+export const UNREADABLE_ANSWER = "The service's answer was not in the expected form, so it could not be read.";
+
+const unreadable = (): Parsed => ({ status: "error", facts: null, error: UNREADABLE_ANSWER });
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+    typeof value === "object" && value !== null && !Array.isArray(value);
+
+const isCount = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 0;
+
+const listOrAbsent = (value: unknown) => value === undefined || value === null || Array.isArray(value);
+
+const textOrAbsent = (value: unknown) => value === undefined || value === null || typeof value === "string";
+
+export function parseInternetDb(status: number, body: unknown): Parsed {
     if (status === 404) {
         return { status: "observed_absence", facts: null };
     }
 
-    const o = (body ?? {}) as Record<string, unknown>;
+    if (!isRecord(body) || !Array.isArray(body.ports) || !body.ports.every((port) => isCount(port) && port <= 65535)
+        || ![body.hostnames, body.tags, body.vulns, body.cpes].every(listOrAbsent)) {
+        return unreadable();
+    }
+
+    const o = body;
 
     return {
         status: "success",
@@ -99,8 +123,16 @@ export function parseInternetDb(status: number, body: unknown): Pick<SourceResul
     };
 }
 
-export function parseGreyNoise(status: number, body: unknown): Pick<SourceResult, "status" | "facts"> {
-    const o = (body ?? {}) as Record<string, unknown>;
+export function parseGreyNoise(status: number, body: unknown): Parsed {
+    if (status === 404) {
+        return { status: "observed_absence", facts: { noise: false, riot: false } };
+    }
+
+    if (!isRecord(body) || typeof body.noise !== "boolean" || typeof body.riot !== "boolean" || !textOrAbsent(body.classification)) {
+        return unreadable();
+    }
+
+    const o = body;
     const facts = {
         noise: o.noise === true,
         riot: o.riot === true,
@@ -109,22 +141,28 @@ export function parseGreyNoise(status: number, body: unknown): Pick<SourceResult
         lastSeen: str(o.last_seen, 30),
     };
 
-    // GreyNoise answers 404 with noise and riot false when it has not seen the address.
-    if (status === 404 || (!facts.noise && !facts.riot && !facts.classification)) {
+    // GreyNoise answers noise and riot false when it has not seen the address.
+    if (!facts.noise && !facts.riot && !facts.classification) {
         return { status: "observed_absence", facts: { noise: false, riot: false } };
     }
 
     return { status: "success", facts };
 }
 
-export function parseAbuseIpDb(body: unknown): Pick<SourceResult, "status" | "facts"> {
-    const d = ((body ?? {}) as { data?: Record<string, unknown> }).data ?? {};
-    const totalReports = Number(d.totalReports ?? 0);
+export function parseAbuseIpDb(body: unknown): Parsed {
+    const d = isRecord(body) ? body.data : undefined;
+
+    if (!isRecord(d) || !isCount(d.totalReports) || typeof d.abuseConfidenceScore !== "number" || !(d.abuseConfidenceScore >= 0 && d.abuseConfidenceScore <= 100)
+        || !(d.numDistinctUsers === undefined || isCount(d.numDistinctUsers))) {
+        return unreadable();
+    }
+
+    const totalReports = d.totalReports;
 
     return {
         status: totalReports > 0 ? "success" : "observed_absence",
         facts: {
-            abuseConfidenceScore: Number(d.abuseConfidenceScore ?? 0),
+            abuseConfidenceScore: d.abuseConfidenceScore,
             totalReports,
             distinctReporters: Number(d.numDistinctUsers ?? 0),
             lastReportedAt: str(d.lastReportedAt, 30),
@@ -137,20 +175,28 @@ export function parseAbuseIpDb(body: unknown): Pick<SourceResult, "status" | "fa
     };
 }
 
-export function parseOtx(body: unknown): Pick<SourceResult, "status" | "facts"> {
-    const o = (body ?? {}) as Record<string, unknown>;
-    const info = (o.pulse_info ?? {}) as { count?: unknown; pulses?: unknown };
-    const pulses = Array.isArray(info.pulses) ? (info.pulses as Record<string, unknown>[]) : [];
-    const count = Number(info.count ?? pulses.length);
+export function parseOtx(body: unknown): Parsed {
+    const info = isRecord(body) ? body.pulse_info : undefined;
+
+    // A report count that disagrees with the reports listed is not an answer either.
+    if (!isRecord(body) || !isRecord(info) || !Array.isArray(info.pulses) || !info.pulses.every(isRecord)
+        || !(info.count === undefined || isCount(info.count)) || (isCount(info.count) && info.count < info.pulses.length)
+        || !listOrAbsent(body.false_positive) || !listOrAbsent(body.validation)) {
+        return unreadable();
+    }
+
+    const o = body;
+    const pulses = info.pulses as Record<string, unknown>[];
+    const total = isCount(info.count) ? info.count : pulses.length;
     const falsePositive = Array.isArray(o.false_positive)
-        ? (o.false_positive as Record<string, unknown>[]).filter((entry) => entry.assessment === "accepted").length
+        ? (o.false_positive as unknown[]).filter((entry) => isRecord(entry) && entry.assessment === "accepted").length
         : 0;
     const validation = Array.isArray(o.validation)
-        ? (o.validation as Record<string, unknown>[]).map((entry) => str(entry.name ?? entry.source, 60)).filter(Boolean)
+        ? (o.validation as unknown[]).filter(isRecord).map((entry) => str(entry.name ?? entry.source, 60)).filter(Boolean)
         : [];
 
     const facts = {
-        pulseCount: count,
+        pulseCount: total,
         // Community-written text: untrusted, kept short.
         pulses: pulses.slice(0, 5).map((pulse) => ({
             name: str(pulse.name, 140),
@@ -174,19 +220,28 @@ export function parseOtx(body: unknown): Pick<SourceResult, "status" | "facts"> 
         country: str(o.country_code, 4),
     };
 
-    return { status: count > 0 ? "success" : "observed_absence", facts };
+    return { status: total > 0 ? "success" : "observed_absence", facts };
 }
 
 type EngineResult = { category?: unknown; result?: unknown; engine_name?: unknown };
 
 /** VirusTotal: engine verdict counts and the engines that flagged it. Never the raw report. */
-export function parseVirusTotal(status: number, body: unknown, type: IndicatorType): Pick<SourceResult, "status" | "facts"> {
+export function parseVirusTotal(status: number, body: unknown, type: IndicatorType): Parsed {
     if (status === 404) {
         return { status: "observed_absence", facts: null };
     }
 
-    const a = (((body ?? {}) as { data?: { attributes?: Record<string, unknown> } }).data?.attributes ?? {}) as Record<string, unknown>;
-    const stats = (a.last_analysis_stats ?? {}) as Record<string, unknown>;
+    const data = isRecord(body) ? body.data : undefined;
+    const a = isRecord(data) ? data.attributes : undefined;
+    const stats = isRecord(a) ? a.last_analysis_stats : undefined;
+    const verdicts = ["malicious", "suspicious", "harmless", "undetected"];
+
+    // Without verdict counts, "0 engines flagged it" would be a reading of nothing.
+    if (!isRecord(a) || !isRecord(stats) || !isCount(stats.malicious) || !verdicts.every((key) => stats[key] === undefined || isCount(stats[key]))
+        || !(a.last_analysis_results === undefined || isRecord(a.last_analysis_results))) {
+        return unreadable();
+    }
+
     const count = (key: string) => (typeof stats[key] === "number" ? (stats[key] as number) : 0);
     const malicious = count("malicious");
     const suspicious = count("suspicious");

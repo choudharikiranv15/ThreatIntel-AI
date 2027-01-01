@@ -6,6 +6,7 @@ import {
     COVERS,
     lookupSource,
     SOURCE_NAMES,
+    UNREADABLE_ANSWER,
     type LookupOptions,
     type LookupSourceId,
     type SourceResult,
@@ -162,7 +163,8 @@ export function summarise(results: SourceResult[], type?: Indicator["type"], now
         }
 
         if (result.status !== "success" && result.status !== "observed_absence") {
-            summary.notChecked.push(`${name} (${NOT_CHECKED_REASON[result.status] ?? result.status})`);
+            const reason = result.error === UNREADABLE_ANSWER ? "its answer could not be read" : NOT_CHECKED_REASON[result.status] ?? result.status;
+            summary.notChecked.push(`${name} (${reason})`);
             continue;
         }
 
@@ -237,7 +239,15 @@ export function summarise(results: SourceResult[], type?: Indicator["type"], now
 
     const parts: string[] = [];
 
-    parts.push(summary.threatReports.length ? `Reported as malicious or abusive by ${summary.threatReports.join("; ")}.` : "No service reports it as malicious.");
+    // "No service reports it" speaks only for the services that answered.
+    const answered = results.some((result) => result.status === "success" || result.status === "observed_absence");
+
+    parts.push(
+        summary.threatReports.length ? `Reported as malicious or abusive by ${summary.threatReports.join("; ")}.`
+            : !answered ? "No service could be checked, so nothing is known about it yet."
+                : summary.notChecked.length ? "No service that answered reports it as malicious."
+                    : "No service reports it as malicious.",
+    );
     if (summary.lowConfidence.length) parts.push(`Low-confidence signals: ${summary.lowConfidence.join("; ")}.`);
     if (summary.noDetections.length) parts.push(`No detections: ${summary.noDetections.join("; ")}.`);
     if (summary.knownBenign.length) parts.push(`Known benign according to ${summary.knownBenign.join("; ")}.`);
