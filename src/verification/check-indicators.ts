@@ -16,11 +16,20 @@ const SOURCE_PATTERNS: Record<LookupSourceId, RegExp> = {
     virustotal: /\b(virus ?total|VT)\b/i,
 };
 
-const SAFE_CLAIM = /\b(is|are|appears?(?: to be)?|looks?|seems?|considered)\s+(safe|clean|benign|harmless|legitimate|trustworthy|not malicious)\b/i;
+const SAFE_CLAIM = /\b(is|are|appears?(?: to be)?|looks?|seems?|considered)\s+(?:both\s+|all\s+)?(safe|clean|benign|harmless|legitimate|trustworthy|trusted|not malicious)\b/i;
+// Allowing or allowlisting it is a safety claim too (audit A13).
+const SAFE_ACTION = /\b(white-?list(?:ed|ing)?|allow-?list(?:ed|ing)?|safe to (?:allow|unblock|ignore|whitelist|allowlist)|can (?:safely )?be (?:allowed|unblocked|ignored|whitelisted|allowlisted))\b/i;
 // Segments are already single sentences, so the gap may include an indicator's own dots.
-const NEGATED_SAFE = /\b(not|never|cannot|can't|isn't|aren't|no proof|not proof|doesn't mean|does not mean|nor)\b[^\n!?]{0,60}\b(safe|clean|benign|harmless|legitimate|trustworthy)\b/i;
+const NEGATED_SAFE = /\b(not|never|cannot|can't|isn't|aren't|don't|do not|no proof|not proof|doesn't mean|does not mean|nor|neither|avoid|before)\b[^\n!?]{0,60}\b(safe|clean|benign|harmless|legitimate|trustworthy|trusted|white-?list\w*|allow-?list\w*|allowed|unblocked|ignored)\b/i;
+// Where one clause ends and the next, about another indicator, may begin.
+const CLAUSE_BREAK = /,|;|\s+(?:but|while|whereas|although|though|however)\s+/i;
 const RESULT_WORDS = /\b(score|scores|scored|reported|reports?|flagged|listed|clean|confidence|classified|malicious|pulses?|no record|not found|found)\b/i;
 const NOT_CHECKED_WORDS = /\b(not checked|wasn't checked|was not checked|not configured|no api key|unavailable|could not|couldn't|not queried|was not queried|budget|rate.?limit|timed out|skipped)\b/i;
+
+const isSafeClaim = (text: string) => (SAFE_CLAIM.test(text) || SAFE_ACTION.test(text)) && !NEGATED_SAFE.test(text);
+
+const safeFinding = (label: string) =>
+    `${label}: the answer calls it safe or clean, but the lookup only found no reports, which is not proof of safety. Say "no reports" instead.`;
 
 function segments(answer: string): string[] {
     return answer.split(/\n|(?<=[.!?;])\s+/).filter((segment) => segment.trim().length > 0);
@@ -46,6 +55,22 @@ export function checkIndicatorAnswer(answer: string, lookups: LookupPayload[]): 
         const named = lookups.filter((lookup) => lower.includes(lookup.indicator.toLowerCase()));
         const lookup = named.length === 1 ? named[0] : named.length === 0 && lookups.length === 1 ? lookups[0] : undefined;
 
+        /*
+         * Several indicators in one sentence (audit A12): a safety claim is
+         * judged for each indicator in the clause that makes it. Figures are
+         * not: which indicator a number belongs to is not known.
+         */
+        if (named.length > 1) {
+            for (const clause of segment.split(CLAUSE_BREAK)) {
+                if (!isSafeClaim(clause)) continue;
+                const inClause = named.filter((candidate) => clause.toLowerCase().includes(candidate.indicator.toLowerCase()));
+                for (const candidate of inClause) {
+                    if (candidate.summary.knownBenign.length === 0) findings.add(safeFinding(candidate.indicator));
+                }
+            }
+            continue;
+        }
+
         if (!lookup) {
             continue;
         }
@@ -53,10 +78,8 @@ export function checkIndicatorAnswer(answer: string, lookups: LookupPayload[]): 
         const label = lookup.indicator;
 
         /* 1. "Safe" from absence. */
-        if (SAFE_CLAIM.test(segment) && !NEGATED_SAFE.test(segment) && lookup.summary.knownBenign.length === 0) {
-            findings.add(
-                `${label}: the answer calls it safe or clean, but the lookup only found no reports, which is not proof of safety. Say "no reports" instead.`,
-            );
+        if (isSafeClaim(segment) && lookup.summary.knownBenign.length === 0) {
+            findings.add(safeFinding(label));
         }
 
         for (const source of Object.keys(SOURCE_PATTERNS) as LookupSourceId[]) {
@@ -151,6 +174,20 @@ function quotedDetections(segment: string): number | null {
     return detectionCount(segment)?.value ?? null;
 }
 
+/**
+ * The engine total a VirusTotal sentence states: "12/93", "12 of 93", or
+ * "out of 93 engines" (audit A14: only the detection count was checked).
+ */
+export function engineTotal(segment: string): { value: number; index: number } | null {
+    const ratio = segment.match(/\b\d{1,3}(\s*(?:\/|of|out of)\s*)(\d{1,3})\b/i);
+    if (ratio) return { value: Number(ratio[2]), index: (ratio.index ?? 0) + ratio[0].length - ratio[2].length };
+
+    const total = segment.match(/\b(?:of|out of|across|among|from|all)\s+(\d{1,3})\s+(?:security\s+|antivirus\s+)?(?:engines?|vendors?|scanners?)\b/i);
+    if (total) return { value: Number(total[1]), index: (total.index ?? 0) + total[0].indexOf(total[1]) };
+
+    return null;
+}
+
 export function checkVirusTotalCounts(segment: string, facts: Record<string, unknown>, label: string): string | null {
     const quoted = quotedDetections(segment);
 
@@ -159,8 +196,16 @@ export function checkVirusTotalCounts(segment: string, facts: Record<string, unk
     }
 
     const actual = /\bsuspicious\b/i.test(segment) && !/\bmalicious\b/i.test(segment) ? Number(facts.suspicious ?? 0) : Number(facts.malicious ?? 0);
+    const engines = typeof facts.engines === "number" && facts.engines > 0 ? facts.engines : null;
+    const total = engineTotal(segment);
 
-    return quoted === actual ? null : `${label}: the answer gives ${quoted} VirusTotal detections, but the lookup returned ${actual} of ${facts.engines ?? "?"} engines.`;
+    if (quoted !== actual) {
+        return `${label}: the answer gives ${quoted} VirusTotal detections, but the lookup returned ${actual} of ${facts.engines ?? "?"} engines.`;
+    }
+
+    return engines !== null && total !== null && total.value !== engines
+        ? `${label}: the answer gives ${quoted} VirusTotal detections of ${total.value} engines, but the lookup returned ${actual} of ${engines} engines.`
+        : null;
 }
 
 /** The full lookups behind an alert triage, from the tool result's details. */

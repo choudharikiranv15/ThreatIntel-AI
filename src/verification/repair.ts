@@ -7,7 +7,7 @@ import type { LookupSourceId } from "../lookup/sources.js";
 import type { InvestigationView } from "../tool-result.js";
 import { checkAnswer } from "./check-answer.js";
 import { checkEmailAnswer } from "./check-email.js";
-import { checkIndicatorAnswer, detectionCount } from "./check-indicators.js";
+import { checkIndicatorAnswer, detectionCount, engineTotal } from "./check-indicators.js";
 
 /*
  * Deterministic repair of an answer the evidence check found wrong (QA suite
@@ -191,7 +191,7 @@ function repairSentence(sentence: string, found: Finding[], evidence: Evidence, 
             continue;
         }
 
-        if ((m = f.match(/^(.+?): the answer gives (\d+) VirusTotal detections, but the lookup returned/))) {
+        if ((m = f.match(/^(.+?): the answer gives (\d+) VirusTotal detections(?: of \d+ engines)?, but the lookup returned/))) {
             const [, indicator, claimed] = m;
             const facts = sourceFacts(evidence.lookups.find((l) => l.indicator === indicator), "virustotal");
             const suspiciousOnly = /\bsuspicious\b/i.test(text) && !/\bmalicious\b/i.test(text);
@@ -212,10 +212,19 @@ function repairSentence(sentence: string, found: Finding[], evidence: Evidence, 
 
             if (!quoted) return remove(finding);
 
-            text = quoted.ratio
-                ? text.replace(ratio, (_, _n, sep, total) => `${actual}${sep}${engines ?? total}`)
-                : text.slice(0, quoted.index) + text.slice(quoted.index).replace(/^\d{1,3}/, String(actual));
-            changes.push({ kind: "corrected", category: "indicator", text: `${indicator}: VirusTotal detections ${claimed} → ${actual}${engines ? ` of ${engines} engines` : ""}, from the VirusTotal result.` });
+            const statedTotal = engineTotal(text);
+            const claimedTotal = statedTotal && engines && String(statedTotal.value) !== engines ? ` of ${statedTotal.value}` : "";
+
+            if (quoted.ratio) {
+                text = text.replace(ratio, (_, _n, sep, total) => `${actual}${sep}${engines ?? total}`);
+            } else {
+                // The stated engine total first, so the detection count's position still holds.
+                if (claimedTotal && statedTotal && statedTotal.index > quoted.index) {
+                    text = text.slice(0, statedTotal.index) + text.slice(statedTotal.index).replace(/^\d{1,3}/, engines as string);
+                }
+                text = text.slice(0, quoted.index) + text.slice(quoted.index).replace(/^\d{1,3}/, String(actual));
+            }
+            changes.push({ kind: "corrected", category: "indicator", text: `${indicator}: VirusTotal detections ${claimed}${claimedTotal} → ${actual}${engines ? ` of ${engines} engines` : ""}, from the VirusTotal result.` });
             continue;
         }
 

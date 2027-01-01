@@ -27,6 +27,7 @@ import {
 import { buildLookupTool, lookupSettings } from "../src/lookup/tool.js";
 import { MAX_TOOL_RESULT_CHARS } from "../src/tool-result.js";
 import { checkIndicatorAnswer } from "../src/verification/check-indicators.js";
+import { repairAnswer } from "../src/verification/repair.js";
 
 function assert(condition: unknown, message: string): asserts condition {
     if (!condition) {
@@ -564,6 +565,36 @@ function testGate(): void {
     assert(checkIndicatorAnswer("VirusTotal: 20 of 92 engines flag opmanager.pro as malicious.", [vtDomain]).some((f) => /20 VirusTotal detections/.test(f)), "a misquoted VirusTotal count is flagged");
     assert(checkIndicatorAnswer("VirusTotal: 11 of 92 engines flag opmanager.pro as malicious.", [vtDomain]).length === 0, "a correct VirusTotal count passes");
     assert(checkIndicatorAnswer("VirusTotal shows 1 engine rating opmanager.pro suspicious.", [vtDomain]).length === 0, "the suspicious count is checked against suspicious");
+
+    /* A14: the engine total is checked, not only the detection count. */
+    assert(checkIndicatorAnswer("VirusTotal: 11/70 engines flag opmanager.pro as malicious.", [vtDomain]).some((f) => /11 VirusTotal detections of 70 engines, but the lookup returned 11 of 92/.test(f)), "a wrong engine total is flagged");
+    assert(checkIndicatorAnswer("VirusTotal shows 11 detections out of 70 engines for opmanager.pro, all malicious.", [vtDomain]).some((f) => /of 70 engines/.test(f)), "a wrong total in words is flagged");
+    assert(checkIndicatorAnswer("VirusTotal: 11/92 engines flag opmanager.pro as malicious.", [vtDomain]).length === 0, "the right total passes");
+
+    const vtEvidence = { views: [], lookups: [vtDomain], emails: [] };
+    const ratioFix = repairAnswer("VirusTotal: 11/70 engines flag opmanager.pro as malicious.", vtEvidence as never);
+    assert(ratioFix.text === "VirusTotal: 11/92 engines flag opmanager.pro as malicious." && ratioFix.changes.some((c) => /detections 11 of 70 → 11 of 92 engines/.test(c.text)), `a wrong total is corrected from the result: ${ratioFix.text} ${JSON.stringify(ratioFix.changes)}`);
+    const wordsFix = repairAnswer("VirusTotal shows 20 detections out of 70 engines for opmanager.pro, all malicious.", vtEvidence as never);
+    assert(wordsFix.text === "VirusTotal shows 11 detections out of 92 engines for opmanager.pro, all malicious.", `both figures in words are corrected: ${wordsFix.text}`);
+
+    /* A12: a safety claim about several indicators at once is judged for each. */
+    const other = payload([result("otx", parseOtx(fixture("otx-none.json")))], "185.220.101.47");
+    const google = payload([result("otx", parseOtx(fixture("otx-ip-benign.json")))], "8.8.8.8");
+    const both = checkIndicatorAnswer("194.127.178.21 and 185.220.101.47 are both clean.", [quiet, other]);
+    assert(both.length === 2 && both.some((f) => f.startsWith("194.127.178.21")) && both.some((f) => f.startsWith("185.220.101.47")), `a grouped safety claim is flagged for each: ${both.join(" | ")}`);
+    assert(checkIndicatorAnswer("8.8.8.8 and 185.220.101.47 are benign.", [google, other]).length === 1, "an indicator a service calls benign is not flagged, the other is");
+    const split = checkIndicatorAnswer("8.8.8.8 is clean, but 185.220.101.47 is flagged by AbuseIPDB.", [google, other]);
+    assert(split.length === 0, `a claim is judged only for the indicator in its own clause: ${split.join(" | ")}`);
+    assert(checkIndicatorAnswer("Neither 194.127.178.21 nor 185.220.101.47 is proven safe.", [quiet, other]).length === 0, "a negated grouped claim passes");
+
+    /* A13: allowlisting is a safety claim. */
+    for (const claim of ["You can whitelist 194.127.178.21.", "194.127.178.21 is safe to allow through the firewall.", "194.127.178.21 can be allowlisted.", "194.127.178.21 is trusted."]) {
+        assert(checkIndicatorAnswer(claim, [quiet]).some((f) => /not proof of safety/.test(f)), `allowlisting from absence is flagged: ${claim}`);
+    }
+    for (const fine of ["Do not whitelist 194.127.178.21 on the basis of no reports.", "Before you allowlist 194.127.178.21, check your own logs."]) {
+        assert(checkIndicatorAnswer(fine, [quiet]).length === 0, `advice against allowlisting passes: ${fine}`);
+    }
+    assert(checkIndicatorAnswer("8.8.8.8 can be allowlisted: OTX lists it as a known false positive.", [google]).length === 0, "allowlisting what a service calls benign passes");
 
     const vtMissing = payload([result("virustotal", { status: "not_configured", facts: null })], "opmanager.pro");
 
