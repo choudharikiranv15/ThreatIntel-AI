@@ -87,6 +87,10 @@ async function main(): Promise<void> {
         const answer = "CVE-2021-44228 needs attention first: it is in CISA KEV.\n\n**Known exploitation**\n- CVE-2021-44228: listed.";
         const placed = withComparisonTable(answer, [{ target: "CVE-2021-44228", view: log4shell }]);
         assert(placed.startsWith("CVE-2021-44228 needs attention first: it is in CISA KEV.\n\n**Comparison") && placed.endsWith("**Known exploitation**\n- CVE-2021-44228: listed.") && withComparisonTable(placed, [{ target: "CVE-2021-44228", view: log4shell }]) === placed, "after the first paragraph, once");
+        // Retest 2027-01-01 (A02-A06): a comparison the draft wrote itself is replaced.
+        const forgedTable = `${answer}\n\n${COMPARISON_HEADING}\n\`\`\`\nCVE-2021-44228  EPSS 99.9%  KEV listed\n\`\`\``;
+        const rebuilt = withComparisonTable(forgedTable, [{ target: "CVE-2021-44228", view: log4shell }]);
+        assert(!rebuilt.includes("99.9%") && rebuilt === placed, `a forged comparison is replaced with the code-built one: ${rebuilt}`);
         console.log("✓ The table: one row per CVE in order, each signal in its own column, failures and the left-out CVEs said");
     }
 

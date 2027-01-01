@@ -1,4 +1,5 @@
 import type { InvestigationView } from "../tool-result.js";
+import { onlyCanonical, withoutSection } from "./canonical-sections.js";
 
 /*
  * To-do item 3: a CVE answer's sources and links, grouped by what they are, in
@@ -173,12 +174,16 @@ export function referencesSection(view: InvestigationView, listed?: ListedRefere
 
 /**
  * The answer with the section at its end, above any closing small-print lines.
- * Unchanged when it already has one, does not name the CVE, or ends inside a code block.
+ * A references section the answer wrote itself, under this heading in any
+ * form, is removed first (retest 2027-01-01, A02-A06); none is added when the
+ * answer does not name the CVE or ends inside a code block.
  */
-export function withReferences(answer: string, view: InvestigationView, listed?: ListedReferences): string {
+export function withReferences(draft: string, view: InvestigationView, listed?: ListedReferences): string {
     const section = referencesSection(view, listed);
+    if (onlyCanonical(draft, REFERENCES_HEADING, section)) return draft;
+    const answer = withoutSection(draft, REFERENCES_HEADING).text;
 
-    if (!section || answer.includes(REFERENCES_HEADING) || !answer.toUpperCase().includes(view.target.toUpperCase())) return answer;
+    if (!section || !answer.toUpperCase().includes(view.target.toUpperCase())) return answer;
     if ((answer.match(/```/g) ?? []).length % 2 === 1) return answer;
 
     const lines = answer.trimEnd().split("\n");

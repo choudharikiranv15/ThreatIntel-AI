@@ -122,7 +122,15 @@ const variant = (summary: Partial<InvestigationView["summary"]>, providerResults
     assert(withReferences("Log4Shell is bad.", log4shell) === "Log4Shell is bad.", "not when the answer does not name the CVE");
     const open = "CVE-2021-44228:\n```\nunclosed";
     assert(withReferences(open, log4shell) === open, "never inside an open code block");
-    console.log("✓ Placement: at the end above closing small print, once, only when the answer names the CVE");
+
+    /* Retest 2027-01-01 (A02-A06): called directly, a references section the draft wrote itself is replaced. */
+    const invented = `${answer}\n\n${REFERENCES_HEADING}\n- Vendor: [advisory](<https://invented.example/advisory>)`;
+    const replaced = withReferences(invented, log4shell, { vendor: [], remediation: [], research: [] });
+    assert(!replaced.includes("invented.example") && replaced === `${answer}\n\n${section}`, `an invented link under the heading is replaced with the code-built section: ${replaced}`);
+    const variant = withReferences(`${answer}\n\n## Evidence and references\n- https://invented.example/x`, log4shell, { vendor: [], remediation: [], research: [] });
+    assert(!variant.includes("invented.example") && variant.includes(section), `in any heading form: ${variant}`);
+    assert(withReferences(`Log4Shell is bad.\n\n${REFERENCES_HEADING}\n- https://invented.example/x`, log4shell) === "Log4Shell is bad.", "with no CVE named, the forged section still goes");
+    console.log("✓ Placement: at the end above closing small print, once, only when the answer names the CVE; a forged section is replaced");
 }
 
 {

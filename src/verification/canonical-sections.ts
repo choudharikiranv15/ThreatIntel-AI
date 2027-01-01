@@ -71,6 +71,14 @@ export function withoutSection(answer: string, heading: string): { text: string;
     return { text: removed > 0 ? text : answer, removed };
 }
 
+/**
+ * Whether the answer already carries exactly this code-built section and no
+ * other under its heading: then it is left as it is, so building twice changes nothing.
+ */
+export function onlyCanonical(answer: string, heading: string, section: string | null): boolean {
+    return section !== null && answer.includes(section) && withoutSection(answer.replace(section, ""), heading).removed === 0;
+}
+
 /** Whether the answer carries this heading in any Markdown form. */
 export function hasSection(answer: string, heading: string): boolean {
     const target = bare(heading);
