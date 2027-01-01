@@ -18,13 +18,113 @@ import { ipv4Range, ipv6Scope, isPublicIpv4, mappedIpv4, parseIndicator } from "
 
 export type PiiKind = "EMAILUSER" | "USER" | "HOST" | "IP" | "PHONE" | "NAME";
 
-export type RedactionStats = Partial<Record<PiiKind | "SECRET", number>>;
+export type RedactionStats = Partial<Record<PiiKind | "SECRET" | "ATTACHMENT" | "FIELD", number>>;
 
 const MAX_ENTRIES = 20_000;
 /* Conversations remembered for restoring, and placeholders per conversation. */
 const MAX_SCOPED_SESSIONS = 1_000;
 const MAX_SCOPED_TOKENS = 5_000;
 const SECRET_MARK = "[REDACTED-SECRET]";
+export const ATTACHMENT_NOTE = "[attachment not forwarded: the privacy gateway sends text only; paste the relevant text instead]";
+
+/*
+ * Encoded values (retest 2027-01-01, F07-F10): base64, base64url, hex and
+ * percent-encoding are decoded, within these limits, and redacted like any
+ * text. A value whose decoded text holds nothing to redact stays as it was.
+ */
+const MAX_DECODE_DEPTH = 2;
+const B64_RUN = /(?<![A-Za-z0-9+/_-])[A-Za-z0-9+/_-]{20,8192}={0,2}(?![A-Za-z0-9+/_=-])/g;
+const HEX_RUN = /(?<![0-9A-Za-z])(?:[0-9A-Fa-f]{2}){12,4096}(?![0-9A-Za-z])/g;
+/* A token between spaces and quotes; only those up to 8 KiB with a %XX are decoded. */
+const PCT_TOKEN = /[^\s"'<>`]+/g;
+/* Inline files in text: images, audio, documents. Text data is decoded like base64. */
+const DATA_URI = /\bdata:(?!text\/)[\w.+-]+\/[\w.+-]+(?:;[\w.+-]+=[\w.+-]+)*;base64,[A-Za-z0-9+/=]{16,}/gi;
+/* Credential headers: Authorization with any scheme, and X- headers named for a key or token. Exchange's AuthAs/AuthSource and the authentication results are evidence and stay. */
+const CREDENTIAL_HEADER = /^((?:proxy-)?authorization|x-(?![\w-]*(?:authas|authsource|authmechanism|authentication|auth-?results))[\w-]*(?:auth|token|api-?key|secret|signature|session)[\w-]*)(\s*:[ \t]*)(\S[^\r\n]*)$/gim;
+/* key=value credentials the secret labels leave out: cred=, sig= (signed URLs), x-api-key=. */
+const CREDENTIAL_FIELD = /(?<![\w-])(creds?|credentials?|sig|x[-_]api[-_](?:key|auth|token)|api[-_]auth|sas[-_]?token|jwt)(\s*[:=]\s*)("[^"\n]*"|'[^'\n]*'|[^\s"',;&]+)/gi;
+
+/** Text from decoded bytes, or null when the bytes are not mostly printable text. UTF-16LE (PowerShell -EncodedCommand) too. */
+function printableText(bytes: Buffer): string | null {
+    if (bytes.length < 6) return null;
+
+    let zeros = 0;
+    for (let i = 1; i < bytes.length; i += 2) if (bytes[i] === 0) zeros += 1;
+
+    let text: string;
+
+    if (bytes.length % 2 === 0 && zeros >= (bytes.length / 2) * 0.9) {
+        text = bytes.toString("utf16le");
+    } else {
+        try {
+            text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+        } catch {
+            return null;
+        }
+    }
+
+    const chars = [...text];
+    const printable = chars.filter((c) => (c >= " " && c !== "\x7f") || c === "\n" || c === "\r" || c === "\t").length;
+
+    return chars.length >= 6 && printable / chars.length >= 0.95 ? text : null;
+}
+
+function base64Bytes(run: string): Buffer | null {
+    const body = run.replace(/=+$/, "");
+
+    if (/[-_]/.test(body) && /[+/]/.test(body)) return null;
+    if (body.length % 4 === 1) return null;
+    return Buffer.from(body.replace(/-/g, "+").replace(/_/g, "/"), "base64");
+}
+
+/** Percent-decoding, at most two passes; invalid sequences stay as they are. */
+function percentDecoded(text: string): string {
+    let out = text;
+
+    for (let pass = 0; pass < 2 && /%[0-9A-Fa-f]{2}/.test(out); pass += 1) {
+        out = out.replace(/(?:%[0-9A-Fa-f]{2})+/g, (seq) => {
+            const bytes = Buffer.from(seq.replace(/%/g, ""), "hex");
+            try {
+                return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+            } catch {
+                return seq;
+            }
+        });
+    }
+
+    return out;
+}
+
+function entropy(text: string): number {
+    const counts = new Map<string, number>();
+    for (const c of text) counts.set(c, (counts.get(c) ?? 0) + 1);
+    let bits = 0;
+    for (const n of counts.values()) bits -= (n / text.length) * Math.log2(n / text.length);
+    return bits;
+}
+
+/**
+ * An opaque, random-looking key or token: mixed case and digits, high entropy,
+ * and not an indicator (hashes, GUIDs, Bitcoin addresses).
+ */
+function looksLikeKey(run: string): boolean {
+    const body = run.replace(/=+$/, "");
+
+    if (body.length < 24 || body.length > 256) return false;
+    if (/^PII_/.test(body) || /^[0-9A-Fa-f-]+$/.test(body)) return false;
+    if (/^(?:[13][1-9A-HJ-NP-Za-km-z]{24,34}|bc1[02-9ac-hj-np-z]{11,71})$/.test(body)) return false;
+    if (!/[A-Z]/.test(body) || !/[a-z]/.test(body) || (body.match(/\d/g) ?? []).length < 2) return false;
+
+    // Random characters switch between upper, lower and digits about every other place; CamelCase words rarely do.
+    const classes = body.replace(/[^A-Za-z0-9]/g, "").replace(/[A-Z]/g, "U").replace(/[a-z]/g, "l").replace(/[0-9]/g, "d");
+    let switches = 0;
+    for (let i = 1; i < classes.length; i += 1) if (classes[i] !== classes[i - 1]) switches += 1;
+
+    return entropy(body) >= 4.2 && switches / classes.length >= 0.35;
+}
+
+/* A decoded value shown to the model: one line, no quotes or backslashes to break JSON around it. */
+const inline = (text: string) => text.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/"/g, "'").replace(/\\/g, "/").trim();
 
 export const PLACEHOLDER = /\bPII_(?:EMAILUSER|USER|HOST|IP|PHONE|NAME)_[0-9a-f]{8}\b/g;
 
@@ -118,6 +218,7 @@ export class Redactor {
     private readonly scopes = new Map<string, Set<string>>();
     /* While noting a conversation: the placeholders its own values produced. */
     private minting: Set<string> | null = null;
+    private decodeDepth = 0;
     private terms: RegExp | null = null;
 
     constructor(options: { terms?: string[]; key?: Buffer } = {}) {
@@ -177,20 +278,35 @@ export class Redactor {
     redact(text: string, stats: RedactionStats = {}): string {
         if (!text) return text;
 
-        const count = (kind: PiiKind | "SECRET") => (stats[kind] = (stats[kind] ?? 0) + 1);
+        const count = (kind: PiiKind | "SECRET" | "ATTACHMENT") => (stats[kind] = (stats[kind] ?? 0) + 1);
         const isToken = (s: string) => /^PII_[A-Z]+_[0-9a-f]{8}$/.test(s);
         let out = text;
+
+        /* 0. Inline files go. */
+        out = out.replace(DATA_URI, () => (count("ATTACHMENT"), ATTACHMENT_NOTE));
+
+        out = out.replace(CREDENTIAL_HEADER, (match, label: string, sep: string, value: string) =>
+            value.startsWith(SECRET_MARK) ? match : (count("SECRET"), `${label}${sep}${SECRET_MARK}`),
+        );
+        out = out.replace(CREDENTIAL_FIELD, (match, label: string, sep: string, value: string) =>
+            unquote(value).inner === SECRET_MARK ? match : (count("SECRET"), `${label}${sep}${unquote(value).wrap(SECRET_MARK)}`),
+        );
 
         /* 1. Secrets go first and never come back. */
         for (const pattern of SECRETS) {
             out = out.replace(pattern, (match, label?: string, sep?: string, value?: string) => {
                 // sudo and shell logs: PWD=/home/ubuntu is the working directory, not a password (QA 2026-12-10).
                 if (typeof label === "string" && /^pwd$/i.test(label) && typeof value === "string" && /^(?:\\?["'])?(?:\/|~|[A-Za-z]:\\)/.test(value)) return match;
+                // Already removed, inside a decoded value.
+                if (typeof value === "string" && unquote(value).inner.startsWith(SECRET_MARK)) return match;
                 count("SECRET");
                 // The value's quotes stay, so JSON stays JSON.
                 return typeof sep === "string" && typeof label === "string" && typeof value === "string" && !/^(Bearer|Basic)$/.test(label) ? `${label}${sep}${unquote(value).wrap(SECRET_MARK)}` : SECRET_MARK;
             });
         }
+
+        /* 1b. Encoded values left over are decoded and redacted like the rest. */
+        if (this.decodeDepth < MAX_DECODE_DEPTH) out = this.redactEncoded(out, stats, () => count("SECRET"));
 
         /* 2. Named people and other configured terms. */
         if (this.terms) {
@@ -307,6 +423,57 @@ export class Redactor {
         return this.placeholder("HOST", inner);
     }
 
+    /** The decoded text redacted, or null when there was nothing in it to redact. */
+    private decodedRedacted(decoded: string, stats: RedactionStats): string | null {
+        this.decodeDepth += 1;
+        try {
+            const redacted = this.redact(decoded, stats);
+
+            return redacted !== decoded ? redacted : null;
+        } finally {
+            this.decodeDepth -= 1;
+        }
+    }
+
+    private redactEncoded(text: string, stats: RedactionStats, secret: () => void): string {
+        let out = text;
+
+        if (out.includes("%")) {
+            out = out.replace(PCT_TOKEN, (match) => {
+                if (match.length > 8192 || !/%[0-9A-Fa-f]{2}/.test(match)) return match;
+                const decoded = percentDecoded(match);
+
+                return decoded === match ? match : (this.decodedRedacted(decoded, stats) ?? match);
+            });
+        }
+
+        out = out.replace(B64_RUN, (match) => {
+            if (match.startsWith("PII_") || match.includes(SECRET_MARK)) return match;
+            const bytes = base64Bytes(match);
+            const decoded = bytes ? printableText(bytes) : null;
+
+            if (decoded !== null) {
+                const redacted = this.decodedRedacted(decoded, stats);
+
+                return redacted === null ? match : `[decoded base64, redacted: ${inline(redacted)}]`;
+            }
+
+            if (looksLikeKey(match)) {
+                secret();
+                return SECRET_MARK;
+            }
+
+            return match;
+        });
+
+        return out.replace(HEX_RUN, (match) => {
+            const decoded = printableText(Buffer.from(match, "hex"));
+            const redacted = decoded === null ? null : this.decodedRedacted(decoded, stats);
+
+            return redacted === null ? match : `[decoded hex, redacted: ${inline(redacted)}]`;
+        });
+    }
+
     /** Puts the real values back, for a reply posted where the data came from. */
     restore(text: string): string {
         return text ? text.replace(PLACEHOLDER, (token) => this.originals.get(token) ?? token) : text;
@@ -362,13 +529,49 @@ export class Redactor {
 
 const SKIP_KEYS = new Set(["role", "tool_call_id", "id", "type", "name", "model"]);
 
-/* Request settings that carry no conversation; every other top-level field is redacted. */
+/* Request settings that carry no conversation: forwarded as they are. */
 const SETTINGS_KEYS = new Set([
     "model", "models", "tools", "tool_choice", "parallel_tool_calls", "temperature", "top_p", "top_k", "max_tokens",
     "max_completion_tokens", "max_output_tokens", "stream", "stream_options", "response_format", "reasoning",
     "reasoning_effort", "include_reasoning", "seed", "stop", "n", "frequency_penalty", "presence_penalty",
     "repetition_penalty", "logprobs", "top_logprobs", "logit_bias", "provider", "transforms", "route", "usage",
+    "store", "service_tier", "prompt_cache_retention", "include", "chat_template_kwargs", "enable_thinking", "thinking",
+    "modalities", "verbosity", "text", "generationConfig", "generation_config", "safetySettings", "safety_settings", "toolConfig", "tool_config",
 ]);
+
+/* The conversation, in each request format: redacted. Every other top-level field (user, metadata, prompt_cache_key, ...) is dropped. */
+const CONVERSATION_KEYS = new Set(["messages", "contents", "system", "system_instruction", "systemInstruction", "input", "instructions", "prompt", "prediction"]);
+
+/* Parts that are not text: an image, audio or a file cannot be redacted, so it is not forwarded. */
+const MEDIA_TYPES = new Set(["image_url", "input_image", "image", "input_audio", "audio", "file", "input_file", "video", "video_url", "document"]);
+const MEDIA_KEYS = ["image_url", "input_audio", "inline_data", "inlineData", "file_data", "fileData"];
+
+/** Drops each message's author name and replaces non-text parts with a note (retest 2027-01-01, F07-F10). */
+function withoutAuthorsOrMedia(value: unknown, stats: RedactionStats): unknown {
+    if (Array.isArray(value)) return value.map((item) => withoutAuthorsOrMedia(item, stats));
+    if (!value || typeof value !== "object") return value;
+
+    const record = value as Record<string, unknown>;
+
+    if ((typeof record.type === "string" && MEDIA_TYPES.has(record.type)) || MEDIA_KEYS.some((key) => key in record)) {
+        stats.ATTACHMENT = (stats.ATTACHMENT ?? 0) + 1;
+        return "type" in record ? { type: "text", text: ATTACHMENT_NOTE } : { text: ATTACHMENT_NOTE };
+    }
+
+    const out: Record<string, unknown> = {};
+
+    for (const [key, item] of Object.entries(record)) {
+        // A tool message's name is the tool's; anyone else's is the person's.
+        if (key === "name" && typeof record.role === "string" && record.role !== "tool" && record.role !== "function") {
+            stats.FIELD = (stats.FIELD ?? 0) + 1;
+            continue;
+        }
+
+        out[key] = withoutAuthorsOrMedia(item, stats);
+    }
+
+    return out;
+}
 
 function redactValue(value: unknown, redactor: Redactor, stats: RedactionStats, key?: string): unknown {
     // A field named for a secret, an account or a host: its value goes, whatever it looks like.
@@ -427,18 +630,22 @@ export function noteConversation(redactor: Redactor, sessionKey: string | undefi
 
 /**
  * Redacts a model request body: every message (system, user, assistant, tool),
- * including tool-call arguments, and every other field that is not a known
- * setting, so a request format with its conversation under another name
- * (Gemini's contents, for one) is still redacted. Tool definitions, the model
- * and sampling settings are left as they are.
+ * including tool-call arguments, in each known request format (Gemini's
+ * contents, for one). Tool definitions, the model and sampling settings are
+ * left as they are; any other field, such as user, metadata or a cache key,
+ * is dropped, and so are message author names and parts that are not text.
  */
 export function redactRequestBody(body: Record<string, unknown>, redactor: Redactor): { body: Record<string, unknown>; stats: RedactionStats } {
     const stats: RedactionStats = {};
-    const out: Record<string, unknown> = { ...body };
+    const out: Record<string, unknown> = {};
 
-    for (const field of Object.keys(out)) {
-        if (!SETTINGS_KEYS.has(field)) {
-            out[field] = redactValue(out[field], redactor, stats, field);
+    for (const [field, value] of Object.entries(body)) {
+        if (SETTINGS_KEYS.has(field)) {
+            out[field] = value;
+        } else if (CONVERSATION_KEYS.has(field)) {
+            out[field] = redactValue(withoutAuthorsOrMedia(value, stats), redactor, stats, field);
+        } else {
+            stats.FIELD = (stats.FIELD ?? 0) + 1;
         }
     }
 

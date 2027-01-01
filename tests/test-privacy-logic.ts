@@ -523,6 +523,85 @@ function testFinishReasons(): void {
     console.log("✓ The gateway logs why the model stopped and how many tokens it wrote, never the content");
 }
 
+/*
+ * Retest 2027-01-01 (F07-F10), reproduced live the same day: a base64-encoded
+ * password reached the provider and the model decoded it. Checked here at the
+ * provider: encoded and opaque secrets, author metadata and non-text parts.
+ */
+async function testGatewayEncoded(): Promise<void> {
+    const received: string[] = [];
+    const upstream = await listen((req, res) => {
+        let body = "";
+
+        req.on("data", (c) => (body += c));
+        req.on("end", () => {
+            received.push(body);
+            res.writeHead(200, { "content-type": "application/json" });
+            res.end('{"choices":[]}');
+        });
+    });
+    const handler = createGatewayHandler({ port: 0, maxBodyBytes: 262_144, upstreams: { test: `http://127.0.0.1:${upstream.port}/v1` } }, new Redactor(), { info: () => undefined, warn: () => undefined });
+    const gateway = await listen((req, res) => void handler(req, res));
+    const b64 = (text: string, encoding: BufferEncoding = "utf8") => Buffer.from(text, encoding).toString("base64");
+    // Synthetic, and built here so no scanner mistakes the source for a real key.
+    const opaque = ["q7Vb/3kLx9Pz", "+T2mWc8RfJ0h", "N5dYs1GaE4uKo6Ri"].join("");
+    const base62 = "Zt4Qm9LpX2vB7nKc1RyW8dHs3FjG6aTe";
+    const sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+
+    try {
+        const text = [
+            `hidden field data-x="${b64("password=Synth-Pass-Zq81x")}"`,
+            `url-safe ${b64("api_key=SynthKey-77aa").replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_")}`,
+            `hex ${Buffer.from("secret=SynthHex-42").toString("hex")}`,
+            "form body: cred%3Dsynth-pass-Zq81x&next=%2Fhome",
+            `powershell -enc ${b64("net use \\\\fs01.corp.local\\share /user:CORP\\jdoe", "utf16le")}`,
+            "X-Api-Auth: c3ludGgtc2VjcmV0LUFCQzEyMy1ub3QtcmVhbA==",
+            "Authorization: Token synthtoken123456",
+            `stray keys ${opaque} and ${base62}`,
+            "screenshot data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk",
+            `evidence: ${sha256} 9f8c2a7e-1b3d-4c5e-8f9a-0b1c2d3e4f50 1A1zP1eP5QGefi2DMPTfTL5SMv7DivfNa 185.220.101.47 SecurityEventLogsTable2024`,
+            "Authentication-Results: spf=pass smtp.mailfrom=example.com; dkim=pass header.d=example.com",
+        ].join("\n");
+
+        await fetch(`http://127.0.0.1:${gateway.port}/test/chat/completions`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+                model: "m",
+                store: false,
+                user: "jane.doe@corp.example",
+                metadata: { employee: "Jane Doe" },
+                prompt_cache_key: "agent:main:discord:channel:synth",
+                safety_identifier: "jane-doe-synth",
+                messages: [
+                    { role: "system", content: "You are a SOC assistant." },
+                    { role: "user", name: "jane.doe.synth", content: [{ type: "text", text }, { type: "image_url", image_url: { url: "data:image/png;base64,iVBORw0KGgo=" } }, { type: "input_audio", input_audio: { data: "UklGRg==", format: "wav" } }] },
+                    { role: "assistant", content: null, tool_calls: [{ id: "call_1", type: "function", function: { name: "threatintel_lookup_indicator", arguments: JSON.stringify({ indicator: "185.220.101.47" }) } }] },
+                    { role: "tool", tool_call_id: "call_1", name: "threatintel_lookup_indicator", content: "no record" },
+                ],
+                contents: [{ role: "user", parts: [{ text: "see attached" }, { inlineData: { mimeType: "image/png", data: "iVBORw0KGgo=" } }] }],
+            }),
+        });
+
+        const got = received[0] ?? "";
+        const sent = JSON.parse(got) as Record<string, unknown>;
+        const secrets = ["Synth-Pass-Zq81x", "cGFzc3dvcmQ9", "SynthKey-77aa", "SynthHex-42", "synth-pass-Zq81x", "c3ludGgtc2VjcmV0", "synthtoken123456", opaque, base62, "fs01.corp.local", "jdoe", "iVBORw0KGgo", "UklGRg", "jane", "Jane", "agent:main"];
+
+        assert(received.length === 1, "the request is still forwarded");
+        assert(secrets.every((v) => !got.includes(v)), `no encoded or opaque secret, author or attachment reaches the provider: ${secrets.filter((v) => got.includes(v)).join(", ")}`);
+        assert(!("user" in sent) && !("metadata" in sent) && !("prompt_cache_key" in sent) && !("safety_identifier" in sent) && sent.store === false, "author and cache fields are dropped; settings are kept");
+        assert(got.includes("[decoded base64, redacted: net use") && got.includes("PII_HOST_") && got.includes("PII_USER_"), "an encoded command keeps its meaning with its values redacted");
+        assert(got.includes("attachment not forwarded") && !got.includes('"image_url"') && !got.includes('"input_audio"') && !got.includes("inlineData"), "non-text parts are replaced with a note");
+        assert([sha256, "9f8c2a7e-1b3d-4c5e-8f9a-0b1c2d3e4f50", "1A1zP1eP5QGefi2DMPTfTL5SMv7DivfNa", "185.220.101.47", "SecurityEventLogsTable2024", "Authentication-Results: spf=pass", "next=/home"].every((v) => got.includes(v)), "hashes, GUIDs, wallets, public IPs, table names and authentication results reach the provider unchanged");
+        assert(got.includes('"name":"threatintel_lookup_indicator"') && (got.match(/threatintel_lookup_indicator/g) ?? []).length === 2, "tool names, in the call and in the tool message, are kept");
+    } finally {
+        gateway.server.close();
+        upstream.server.close();
+    }
+
+    console.log("✓ Through the gateway: encoded and opaque secrets, author metadata and attachments never reach the provider");
+}
+
 async function main(): Promise<void> {
     testFinishReasons();
     testSocEvidenceKept();
@@ -533,6 +612,7 @@ async function main(): Promise<void> {
     testStructuredBody();
     await testGateway();
     await testGatewayStructured();
+    await testGatewayEncoded();
     await testReplies();
     console.log("PII protection logic tests PASSED");
 }
