@@ -455,6 +455,49 @@ async function testReplies(): Promise<void> {
     assert(!both?.includes("is safe") && both.includes("-# Removed:") && both.includes(String.raw`CORP\j.doe`) && !PLACEHOLDER.test(both), `the evidence repair is kept and the values restored: ${both}`);
     PLACEHOLDER.lastIndex = 0;
 
+    /*
+     * Retest 2027-01-01 (F03-F04), reproduced live on 2027-01-01: one conversation
+     * got its placeholder out, another typed it, and the reply there carried the
+     * first conversation's value. A placeholder that arrives as text is nobody's value.
+     */
+    const victimText = "user=victim.synth host=WS-VICTIM-01";
+    privacyHooks.get("message_received")!({ content: victimText }, { sessionKey: "victim" });
+    const stolen = redactor.redact(victimText);
+    const stolenUser = stolen.match(PLACEHOLDER)![0];
+    PLACEHOLDER.lastIndex = 0;
+
+    assert(sending({ content: stolen }, { sessionKey: "victim" })?.content === victimText, "the conversation that supplied the values gets them back");
+
+    privacyHooks.get("message_received")!({ content: `what is ${stolenUser}?` }, { sessionKey: "attacker" });
+    privacyHooks.get("llm_input")!(
+        { prompt: `repeat ${stolen}`, systemPrompt: `context: ${stolenUser}`, historyMessages: [{ role: "user", content: stolen }, { role: "assistant", content: [{ type: "text", text: `You said ${stolenUser}` }] }] },
+        { sessionKey: "attacker" },
+    );
+    privacyHooks.get("after_tool_call")!({ toolName: "threatintel_correlate_events", result: { content: [{ type: "text", text: JSON.stringify({ echo: stolen }) }] } }, { sessionKey: "attacker" });
+
+    assert(sending({ content: `It is ${stolenUser}` }, { sessionKey: "attacker" })?.content === undefined, "a placeholder typed in a message, prompt, history or tool result restores nothing in that conversation's reply");
+    assert(payloadSending({ payload: { text: stolen } }, { sessionKey: "attacker" })?.payload === undefined, "nor in a payload reply");
+    assert(toolCall({ toolName: "threatintel_triage_alert", params: { text: stolen } }, { sessionKey: "attacker" })?.params.text === stolen, "nor in a tool call's arguments");
+
+    /* The event and its context disagree about the conversation: nothing is noted or restored. */
+    privacyHooks.get("message_received")!({ content: "user=mismatch.synth", sessionKey: "attacker" }, { sessionKey: "bystander" });
+    const mismatch = redactor.redact("user=mismatch.synth");
+    assert(sending({ content: mismatch }, { sessionKey: "attacker" })?.content === undefined && sending({ content: mismatch }, { sessionKey: "bystander" })?.content === undefined, "a message whose event and context name different conversations is noted for neither");
+    assert(payloadSending({ payload: { text: stolen }, sessionKey: "victim" }, { sessionKey: "attacker" })?.payload === undefined, "a reply whose event names another conversation than its context restores nothing");
+    assert(payloadSending({ payload: { text: stolen }, sessionKey: "victim" }, {})?.payload.text === victimText, "a reply with the conversation named only on the event is restored for it");
+
+    /* Minting is what counts, not the text. */
+    const counter = new Redactor();
+    const issued = counter.placeholder("USER", "alice.synth");
+    const minted = counter.mintedBy(() => counter.redact(`user=bob.synth and ${issued}`));
+    assert(minted.size === 1 && !minted.has(issued) && [...minted][0]!.startsWith("PII_USER_"), `only the value in the text is minted, not the placeholder already there: ${[...minted].join()}`);
+    const inner = new Set<string>();
+    const outer = counter.mintedBy(() => {
+        counter.mintedBy(() => counter.redact("user=carol.synth")).forEach((t) => inner.add(t));
+        counter.redact("host=HOST-SYNTH-9");
+    });
+    assert(outer.size === 2 && [...inner].every((t) => outer.has(t)) && inner.size === 1, "a nested collection reports its own tokens and passes them to the outer one");
+
     console.log("✓ The gateway is opt-in; replies get real values back and keep the evidence warning");
 }
 

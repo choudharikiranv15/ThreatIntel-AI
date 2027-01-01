@@ -12,6 +12,7 @@ import {
     mentionsInvestigated,
 } from "./check-answer.js";
 import { recordHeaderAnalysis, recordInvestigation, recordLookup } from "../memory/case-note.js";
+import { trustedSession } from "../privacy/session.js";
 import { checkEmailAnswer, extractHeaderAnalysis } from "./check-email.js";
 import { checkIndicatorAnswer, extractLookup, extractTriageLookups } from "./check-indicators.js";
 import {
@@ -930,7 +931,7 @@ export function registerAnswerGate(
     }
 
     api.on("message_sending", (event, context) => {
-        const content = safeDeliver(event.content, context.sessionKey);
+        const content = safeDeliver(event.content, trustedSession(context));
 
         return content ? { content } : undefined;
     });
@@ -942,7 +943,7 @@ export function registerAnswerGate(
             return undefined;
         }
 
-        const out = safeDeliver(text, event.sessionKey ?? context.sessionKey);
+        const out = safeDeliver(text, trustedSession(context, event));
 
         return out
             ? { payload: { ...event.payload, text: out } }

@@ -3,6 +3,7 @@ import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
 import { createPrivacyGatewayService, upstreamsFrom, type GatewaySettings } from "./gateway.js";
 import { DEFAULT_LIMITS, Governor, type ModelLimit } from "./governor.js";
 import { noteConversation, PLACEHOLDER, Redactor } from "./redact.js";
+import { trustedSession } from "./session.js";
 
 /*
  * PII protection for the AI provider. The gateway redacts every request; the
@@ -61,7 +62,7 @@ function restoreParams(value: unknown, redactor: Redactor, sessionKey: string | 
 }
 
 type ScopeContext = { sessionKey?: string; sessionId?: string } | undefined;
-const sessionOf = (context: ScopeContext, event?: { sessionKey?: string }) => event?.sessionKey ?? context?.sessionKey ?? context?.sessionId;
+const sessionOf = (context: ScopeContext, event?: { sessionKey?: string }) => trustedSession(context, event);
 
 /*
  * Only this plugin's own tools get real values back: they run on this

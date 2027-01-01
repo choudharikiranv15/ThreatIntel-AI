@@ -116,6 +116,8 @@ export class Redactor {
     private readonly originals = new Map<string, string>();
     /* The placeholders each conversation's own input produced: the only ones its replies get back. */
     private readonly scopes = new Map<string, Set<string>>();
+    /* While noting a conversation: the placeholders its own values produced. */
+    private minting: Set<string> | null = null;
     private terms: RegExp | null = null;
 
     constructor(options: { terms?: string[]; key?: Buffer } = {}) {
@@ -148,7 +150,28 @@ export class Redactor {
             this.originals.set(token, value);
         }
 
+        this.minting?.add(token);
         return token;
+    }
+
+    /**
+     * The placeholders issued for real values while fn runs. A placeholder that
+     * was already in the text is not one of them: typing or pasting one is not
+     * supplying its value.
+     */
+    mintedBy(fn: () => unknown): Set<string> {
+        const outer = this.minting;
+        const minted = new Set<string>();
+
+        this.minting = minted;
+        try {
+            fn();
+        } finally {
+            this.minting = outer;
+        }
+
+        minted.forEach((token) => outer?.add(token));
+        return minted;
     }
 
     redact(text: string, stats: RedactionStats = {}): string {
@@ -390,14 +413,16 @@ function redactValue(value: unknown, redactor: Redactor, stats: RedactionStats, 
 /**
  * Notes the placeholders a conversation's own content produces (any shape:
  * text, messages, tool results), so its replies may get those values back.
+ * Only placeholders issued for real values in that content count: one that
+ * arrives as text (typed, pasted, or left in the history by a reply that
+ * withheld it) unlocks nothing (retest 2027-01-01, F03-F04).
  */
 export function noteConversation(redactor: Redactor, sessionKey: string | undefined, content: unknown): void {
     if (!sessionKey || content === undefined || content === null) return;
 
-    const redacted = typeof content === "string" ? redactor.redact(content) : JSON.stringify(redactValue(content, redactor, {}));
-    const tokens = redacted.match(PLACEHOLDER);
+    const minted = redactor.mintedBy(() => (typeof content === "string" ? redactor.redact(content) : redactValue(content, redactor, {})));
 
-    if (tokens) redactor.addToScope(sessionKey, tokens);
+    if (minted.size > 0) redactor.addToScope(sessionKey, minted);
 }
 
 /**
