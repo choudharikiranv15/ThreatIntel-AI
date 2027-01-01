@@ -39,8 +39,7 @@ import { COMPLETION_INSTRUCTION, cutOff } from "./cut-off.js";
 import { hasLogAnswerProblems, logAnswerProblems } from "./log-structure.js";
 import { INTERNALS_REFUSAL } from "./disclosure-guard.js";
 import { withoutLinkPreviews } from "./link-previews.js";
-
-const TECHNIQUE_ID = /\bT1\d{3}(?:\.\d{3})?\b/g;
+import { technique } from "../attack/attack.js";
 
 /**
  * ATT&CK technique IDs an answer states as fact that no tool result in the
@@ -50,6 +49,55 @@ const TECHNIQUE_ID = /\bT1\d{3}(?:\.\d{3})?\b/g;
  */
 export function unsupportedTechniques(answer: string, seen: ReadonlySet<string> | undefined): Array<{ category: AccuracyCategory; text: string }> {
     return unlabelledTechniques(answer, seen).slice(0, 3).map(techniqueFinding);
+}
+
+/*
+ * The tools whose results state ATT&CK techniques from a source: lookups (and
+ * triage and log analysis, which carry lookups) give the techniques a threat
+ * report names, checked against MITRE's data; a feed search gives those the
+ * feed extracted from its sources.
+ */
+const ATTACK_TOOLS = new Set([
+    "threatintel_lookup_indicator",
+    "threatintel_triage_alert",
+    "threatintel_correlate_events",
+    "threatintel_search_feed",
+]);
+const ATTACK_FIELDS = new Set(["attack", "attackTechniques"]);
+
+/**
+ * The ATT&CK technique IDs a tool result states as a source's, read only from
+ * the fields those tools fill and only if MITRE's data has them. An ID that
+ * merely appears in a tool's text (an echoed alert, an article title, another
+ * tool's output) grounds nothing (audit E02).
+ */
+export function groundedTechniques(toolName: string, result: unknown): string[] {
+    if (!ATTACK_TOOLS.has(toolName)) return [];
+
+    const found = new Set<string>();
+    const walk = (value: unknown, depth: number): void => {
+        if (depth > 8 || found.size >= 200 || typeof value !== "object" || value === null) return;
+
+        if (Array.isArray(value)) {
+            value.slice(0, 500).forEach((item) => walk(item, depth + 1));
+            return;
+        }
+
+        for (const [key, inner] of Object.entries(value)) {
+            if (ATTACK_FIELDS.has(key) && Array.isArray(inner)) {
+                for (const entry of inner.slice(0, 50)) {
+                    const id = typeof entry === "string" ? entry : typeof entry === "object" && entry !== null ? (entry as { id?: unknown }).id : undefined;
+                    if (typeof id === "string" && technique(id)) found.add(id);
+                }
+            } else {
+                walk(inner, depth + 1);
+            }
+        }
+    };
+
+    walk(readPayload(result), 0);
+
+    return [...found];
 }
 
 const TOOL_NAMES = new Set([
@@ -607,9 +655,9 @@ export function registerAnswerGate(
             touch(toolRuns, sessionKey, event.runId ?? context.runId ?? true, MAX_SESSIONS);
             const text = toolText(event.result);
 
-            const ids = text.match(TECHNIQUE_ID);
+            const ids = groundedTechniques(event.toolName, event.result);
 
-            if (ids) {
+            if (ids.length > 0) {
                 const seen = techniquesSeen.get(sessionKey) ?? new Set<string>();
                 ids.forEach((id) => seen.add(id));
                 touch(techniquesSeen, sessionKey, seen, MAX_SESSIONS);

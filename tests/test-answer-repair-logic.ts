@@ -18,7 +18,7 @@ import { correlateEvents, NO_CONFIRMED_PAIR } from "../src/timeline/correlate.js
 import type { LookupSourceId, SourceResult } from "../src/lookup/sources.js";
 import type { InvestigationView } from "../src/tool-result.js";
 import type { AccuracyEvent } from "../src/verification/accuracy-log.js";
-import { refusalOnly, registerAnswerGate, securitySubject, UNCHECKED_NOTE, unsupportedTechniques } from "../src/verification/answer-gate.js";
+import { groundedTechniques, refusalOnly, registerAnswerGate, securitySubject, UNCHECKED_NOTE, unsupportedTechniques } from "../src/verification/answer-gate.js";
 import { INTERNALS_REFUSAL } from "../src/verification/disclosure-guard.js";
 import { addKnownIndicators, checkIndicatorIntegrity, repairAnswer, UNVERIFIED_MARK, type Evidence, type KnownIndicators } from "../src/verification/repair.js";
 import { checkCorrelationStatus, correlationReturned, NO_STATUS_LINE, NO_STATUS_MARK } from "../src/verification/correlation-status.js";
@@ -843,7 +843,29 @@ if (failures.length > 0) {
     assert(failing.warnings.some((w) => /evidence check failed at delivery \(Error\)/.test(w)) && failing.warnings.every((w) => !w.includes("10.1.2.3")), `logged by error type, never its text: ${failing.warnings.join(" | ")}`);
 }
 
+/* E02: an ATT&CK ID grounds an answer only when a source-stating tool field gives it. */
+{
+    const asText = (payload: unknown) => ({ content: [{ type: "text", text: JSON.stringify(payload) }] });
+    const otxLookup = { indicator: "evil.com", summary: { attack: [{ id: "T1566.002", name: "Spearphishing Link", reports: 2 }] }, sources: [] };
+
+    assert(groundedTechniques("threatintel_lookup_indicator", asText(otxLookup)).join() === "T1566.002", "a lookup's MITRE-checked technique is grounded");
+    assert(groundedTechniques("threatintel_search_feed", asText({ results: [{ title: "Campaign uses T1190", attackTechniques: ["T1059.001", "T9999"] }] })).join() === "T1059.001", "a feed search's extracted technique is grounded; its title and unknown IDs are not");
+    assert(groundedTechniques("threatintel_triage_alert", asText({ alert: "analyst note: T1078 seen", lookups: [otxLookup] })).join() === "T1566.002", "triage grounds only its lookups' techniques, never the echoed alert text");
+    assert(groundedTechniques("threatintel_health_report", asText({ note: "T1078", attack: [{ id: "T1078" }] })).length === 0, "an unrelated tool's text or fields ground nothing");
+    assert(groundedTechniques("threatintel_lookup_indicator", asText({ notes: ["Reports often cite T1078 Valid Accounts."], summary: { attack: [] } })).length === 0, "an ID in a lookup's prose grounds nothing");
+    assert(groundedTechniques("web_fetch", "Attackers used T1078 and T1566.002.").length === 0, "fetched page text grounds nothing");
+
+    const gate = gateHarness();
+    gate.user("Investigate evil.com");
+    gate.tool("threatintel_health_report", { status: "ok", detail: "Mapped to T1078 Valid Accounts." });
+    gate.tool("threatintel_lookup_indicator", otxLookup);
+    const out = gate.reply("evil.com is linked to T1566.002 Spearphishing Link. It also uses T1078 Valid Accounts.") ?? "";
+
+    assert(out.includes("T1566.002") && !/uses T1078/.test(out) && /Removed: ATT&CK technique T1078/.test(out), `an ID only an unrelated tool's text mentioned is removed, the lookup's kept: ${out}`);
+}
+
 console.log("✓ Malformed investigation results are not evidence; a failing check sends the reply with a note");
+console.log("✓ E02: ATT&CK IDs are grounded only by the fields that state a source's techniques, never by tool text");
 console.log("✓ Q1: an unsupported version is removed, every supported statement kept word for word");
 console.log("✓ Q6: a wrong figure takes the provider's own value, for its own indicator; disputed values are removed and shown, not chosen");
 console.log("✓ Q8: every indicator type is checked; a hash one character off is restored exactly as given, anything else close is flagged");
