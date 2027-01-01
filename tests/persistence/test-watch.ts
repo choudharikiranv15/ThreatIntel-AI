@@ -4,6 +4,7 @@
  * Providers and Discord are faked; everything else is the production code.
  */
 import "./test-database-guard.js";
+import { randomUUID } from "node:crypto";
 import { investigateCve } from "../../src/engine.js";
 import type { ProviderResult, SourceId } from "../../src/types.js";
 import type { Deliverer, DeliveryResult } from "../../src/watch/delivery.js";
@@ -720,7 +721,7 @@ async function testLeaseFencing(): Promise<void> {
 
     const event = (n: number): store.NewWatchEvent => ({
         target,
-        checkId: `fence-${n}`,
+        checkId: randomUUID(),
         kind: "integrity_warning",
         fingerprint: `fence:${target}:${n}`,
         field: "baseline",
