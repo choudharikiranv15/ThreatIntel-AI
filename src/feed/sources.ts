@@ -525,15 +525,19 @@ export const FEED_URLS: Record<Exclude<FeedSourceId, "cisa-kev">, string> = {
     fortinet: "https://filestore.fortinet.com/fortiguard/rss/ir.xml",
     cisco: "https://sec.cloudapps.cisco.com/security/center/psirtrss20/CiscoSecurityAdvisory.xml",
     aws: "https://aws.amazon.com/security/security-bulletins/rss/feed/",
-    gcp: "https://cloud.google.com/feeds/google-cloud-security-bulletins.xml",
+    // Where each feed is actually served, so no request depends on a redirect (checked 2027-01-01):
+    // cloud.google.com moves this feed to docs.cloud.google.com.
+    gcp: "https://docs.cloud.google.com/feeds/google-cloud-security-bulletins.xml",
     "dfir-report": "https://thedfirreport.com/feed/",
     unit42: "https://unit42.paloaltonetworks.com/feed/",
     splunk: "https://advisory.splunk.com/feed.xml",
     okta: "https://trust.okta.com/security-advisories.xml",
     connectwise: "https://www.connectwise.com/company/trust/security-bulletins/rss",
-    chrome: "https://chromereleases.googleblog.com/feeds/posts/default",
+    // The blog's own feed address redirects, over plain http, to FeedBurner; this is the same feed over https.
+    chrome: "https://feeds.feedburner.com/GoogleChromeReleases",
     cybersecuritynews: "https://cybersecuritynews.com/feed/",
-    thehackernews: "https://thehackernews.com/feeds/posts/default",
+    // The site's feed address redirects to FeedBurner, which serves the same feed.
+    thehackernews: "https://feeds.feedburner.com/TheHackersNews",
     fluency: "https://manual.ingext.io/splash/feed.json",
 };
 
