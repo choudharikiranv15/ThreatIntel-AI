@@ -35,9 +35,9 @@ assert(huntingMessages(item({ iocs: [] }), "sentinel").length === 0, "Sentinel h
 const [exposure, ...rest] = huntingMessages(item());
 
 assert(exposure && rest.length === 0 && wellFormed([exposure]), `one well-formed message: ${exposure}`);
-assert(exposure.includes("🔎 **Hunting query:** SVD-2026-1108") && exposure.includes("**Defender XDR: devices with these 2 CVEs**"), "named after the post, headed by platform");
+assert(exposure.includes("🔎 **Hunting query:** SVD-2026-1108") && exposure.includes("**Defender XDR: devices exposed to these 2 CVEs (current inventory)**"), "named after the post, headed by platform");
 assert(exposure.includes('let cves = dynamic(["CVE-2026-130001", "CVE-2026-130002"]);') && exposure.includes("DeviceTvmSoftwareVulnerabilities") && exposure.includes("```kql"), "the CVEs as escaped literals in a kql block");
-assert(/Not run by the bot\. No results means no match in those tables, not that you are safe\./.test(exposure), "it says it was not run and that no results is not proof of safety");
+assert(/Not run by the bot\./.test(exposure) && /devices that have the vulnerable software now: exposure, not evidence of exploitation/.test(exposure) && !/last 30 days/.test(exposure), `a CVE-only post says the query reads current inventory, with no time window: ${exposure}`);
 
 /* Indicators, both platforms: every kind on each, nothing dropped, filenames and internal values left out. */
 const iocs = [
@@ -54,13 +54,18 @@ const all = research.join("\n");
 assert(research.length > 1 && wellFormed(research), `several well-formed messages: ${research.map((m) => m.length).join(", ")}`);
 assert(research.every((m, i) => m.includes(`(${i + 1}/${research.length})`)), "numbered when there are several");
 for (const heading of [
-    "Defender XDR: devices with CVE-2026-0001", "Defender XDR: Devices and sign-ins that contacted these addresses", "Defender XDR: Connections, email and clicks involving these domains",
+    "Defender XDR: devices exposed to CVE-2026-0001 (current inventory)", "Defender XDR: Devices and sign-ins that contacted these addresses", "Defender XDR: Connections, email and clicks involving these domains",
     "Defender XDR: Emails, clicks and connections involving these URLs", "Defender XDR: Files, processes and attachments with these hashes",
     "Sentinel: Sign-ins, firewall and cloud activity from these addresses", "Sentinel: DNS and proxy activity for these domains", "Sentinel: Proxy activity for these URLs",
 ]) assert(all.includes(`**${heading}**`), `query present: ${heading}`);
 assert((all.match(/"185\.220\.101\.\d+"/g) ?? []).length === 20, "each of the 10 addresses on both platforms");
 assert(!all.includes("10.20.30.40") && !all.includes('"payload.exe"'), "an internal address and a bare filename are never put in a query");
 assert(research[research.length - 1].includes("-# From fixed templates"), "the note closes the last message");
+assert(/exposure, not evidence of exploitation/.test(all) && /indicator queries search the last 30 days; no results means no match in those tables, not that you are safe/.test(all), "with both, the footer labels each kind of query");
+
+/* IPv6 indicators are hunted like IPv4 ones. */
+const v6 = huntingMessages(item({ cves: [], iocs: [ioc("ipv6", "2a03:2880:f12f:83:face:b00c:0:25de"), ioc("ipv6", "2001:db8::1")] }), "defender").join("\n");
+assert(v6.includes('"2a03:2880:f12f:83:face:b00c:0:25de"') && !v6.includes("2001:db8::1") && v6.includes("Devices and sign-ins that contacted these addresses"), `a public IPv6 indicator is hunted, a documentation one is not: ${v6.slice(0, 200)}`);
 
 /* A list too long for one query is split, never dropped. */
 const longUrls = Array.from({ length: MAX_HUNT_INDICATORS }, (_, i) => ioc("url", `https://cdn-${i}.long-campaign-domain.example.org/static/payloads/stage-two/${"x".repeat(60)}/${i}.bin`));

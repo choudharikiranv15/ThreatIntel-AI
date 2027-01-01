@@ -28,7 +28,7 @@ const MESSAGE_LIMIT = 1900;
 const CVE = /^CVE-\d{4}-\d{4,7}$/;
 const FENCE = "```";
 const PLATFORM_NAMES = { defender: "Defender XDR", sentinel: "Sentinel" } as const;
-const KIND_OF: Record<string, string> = { ipv4: "ip", domain: "domain", url: "url", sha256: "hash", sha1: "hash", md5: "hash" };
+const KIND_OF: Record<string, string> = { ipv4: "ip", ipv6: "ip", domain: "domain", url: "url", sha256: "hash", sha1: "hash", md5: "hash" };
 
 type Block = { heading: string; query: string };
 
@@ -75,7 +75,7 @@ function blocksFor(item: EvaluatedItem, platforms: Exclude<HuntPlatforms, "off">
     if (cves.length > 0 && platforms !== "sentinel") {
         const shown = cves.slice(0, MAX_HUNT_CVES);
 
-        blocks.push({ heading: `Defender XDR: devices with ${shown.length === 1 ? shown[0] : `these ${shown.length} CVEs`}`, query: cveExposureQuery(shown) });
+        blocks.push({ heading: `Defender XDR: devices exposed to ${shown.length === 1 ? shown[0] : `these ${shown.length} CVEs`} (current inventory)`, query: cveExposureQuery(shown) });
         if (cves.length > shown.length) notes.push(`The exposure query covers the first ${shown.length} of ${cves.length} CVEs.`);
     }
 
@@ -106,8 +106,15 @@ export function huntingMessages(item: EvaluatedItem, platforms: HuntPlatforms = 
 
     if (blocks.length === 0) return [];
 
+    // The exposure query reads today's software inventory; only the indicator queries have a time window.
+    const exposure = blocks.some((block) => block.query.includes("DeviceTvmSoftwareVulnerabilities"));
+    const indicators = blocks.some((block) => !block.query.includes("DeviceTvmSoftwareVulnerabilities"));
     const footer = [
-        `-# From fixed templates, last ${LOOKBACK_DAYS} days. Not run by the bot. No results means no match in those tables, not that you are safe.`,
+        [
+            "-# From fixed templates. Not run by the bot.",
+            ...(exposure ? ["The CVE query lists devices that have the vulnerable software now: exposure, not evidence of exploitation."] : []),
+            ...(indicators ? [`The indicator queries search the last ${LOOKBACK_DAYS} days; no results means no match in those tables, not that you are safe.`] : []),
+        ].join(" "),
         ...notes.map((note) => `-# ${note}`),
     ].join("\n");
     const rendered = blocks.map(render);
