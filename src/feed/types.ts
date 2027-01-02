@@ -23,6 +23,7 @@ export type FeedSourceId =
     | "thehackernews"
     | "bleepingcomputer"
     | "socradar"
+    | "socprime"
     | "fluency";
 
 export const ALL_FEED_SOURCES: FeedSourceId[] = [
@@ -45,6 +46,7 @@ export const ALL_FEED_SOURCES: FeedSourceId[] = [
     "thehackernews",
     "bleepingcomputer",
     "socradar",
+    "socprime",
     "fluency",
 ];
 
@@ -65,9 +67,10 @@ export const SEVERE_ONLY_SOURCES: FeedSourceId[] = ["splunk", "okta"];
 /*
  * News sites: secondary reporting of other people's findings. Never read for indicators.
  * SOCRadar is listed for its news: its threat-intelligence articles are read as
- * research and its dark-web posts as claims (see parseSocradar).
+ * research and its dark-web posts as claims (see parseSocradar). SOC Prime's
+ * write-ups retell vendor advisories, so they are news too.
  */
-export const NEWS_SOURCES: FeedSourceId[] = ["cybersecuritynews", "thehackernews", "bleepingcomputer", "socradar"];
+export const NEWS_SOURCES: FeedSourceId[] = ["cybersecuritynews", "thehackernews", "bleepingcomputer", "socradar", "socprime"];
 
 /** How each source is named to analysts. */
 export const SOURCE_LABELS: Record<FeedSourceId, string> = {
@@ -90,6 +93,7 @@ export const SOURCE_LABELS: Record<FeedSourceId, string> = {
     thehackernews: "The Hacker News",
     bleepingcomputer: "BleepingComputer",
     socradar: "SOCRadar",
+    socprime: "SOC Prime",
     fluency: "Fluency Security",
 };
 

@@ -1,0 +1,818 @@
+<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"
+	xmlns:content="http://purl.org/rss/1.0/modules/content/"
+	xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+	xmlns:dc="http://purl.org/dc/elements/1.1/"
+	xmlns:atom="http://www.w3.org/2005/Atom"
+	xmlns:sy="http://purl.org/rss/1.0/modules/syndication/"
+	xmlns:slash="http://purl.org/rss/1.0/modules/slash/"
+	>
+
+<channel>
+	<title>SOC Prime Blog</title>
+	<atom:link href="https://socprime.com/blog/feed/" rel="self" type="application/rss+xml" />
+	<link></link>
+	<description></description>
+	<lastBuildDate>Fri, 18 Dec 2026 14:10:42 +0000</lastBuildDate>
+	<language>en-US</language>
+	<sy:updatePeriod>
+	hourly	</sy:updatePeriod>
+	<sy:updateFrequency>
+	1	</sy:updateFrequency>
+	<generator>https://wordpress.org/?v=7.1.5</generator>
+
+<image>
+	<url>https://socprime.com/wp-content/uploads/cropped-android-chrome-512x512-1-32x32.png</url>
+	<title>SOC Prime Blog</title>
+	<link></link>
+	<width>32</width>
+	<height>32</height>
+</image> 
+	<item>
+		<title>CVE-2026-143945: Critical Node.js 26 Vulnerability Enables Unauthenticated Remote Code Execution</title>
+		<link>https://socprime.com/blog/cve-2026-143945-analysis/</link>
+		
+		<dc:creator><![CDATA[SOC Prime Team]]></dc:creator>
+		<pubDate>Fri, 18 Dec 2026 14:10:40 +0000</pubDate>
+				<category><![CDATA[Blog]]></category>
+		<category><![CDATA[CVEs]]></category>
+		<category><![CDATA[CVE]]></category>
+		<guid isPermaLink="false">https://socprime.com/?p=60314</guid>
+
+					<description><![CDATA[<div style="text-align: center; margin: 0px 0px 5px 5px;"><img width="400" height="234" src="https://socprime.com/wp-content/uploads/CVE-2026-143945-400x234.jpg" class="attachment-medium size-medium wp-post-image" alt="" decoding="async" fetchpriority="high" srcset="https://socprime.com/wp-content/uploads/CVE-2026-143945-400x234.jpg 400w, https://socprime.com/wp-content/uploads/CVE-2026-143945-768x450.jpg 768w, https://socprime.com/wp-content/uploads/CVE-2026-143945.jpg 820w" sizes="(max-width: 400px) 100vw, 400px" /></div>
+<p>The growing reliance on JavaScript runtimes across enterprise infrastructure continues to expand the attack surface for adversaries targeting web applications, APIs, and cloud-native services. The Node.js Project has addressed a critical vulnerability tracked as CVE-2026-143945, which affects the built-in JSON.parse() function and enables unauthenticated remote attackers to trigger memory corruption, cause application crashes, and potentially [&#8230;]</p>
+<p>The post <a href="https://socprime.com/blog/cve-2026-143945-analysis/">CVE-2026-143945: Critical Node.js 26 Vulnerability Enables Unauthenticated Remote Code Execution</a> appeared first on <a href="https://socprime.com">SOC Prime</a>.</p>
+]]></description>
+										<content:encoded><![CDATA[<div style="text-align: center; margin: 0px 0px 5px 5px;"><img width="400" height="234" src="https://socprime.com/wp-content/uploads/CVE-2026-143945-400x234.jpg" class="attachment-medium size-medium wp-post-image" alt="" decoding="async" srcset="https://socprime.com/wp-content/uploads/CVE-2026-143945-400x234.jpg 400w, https://socprime.com/wp-content/uploads/CVE-2026-143945-768x450.jpg 768w, https://socprime.com/wp-content/uploads/CVE-2026-143945.jpg 820w" sizes="(max-width: 400px) 100vw, 400px" /></div>
+<p class="wp-block-paragraph">The growing reliance on JavaScript runtimes across enterprise infrastructure continues to expand the attack surface for adversaries targeting web applications, APIs, and cloud-native services. The Node.js Project has addressed a critical vulnerability tracked as CVE-2026-143945, which affects the built-in JSON.parse() function and enables unauthenticated remote attackers to trigger memory corruption, cause application crashes, and potentially achieve remote code execution (RCE).</p>
+
+
+
+<p class="wp-block-paragraph">The security flaw carries a critical CVSS score of 9.8 and affects all Node.js 26 releases prior to version 26.15.1. Although exploitation in the wild has not yet been confirmed, the Node.js security team has successfully reproduced remote code execution against a vulnerable application, highlighting the urgency of applying security updates and strengthening proactive threat detection.</p>
+
+
+
+<p class="wp-block-paragraph">Organizations can leverage <a href="https://socprime.com/">SOC Prime&#8217;s AI-native detection capabilities</a> to accelerate detection engineering and threat hunting around emerging vulnerabilities, suspicious application behavior, unauthorized command execution, and subsequent adversary activity.</p>
+
+
+
+<h2 class="wp-block-heading"><strong>CVE-2026-143945 analysis</strong></h2>
+
+
+
+<p class="wp-block-paragraph">On December 17, 2026, the Node.js Project publicly disclosed a critical vulnerability in its JavaScript runtime that could enable remote attackers to compromise vulnerable server-side applications without authentication.</p>
+
+
+
+<p class="wp-block-paragraph">According to the <a href="https://www.cve.org/CVERecord?id=CVE-2026-143945" rel="nofollow">official CVE record</a>, the security flaw is classified as a use-after-free vulnerability (CWE-416) within the JSON parser of V8, the JavaScript engine integrated into Node.js.</p>
+
+
+
+<p class="wp-block-paragraph">The CVE-2026-143945 analysis reveals that the underlying weakness stems from improper memory management when the parser processes certain malformed and deeply nested JSON documents. Under vulnerable conditions, the parsing operation releases memory that remains in use, leaving the application process in a corrupted state.</p>
+
+
+
+<p class="wp-block-paragraph">Although the affected JSON.parse() function generates a SyntaxError, conventional exception-handling mechanisms do not resolve the underlying memory corruption. Even applications that explicitly implement try/catch blocks to handle JSON parsing errors remain vulnerable to exploitation, as exception handling does not prevent or reverse the underlying memory corruption. The same applies to applications relying on framework-integrated JSON parsing.</p>
+
+
+
+<p class="wp-block-paragraph">The vulnerability is particularly concerning because it resides within the Node.js runtime itself rather than an individual npm dependency. Therefore, updating application libraries without upgrading the underlying runtime will not remediate the security flaw.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>Affected Node.js Versions</strong></p>
+
+
+
+<p class="wp-block-paragraph">According to the <a href="https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability" rel="nofollow">official Node.js security advisory</a>, CVE-2026-143945 affects the following release branches:</p>
+
+
+
+<figure class="wp-block-table"><table class="has-fixed-layout"><tbody><tr><td><strong>Node.js release</strong></td><td><strong>Affected versions</strong></td><td><strong>Fixed versions</strong></td></tr><tr><td>Node.js 26</td><td>26.0.0–26.15.0</td><td>26.15.1 or later</td></tr><tr><td>Node.js 27 alpha</td><td>Through 27.0.0-alpha.0.3.0</td><td>27.0.0-alpha.0.4.0</td></tr><tr><td>Node.js 24</td><td>Not affected</td><td>Not required</td></tr><tr><td>Node.js 22</td><td>Not affected</td><td>Not required</td></tr></tbody></table></figure>
+
+
+
+<p class="wp-block-paragraph">Node.js 22 and 24 use earlier versions of the V8 engine that do not contain the vulnerable parser implementation.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>Exploitation and Potential Impact</strong></p>
+
+
+
+<p class="wp-block-paragraph">As reported by <a href="https://thehackernews.com/2026/12/critical-nodejs-26-jsonparse-flaw-could.html" rel="nofollow">The Hacker News</a>, researchers privately submitted a working remote code execution exploit targeting Node.js 26.15.0, which was subsequently reproduced by the Node.js security team.</p>
+
+
+
+<p class="wp-block-paragraph">Although the demonstrated exploit depends on specific application configurations, runtime builds, and network architecture, the underlying memory corruption vulnerability presents broader security risks.</p>
+
+
+
+<p class="wp-block-paragraph">The researchers observed that placing an nginx reverse proxy in front of the vulnerable application prevented their demonstrated RCE exploit from succeeding. However, the Node.js Project emphasizes that reverse proxies do not eliminate the vulnerability or guarantee protection against alternative exploitation methods and denial-of-service attacks.</p>
+
+
+
+<p class="wp-block-paragraph">Successful exploitation could potentially enable adversaries to:</p>
+
+
+
+<ul class="wp-block-list">
+<li>Execute unauthorized code within affected application processes.</li>
+
+
+
+<li>Cause application crashes and denial-of-service conditions.</li>
+
+
+
+<li>Access sensitive application configurations and environment variables.</li>
+
+
+
+<li>Compromise authentication tokens, API keys, and service credentials.</li>
+
+
+
+<li>Deploy malicious payloads and establish persistence.</li>
+
+
+
+<li>Facilitate lateral movement across connected enterprise infrastructure.</li>
+</ul>
+
+
+
+<p class="wp-block-paragraph">The actual impact depends on the privileges assigned to the compromised Node.js process and the security configuration of the affected environment.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>Vulnerability Discovery and Exploitation Status</strong></p>
+
+
+
+<p class="wp-block-paragraph">The vulnerability report is credited to security researcher Tyler Nighswander in collaboration with Claude and Anthropic Research, underscoring the growing role of AI-assisted vulnerability research.</p>
+
+
+
+<p class="wp-block-paragraph">The disclosure timeline includes the following milestones:</p>
+
+
+
+<figure class="wp-block-table"><table class="has-fixed-layout"><tbody><tr><td><strong>Date</strong></td><td><strong>Event</strong></td></tr><tr><td>October 1, 2026</td><td>The V8 development team commits the upstream fix</td></tr><tr><td>November 6, 2026</td><td>A public Node.js bug report documents related parser corruption</td></tr><tr><td>December 17, 2026</td><td>Official security advisory and CVE record published</td></tr><tr><td>December 18, 2026</td><td>Cybersecurity researchers continue to urge affected organizations to patch</td></tr></tbody></table></figure>
+
+
+
+<p class="wp-block-paragraph">The Node.js advisory states that the fix was shipped on December 12, 2026, while the official release notes for version 26.15.1 are dated December 17, 2026. The exact date of the initial vulnerability discovery has not been publicly confirmed.</p>
+
+
+
+<p class="wp-block-paragraph">As of December 18, 2026, exploitation in the wild has not been confirmed in the reviewed sources. While a privately submitted CVE-2026-143945 PoC has demonstrated remote code execution, publicly available functional RCE exploit code has not been independently verified.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>Threat Detection and Indicators of Compromise</strong></p>
+
+
+
+<p class="wp-block-paragraph">Effective CVE-2026-143945 detection requires comprehensive visibility into application logs, HTTP requests, endpoint activity, container telemetry, and network communications.</p>
+
+
+
+<p class="wp-block-paragraph">Although campaign-specific CVE-2026-143945 IOCs have not yet been documented in the reviewed reports, security teams should monitor behavioral indicators potentially associated with exploitation attempts and post-exploitation activity, including:</p>
+
+
+
+<ul class="wp-block-list">
+<li>Unusual volumes of malformed JSON requests targeting Node.js applications.</li>
+
+
+
+<li>Unexpected increases in JSON parsing errors.</li>
+
+
+
+<li>Abnormal Node.js process crashes and memory corruption events.</li>
+
+
+
+<li>Suspicious child processes spawned by Node.js applications.</li>
+
+
+
+<li>Unauthorized shell commands and script execution.</li>
+
+
+
+<li>Unexpected modifications to application files and configurations.</li>
+
+
+
+<li>Anomalous outbound network connections originating from application servers.</li>
+
+
+
+<li>Unexplained container restarts and service disruptions.</li>
+</ul>
+
+
+
+<p class="wp-block-paragraph">Individual indicators, such as parsing errors or process crashes, do not necessarily confirm malicious activity. Correlating multiple suspicious events across application and endpoint telemetry can help security teams distinguish potential exploitation attempts from legitimate software failures.</p>
+
+
+
+<p class="wp-block-paragraph">Detect CVE-2026-143945 exploitation attempts and subsequent adversary activity by leveraging SOC Prime&#8217;s AI-native ecosystem. Prime Architect enables AI-powered detection engineering, Prime Hunt supports proactive threat hunting and investigation, while Prime Detect delivers machine-speed detection and agentic AI-powered correlation across multiple telemetry sources.</p>
+
+
+
+<h2 class="wp-block-heading"><strong>CVE-2026-143945 Mitigation</strong></h2>
+
+
+
+<p class="wp-block-paragraph">The Node.js Project has released version 26.15.1 to address the critical vulnerability by incorporating the upstream V8 security fix. Organizations running affected Node.js 26 deployments should prioritize upgrading to version 26.15.1 or later.</p>
+
+
+
+<p class="wp-block-paragraph">As highlighted by <a href="https://gbhackers.com/critical-node-js-vulnerability/" rel="nofollow">GBHackers</a>, administrators should verify the Node.js version within each application&#8217;s actual runtime environment and restart affected processes after installing the update. Containerized applications require updated images and replacement of existing vulnerable containers.</p>
+
+
+
+<p class="wp-block-paragraph">Administrators can verify their installed Node.js version using the following command:</p>
+
+
+
+<p class="wp-block-paragraph">node &#8211;version</p>
+
+
+
+<p class="wp-block-paragraph">Effective CVE-2026-143945 mitigation should also incorporate proactive infrastructure hardening, attack surface reduction, and continuous monitoring.</p>
+
+
+
+<p class="wp-block-paragraph">Organizations are recommended to:</p>
+
+
+
+<ul class="wp-block-list">
+<li>Upgrade vulnerable Node.js 26 installations to version 26.15.1 or later.</li>
+
+
+
+<li>Update affected Node.js 27 alpha deployments to the corresponding fixed release.</li>
+
+
+
+<li>Restart all affected Node.js services and application processes.</li>
+
+
+
+<li>Rebuild and redeploy container images containing vulnerable Node.js runtimes.</li>
+
+
+
+<li>Review CI/CD pipelines, development environments, and pinned Docker base images.</li>
+
+
+
+<li>Restrict unnecessary exposure of internet-facing applications and APIs.</li>
+
+
+
+<li>Implement appropriate request validation and resource consumption limits.</li>
+
+
+
+<li>Enforce least-privilege configurations for Node.js service accounts.</li>
+
+
+
+<li>Monitor unexpected application crashes, suspicious process execution, and anomalous network activity.</li>
+
+
+
+<li>Conduct retrospective threat hunting across previously exposed infrastructure.</li>
+</ul>
+
+
+
+<p class="wp-block-paragraph">Importantly, the Node.js Project has not provided a complete workaround for the vulnerability. Exception handling, reverse proxies, and application-level filtering should not be considered substitutes for installing the security update.</p>
+
+
+
+<p class="wp-block-paragraph">Organizations identifying suspicious activity should isolate potentially compromised systems, preserve application and endpoint logs, investigate unauthorized process execution, and rotate potentially exposed credentials where appropriate.</p>
+
+
+
+<p class="wp-block-paragraph">By combining timely vulnerability remediation with multi-dimensional threat detection and proactive hunting, organizations can strengthen their cybersecurity posture against emerging threats targeting JavaScript applications and cloud-native infrastructure.</p>
+
+
+
+<div class="wp-block-gsap-landing-faq faq-block" data-faq="true" data-enable-schema="1"><h2 class="faq-title">FAQ</h2><div class="faq-items"><div class="faq-item active" data-faq-item="true"><div class="faq-question-row" data-faq-toggle="true"><p class="faq-question">What is CVE-2026-143945 and how does it work?</p><span class="faq-icon"></span></div><div class="faq-answer-wrapper active" data-faq-answer="true"><p class="faq-answer">CVE-2026-143945 is a critical use-after-free vulnerability in the JSON.parse() implementation of the V8 JavaScript engine bundled with Node.js 26. Processing certain malformed JSON documents can corrupt application memory, allowing unauthenticated remote attackers to cause denial-of-service conditions or potentially execute arbitrary code.</div></div><div class="faq-item " data-faq-item="true"><div class="faq-question-row" data-faq-toggle="true"><p class="faq-question">When was CVE-2026-143945 first discovered?</p><span class="faq-icon"></span></div><div class="faq-answer-wrapper " data-faq-answer="true"><p class="faq-answer">The V8 development team committed an upstream fix on October 1, 2026, followed by a related public Node.js bug report on November 6, 2026. The vulnerability was officially disclosed on December 17, 2026. The exact date of its initial discovery has not been publicly confirmed.</div></div><div class="faq-item " data-faq-item="true"><div class="faq-question-row" data-faq-toggle="true"><p class="faq-question">What is the impact of CVE-2026-143945 on systems?</p><span class="faq-icon"></span></div><div class="faq-answer-wrapper " data-faq-answer="true"><p class="faq-answer">Successful exploitation can cause application crashes, service disruptions, and unauthorized remote code execution. Depending on application privileges and infrastructure configuration, attackers could potentially access sensitive information, compromise credentials, deploy malicious payloads, and establish persistence.</div></div><div class="faq-item " data-faq-item="true"><div class="faq-question-row" data-faq-toggle="true"><p class="faq-question">Can CVE-2026-143945 still affect me in 2026?</p><span class="faq-icon"></span></div><div class="faq-answer-wrapper " data-faq-answer="true"><p class="faq-answer">Yes. Organizations running Node.js 26 versions prior to 26.15.1 or affected Node.js 27 alpha releases remain vulnerable. Internet-facing applications and APIs processing untrusted JSON input are particularly at risk. Node.js 22 and 24 are not affected by this vulnerability.</div></div><div class="faq-item " data-faq-item="true"><div class="faq-question-row" data-faq-toggle="true"><p class="faq-question">How can I protect myself from CVE-2026-143945?</p><span class="faq-icon"></span></div><div class="faq-answer-wrapper " data-faq-answer="true"><p class="faq-answer">Upgrade affected Node.js installations to the corresponding patched release, restart application processes, and rebuild vulnerable container images. Additionally, restrict unnecessary network exposure, enforce least-privilege configurations, and monitor suspicious application activity. Further technical and remediation details for CVE-2026-143945 are available through the official Node.js security advisory.</div></div></div></div>
+<br/><br/><p>The post <a href="https://socprime.com/blog/cve-2026-143945-analysis/">CVE-2026-143945: Critical Node.js 26 Vulnerability Enables Unauthenticated Remote Code Execution</a> appeared first on <a href="https://socprime.com">SOC Prime</a>.</p>
+]]></content:encoded>
+					
+		
+		
+			</item>
+	<item>
+		<title>CVE-2026-142119: Critical ONLYOFFICE Workspace Vulnerability Exploited in Zero-Day Attacks</title>
+		<link>https://socprime.com/blog/cve-2026-142119-critical-onlyoffice-workspace-vulnerability-exploited-in-zero-day-attacks/</link>
+		
+		<dc:creator><![CDATA[SOC Prime Team]]></dc:creator>
+		<pubDate>Thu, 17 Dec 2026 13:18:33 +0000</pubDate>
+				<category><![CDATA[Blog]]></category>
+		<category><![CDATA[CVEs]]></category>
+		<category><![CDATA[CVE]]></category>
+		<guid isPermaLink="false">https://socprime.com/?p=60103</guid>
+
+					<description><![CDATA[<div style="text-align: center; margin: 0px 0px 5px 5px;"><img width="400" height="234" src="https://socprime.com/wp-content/uploads/CVE-2026-142119-400x234.jpg" class="attachment-medium size-medium wp-post-image" alt="" decoding="async" loading="lazy" srcset="https://socprime.com/wp-content/uploads/CVE-2026-142119-400x234.jpg 400w, https://socprime.com/wp-content/uploads/CVE-2026-142119-768x450.jpg 768w, https://socprime.com/wp-content/uploads/CVE-2026-142119.jpg 820w" sizes="auto, (max-width: 400px) 100vw, 400px" /></div>
+<p>Threat actors continue to weaponize critical vulnerabilities in enterprise collaboration platforms to gain initial access to corporate infrastructure. The U.S. Cybersecurity and Infrastructure Security Agency (CISA) has recently added CVE-2026-142119, a critical remote code execution (RCE) vulnerability in ONLYOFFICE Workspace, to its Known Exploited Vulnerabilities (KEV) catalog following evidence of active exploitation in the wild. [&#8230;]</p>
+<p>The post <a href="https://socprime.com/blog/cve-2026-142119-critical-onlyoffice-workspace-vulnerability-exploited-in-zero-day-attacks/">CVE-2026-142119: Critical ONLYOFFICE Workspace Vulnerability Exploited in Zero-Day Attacks</a> appeared first on <a href="https://socprime.com">SOC Prime</a>.</p>
+]]></description>
+										<content:encoded><![CDATA[<div style="text-align: center; margin: 0px 0px 5px 5px;"><img width="400" height="234" src="https://socprime.com/wp-content/uploads/CVE-2026-142119-400x234.jpg" class="attachment-medium size-medium wp-post-image" alt="" decoding="async" loading="lazy" srcset="https://socprime.com/wp-content/uploads/CVE-2026-142119-400x234.jpg 400w, https://socprime.com/wp-content/uploads/CVE-2026-142119-768x450.jpg 768w, https://socprime.com/wp-content/uploads/CVE-2026-142119.jpg 820w" sizes="auto, (max-width: 400px) 100vw, 400px" /></div>
+<p class="wp-block-paragraph">Threat actors continue to weaponize critical vulnerabilities in enterprise collaboration platforms to gain initial access to corporate infrastructure. The U.S. Cybersecurity and Infrastructure Security Agency (CISA) has recently added CVE-2026-142119, a critical remote code execution (RCE) vulnerability in ONLYOFFICE Workspace, to its Known Exploited Vulnerabilities (KEV) catalog following evidence of active exploitation in the wild.</p>
+
+
+
+<p class="wp-block-paragraph">Leveraging the flaw, unauthenticated attackers can execute arbitrary commands on vulnerable Linux-based deployments, potentially gaining access to sensitive corporate data, deploying malicious payloads, and establishing persistence within compromised environments. With exploitation observed before a security patch became available, organizations are urged to accelerate vulnerability remediation and proactive threat hunting.</p>
+
+
+
+<p style="text-align: center;"><a class="button mt-4 border-green" style="text-decoration: none;" href="#sp-cta-form-modal" target="_blank" rel="noopener" data-sp-cta-form-open="1">Contact Sales</a></p>
+
+
+
+<h2 class="wp-block-heading"><strong>CVE-2026-142119 analysis</strong></h2>
+
+
+
+<p class="wp-block-paragraph">On December 15, 2026, CISA added two critical vulnerabilities impacting ONLYOFFICE Workspace to its KEV catalog. The latter, tracked as CVE-2026-142119, is an unauthenticated remote code execution vulnerability with a CVSS score of 9.8.</p>
+
+
+
+<p class="wp-block-paragraph">According to the CVE-2026-142119 analysis, the security flaw stems from insufficient verification of data authenticity (CWE-345) combined with the deserialization of untrusted data (CWE-502) in ONLYOFFICE Community Server deployments running on the Mono framework.</p>
+
+
+
+<p class="wp-block-paragraph">Specifically, CVE-2026-142119 affects ONLYOFFICE Workspace versions 12.8 and earlier running on Mono, including Linux installations and official Docker-based deployments.</p>
+
+
+
+<p class="wp-block-paragraph">The vulnerability originates from insecure ASP.NET ViewState validation settings. ViewState is designed to preserve web application state between requests while relying on cryptographic integrity checks to prevent unauthorized manipulation. However, vulnerable ONLYOFFICE configurations disable these checks, allowing untrusted data to reach an unsafe deserialization mechanism. As a result, attackers can achieve remote code execution without authentication or user interaction.</p>
+
+
+
+<p class="wp-block-paragraph">Security researchers from Barricade Cyber Solutions discovered the vulnerability on October 6, 2026, while investigating an active intrusion targeting an internet-facing ONLYOFFICE Community Server instance. The flaw was independently identified by Mattéo Ricordeau from Airbus Security Lab.</p>
+
+
+
+<p class="wp-block-paragraph">During the observed attack, adversaries demonstrated a range of malicious post-exploitation activities, including:</p>
+
+
+
+<ul class="wp-block-list">
+<li>Unauthorized command execution on the compromised server.</li>
+
+
+
+<li>Deployment of web shells to maintain remote access.</li>
+
+
+
+<li>Collection of sensitive system and web server configuration files.</li>
+
+
+
+<li>Reconnaissance aimed at identifying potential container escape opportunities.</li>
+
+
+
+<li>Deployment of a reverse SSH tool to establish communication with attacker-controlled infrastructure.</li>
+</ul>
+
+
+
+<p class="wp-block-paragraph">Researchers confirmed that the vulnerability had been exploited as a zero-day before the vendor released a security update. However, the investigated incident revealed no evidence of successful container escape or host-level persistence.</p>
+
+
+
+<p class="wp-block-paragraph">The availability of publicly reported CVE-2026-142119 PoC code further increases the risk of widespread exploitation, potentially enabling additional threat actors to target unpatched enterprise environments.</p>
+
+
+
+<p class="wp-block-paragraph">Considering the active exploitation status, security teams should prioritize CVE-2026-142119 detection by correlating web application, endpoint, container, and network telemetry rather than relying exclusively on traditional signature-based security controls.</p>
+
+
+
+<p class="wp-block-paragraph">Among the CVE-2026-142119 IOCs and behavioral indicators defenders should monitor are:</p>
+
+
+
+<ul class="wp-block-list">
+<li>Unusual volumes of HTTP POST requests targeting the ONLYOFFICE authentication page.</li>
+
+
+
+<li>Unexpected shell processes spawned by Mono web application workers.</li>
+
+
+
+<li>Unauthorized ASPX, ASHX, and configuration files appearing in application directories.</li>
+
+
+
+<li>Unexplained application restarts and suspicious configuration modifications.</li>
+
+
+
+<li>Outbound connections to unfamiliar destinations, including the reported attacker-controlled IP address 46.8.102[.]144.<br>Barricade Cyber Solutions+1</li>
+</ul>
+
+
+
+<p class="wp-block-paragraph">Detect CVE-2026-142119 exploitation attempts and associated post-exploitation activity by leveraging SOC Prime&#8217;s AI-native detection engineering and threat hunting capabilities. Security teams can use Prime Architect to develop environment-specific detection logic, Prime Hunt to proactively investigate suspicious activity, and Prime Detect to correlate threat signals across multiple telemetry sources at machine speed.</p>
+
+
+
+<p class="wp-block-paragraph">Mapping the observed adversary behavior to the MITRE ATT&amp;CK framework can further enhance detection coverage across techniques such as Exploit Public-Facing Application (T1190), Unix Shell (T1059.004), Web Shell (T1505.003), Ingress Tool Transfer (T1105), and Protocol Tunneling (T1572).</p>
+
+
+
+<h2 class="wp-block-heading"><strong>CVE-2026-142119 Mitigation</strong></h2>
+
+
+
+<p class="wp-block-paragraph">To address the critical vulnerability, ONLYOFFICE released Workspace version 12.9.0 in November 2026, introducing enhanced ViewState integrity validation, unique cryptographic keys for individual installations, and tighter Docker service privileges. Organizations running vulnerable versions are strongly recommended to upgrade to version 12.9.0 or later.</p>
+
+
+
+<p class="wp-block-paragraph">With CISA identifying the flaw as actively exploited, Federal Civilian Executive Branch (FCEB) agencies are required to remediate the vulnerability by December 18, 2026.</p>
+
+
+
+<p class="wp-block-paragraph">Effective CVE-2026-142119 mitigation should incorporate immediate patching alongside proactive threat hunting and infrastructure hardening measures:</p>
+
+
+
+<ul class="wp-block-list">
+<li>Upgrade affected ONLYOFFICE Workspace and Community Server installations to a supported, patched version.</li>
+
+
+
+<li>Enable ViewState message authentication and ensure cryptographic keys are unique to each deployment.</li>
+
+
+
+<li>Restrict external access to collaboration portals through VPNs, IP allowlists, and network segmentation.</li>
+
+
+
+<li>Review Docker permissions and eliminate unnecessary privileged container configurations.</li>
+
+
+
+<li>Monitor suspicious process execution, unauthorized file modifications, and anomalous outbound network connections.</li>
+
+
+
+<li>Investigate previously exposed servers for evidence of compromise and rotate potentially exposed credentials.</li>
+
+
+
+<li>Isolate compromised systems and preserve forensic evidence before performing remediation.</li>
+</ul>
+
+
+
+<p class="wp-block-paragraph">Security teams should review the official vendor advisory and Barricade Cyber Solutions&#8217; research for additional technical details for CVE-2026-142119.</p>
+
+
+
+<p class="wp-block-paragraph">Given that exploitation occurred before a patch became available, applying security updates alone cannot guarantee that affected environments are free from compromise. Organizations should combine vulnerability management with continuous threat detection and proactive investigation to minimize the risks posed by both initial exploitation and subsequent malicious activity.</p>
+
+
+
+<div class="wp-block-gsap-landing-faq faq-block" data-faq="true" data-enable-schema="1"><h2 class="faq-title">FAQ</h2><div class="faq-items"><div class="faq-item active" data-faq-item="true"><div class="faq-question-row" data-faq-toggle="true"><p class="faq-question">What is CVE-2026-142119 and how does it work?</p><span class="faq-icon"></span></div><div class="faq-answer-wrapper active" data-faq-answer="true"><p class="faq-answer">CVE-2026-142119 is a critical unauthenticated remote code execution vulnerability in ONLYOFFICE Workspace deployments running on Mono. The flaw results from inadequate ASP.NET ViewState integrity verification and unsafe deserialization, enabling remote attackers to execute arbitrary commands with the privileges of the application service account.</div></div><div class="faq-item " data-faq-item="true"><div class="faq-question-row" data-faq-toggle="true"><p class="faq-question">When was CVE-2026-142119 first discovered?</p><span class="faq-icon"></span></div><div class="faq-answer-wrapper " data-faq-answer="true"><p class="faq-answer">Barricade Cyber Solutions identified the vulnerability on October 6, 2026, during an investigation into an active cyberattack. The vendor released a fix on November 16, 2026, and the vulnerability was publicly disclosed on December 7, 2026. CISA added it to its KEV catalog on December 15, 2026.</div></div><div class="faq-item " data-faq-item="true"><div class="faq-question-row" data-faq-toggle="true"><p class="faq-question">What is the impact of CVE-2026-142119 on systems?</p><span class="faq-icon"></span></div><div class="faq-answer-wrapper " data-faq-answer="true"><p class="faq-answer">Successful exploitation can result in unauthorized command execution, sensitive data exposure, web shell deployment, and persistent remote access. Depending on the compromised environment&#8217;s configuration and privileges, attackers may also attempt lateral movement or container escape, potentially expanding the scope of the intrusion.</div></div><div class="faq-item " data-faq-item="true"><div class="faq-question-row" data-faq-toggle="true"><p class="faq-question">Can CVE-2026-142119 still affect me in 2026?</p><span class="faq-icon"></span></div><div class="faq-answer-wrapper " data-faq-answer="true"><p class="faq-answer">Yes. Organizations running unpatched ONLYOFFICE Workspace versions 12.8 and earlier on Mono remain vulnerable. Internet-facing Linux and Docker deployments are particularly at risk due to confirmed exploitation in real-world attacks.</div></div><div class="faq-item " data-faq-item="true"><div class="faq-question-row" data-faq-toggle="true"><p class="faq-question">How can I protect myself from CVE-2026-142119?</p><span class="faq-icon"></span></div><div class="faq-answer-wrapper " data-faq-answer="true"><p class="faq-answer">Upgrade ONLYOFFICE Workspace to version 12.9.0 or later, restrict unnecessary internet exposure, enforce ViewState integrity validation, and monitor for suspicious application and endpoint activity. Organizations should also conduct proactive threat hunting to identify potential compromise that may have occurred before patch deployment.</div></div></div></div>
+<br/><br/><p>The post <a href="https://socprime.com/blog/cve-2026-142119-critical-onlyoffice-workspace-vulnerability-exploited-in-zero-day-attacks/">CVE-2026-142119: Critical ONLYOFFICE Workspace Vulnerability Exploited in Zero-Day Attacks</a> appeared first on <a href="https://socprime.com">SOC Prime</a>.</p>
+]]></content:encoded>
+					
+		
+		
+			</item>
+	<item>
+		<title>CVE-2026-147577: Critical Fortinet FortiManager and FortiAnalyzer Vulnerability Actively Exploited in the Wild</title>
+		<link>https://socprime.com/blog/cve-2026-147577-critical-fortinet-fortimanager-and-fortianalyzer-vulnerability-actively-exploited-in-the-wild/</link>
+		
+		<dc:creator><![CDATA[SOC Prime Team]]></dc:creator>
+		<pubDate>Fri, 11 Dec 2026 11:45:48 +0000</pubDate>
+				<category><![CDATA[Blog]]></category>
+		<category><![CDATA[CVEs]]></category>
+		<category><![CDATA[CVE]]></category>
+		<guid isPermaLink="false">https://socprime.com/?p=59942</guid>
+
+					<description><![CDATA[<div style="text-align: center; margin: 0px 0px 5px 5px;"><img width="400" height="234" src="https://socprime.com/wp-content/uploads/CVE-2026-147577-400x234.jpg" class="attachment-medium size-medium wp-post-image" alt="" decoding="async" loading="lazy" srcset="https://socprime.com/wp-content/uploads/CVE-2026-147577-400x234.jpg 400w, https://socprime.com/wp-content/uploads/CVE-2026-147577-768x450.jpg 768w, https://socprime.com/wp-content/uploads/CVE-2026-147577.jpg 820w" sizes="auto, (max-width: 400px) 100vw, 400px" /></div>
+<p>Network security management solutions continue to represent an attractive attack surface for adversaries seeking to compromise enterprise infrastructure. Fortinet has recently disclosed a critical authentication bypass vulnerability tracked as CVE-2026-147577, affecting FortiManager, FortiAnalyzer, and their respective cloud versions. Successful exploitation enables unauthenticated remote attackers to execute unauthorized code or commands on vulnerable systems. Contact Sales [&#8230;]</p>
+<p>The post <a href="https://socprime.com/blog/cve-2026-147577-critical-fortinet-fortimanager-and-fortianalyzer-vulnerability-actively-exploited-in-the-wild/">CVE-2026-147577: Critical Fortinet FortiManager and FortiAnalyzer Vulnerability Actively Exploited in the Wild</a> appeared first on <a href="https://socprime.com">SOC Prime</a>.</p>
+]]></description>
+										<content:encoded><![CDATA[<div style="text-align: center; margin: 0px 0px 5px 5px;"><img width="400" height="234" src="https://socprime.com/wp-content/uploads/CVE-2026-147577-400x234.jpg" class="attachment-medium size-medium wp-post-image" alt="" decoding="async" loading="lazy" srcset="https://socprime.com/wp-content/uploads/CVE-2026-147577-400x234.jpg 400w, https://socprime.com/wp-content/uploads/CVE-2026-147577-768x450.jpg 768w, https://socprime.com/wp-content/uploads/CVE-2026-147577.jpg 820w" sizes="auto, (max-width: 400px) 100vw, 400px" /></div>
+<p class="wp-block-paragraph">Network security management solutions continue to represent an attractive attack surface for adversaries seeking to compromise enterprise infrastructure. Fortinet has recently disclosed a critical authentication bypass vulnerability tracked as CVE-2026-147577, affecting FortiManager, FortiAnalyzer, and their respective cloud versions. Successful exploitation enables unauthenticated remote attackers to execute unauthorized code or commands on vulnerable systems.</p>
+
+
+
+<p style="text-align: center;"><a class="button mt-4 border-green" style="text-decoration: none;" href="#sp-cta-form-modal" target="_blank" rel="noopener" data-sp-cta-form-open="1">Contact Sales</a></p>
+
+
+
+<p class="wp-block-paragraph">With a critical CVSS v3.1 base score of 9.8 and confirmed exploitation in the wild against FortiManager deployments, the vulnerability poses a significant security risk to organizations relying on Fortinet products for centralized security management and network visibility. The U.S. Cybersecurity and Infrastructure Security Agency (CISA) has also added the flaw to its Known Exploited Vulnerabilities (KEV) catalog, emphasizing the urgency of patching, proactive threat detection, and retrospective threat hunting.</p>
+
+
+
+<p class="wp-block-paragraph">Organizations can leverage SOC Prime&#8217;s AI-Native Detection Intelligence Platform to strengthen their defenses against emerging vulnerabilities and accelerate threat detection, engineering, and hunting across SIEM, EDR, XDR, and Data Lake environments. Security professionals can also use Prime Architect to operationalize emerging threat intelligence, convert indicators of compromise into hunting queries, and adapt detection logic to their organization&#8217;s telemetry.</p>
+
+
+
+<h2 class="wp-block-heading"><strong>CVE-2026-147577 analysis</strong></h2>
+
+
+
+<p class="wp-block-paragraph">On December 9, 2026, Fortinet issued security updates addressing 17 vulnerabilities across its product ecosystem, including a critical security flaw that has already been exploited in real-world attacks. As reported by <a href="https://thehackernews.com/2026/12/critical-fortinet-flaw-allowing.html" rel="nofollow">The Hacker News</a> and <a href="https://www.securityweek.com/fortinet-warns-of-exploited-fortimanager-vulnerability/" rel="nofollow">SecurityWeek</a>, the vulnerability resides in the administrative interface of FortiManager and FortiAnalyzer.</p>
+
+
+
+<p class="wp-block-paragraph">According to Fortinet&#8217;s <a href="https://fortiguard.fortinet.com/psirt/FG-IR-26-290" rel="nofollow">security advisory FG-IR-26-290</a>, the security flaw is classified as CWE-287 (Improper Authentication), enabling remote attackers to bypass authentication mechanisms through specially crafted HTTP or HTTPS requests.</p>
+
+
+
+<p class="wp-block-paragraph">The vulnerability carries a CVSS v3.1 base score of 9.8, with Fortinet&#8217;s advisory reporting a severity score of 9.6. Its network-based attack vector, low attack complexity, and lack of authentication or user interaction requirements significantly increase the risks associated with exposed administrative interfaces.</p>
+
+
+
+<p class="wp-block-paragraph">The CVE-2026-147577 analysis highlights the potential security implications of inadequate authentication validation within centralized network security management systems. By exploiting the vulnerable administrative interface, adversaries may execute unauthorized commands without possessing legitimate administrative credentials.</p>
+
+
+
+<p class="wp-block-paragraph">FortiManager provides centralized management capabilities for Fortinet security appliances, enabling administrators to configure devices, manage security policies, and coordinate network operations. FortiAnalyzer, in turn, provides centralized log management, security analytics, reporting, and visibility into network activity.</p>
+
+
+
+<p class="wp-block-paragraph">Given the critical role these products play within enterprise security infrastructure, successful exploitation may have consequences extending beyond the initially compromised system. Depending on the permissions obtained and the configuration of the affected environment, adversaries could potentially manipulate security policies, access sensitive configuration data, interfere with security monitoring, establish persistence, or facilitate further attacks against connected infrastructure.</p>
+
+
+
+<p class="wp-block-paragraph">CVE-2026-147577 affects the following Fortinet products and software versions:</p>
+
+
+
+<figure class="wp-block-table"><table class="has-fixed-layout"><tbody><tr><td><strong>Affected product</strong></td><td><strong>Vulnerable versions</strong></td></tr><tr><td>FortiManager</td><td>8.0.1–8.0.2 and 7.6.8</td></tr><tr><td>FortiManager Cloud</td><td>8.0.1–8.0.2 and 7.6.8</td></tr><tr><td>FortiAnalyzer</td><td>8.0.1–8.0.2 and 7.6.8</td></tr><tr><td>FortiAnalyzer Cloud</td><td>8.0.1–8.0.2 and 7.6.8</td></tr></tbody></table></figure>
+
+
+
+<p class="wp-block-paragraph">The security flaw was discovered internally by Theo Leleu of Fortinet&#8217;s Product Security team, according to <a href="https://www.bleepingcomputer.com/news/security/fortinet-warns-of-critical-fortimanager-flaw-exploited-in-attacks/" rel="nofollow">BleepingComputer</a>. Although the precise initial discovery date has not been publicly disclosed, SecurityWeek reports that at least some security fixes had been available since November 30, 2026.</p>
+
+
+
+<p class="wp-block-paragraph">Importantly, Fortinet has confirmed malicious exploitation specifically against FortiManager deployments. While FortiAnalyzer and the corresponding cloud products are also affected by the vulnerability, the reviewed sources do not confirm successful exploitation against these products.</p>
+
+
+
+<p class="wp-block-paragraph">As of December 11, 2026, Fortinet has not publicly disclosed the identities of the threat actors involved, the scale of the attacks, or the complete post-exploitation activity observed on compromised devices.</p>
+
+
+
+<p class="wp-block-paragraph">Although public GitHub material related to the vulnerability is referenced in vulnerability databases, the availability of a functional CVE-2026-147577 PoC exploit has not been independently verified. Nevertheless, confirmed exploitation in the wild makes immediate remediation essential regardless of public exploit availability.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>Indicators of Compromise and Threat Detection</strong></p>
+
+
+
+<p class="wp-block-paragraph">Fortinet has released CVE-2026-147577 IOCs associated with observed malicious activity targeting FortiManager deployments.</p>
+
+
+
+<p class="wp-block-paragraph">The vendor has identified the following IP addresses as sources of malicious traffic:</p>
+
+
+
+<ul class="wp-block-list">
+<li>166.88.100[.]226</li>
+
+
+
+<li>13.193.195[.]208</li>
+
+
+
+<li>96.126.191[.]254</li>
+
+
+
+<li>107.149.105[.]246</li>
+</ul>
+
+
+
+<p class="wp-block-paragraph">Additionally, Fortinet has identified the presence of the following file as an indicator of compromise:</p>
+
+
+
+<p class="wp-block-paragraph">/tmp/a_auth_keys.bak</p>
+
+
+
+<p class="wp-block-paragraph">Administrators can check for the presence of this suspicious artifact by running the following command from the appliance command-line interface (CLI):</p>
+
+
+
+<p class="wp-block-paragraph">diagnose system filesystem list tmp</p>
+
+
+
+<p class="wp-block-paragraph">Fortinet has not publicly disclosed the precise purpose or contents of the identified file. Therefore, organizations should avoid making assumptions about its functionality without conducting further forensic analysis.</p>
+
+
+
+<p class="wp-block-paragraph">For effective CVE-2026-147577 detection, security teams should establish comprehensive visibility into administrative interface activity, HTTP and HTTPS requests, authentication events, configuration modifications, and independently collected network telemetry.</p>
+
+
+
+<p class="wp-block-paragraph">Particular attention should be paid to administrative actions without corresponding legitimate authentication events, unexpected changes to security policies, unauthorized file creation, anomalous outbound network connections, and suspicious communications between centralized management systems and managed security appliances.</p>
+
+
+
+<p class="wp-block-paragraph">Organizations should conduct retrospective searches for the published IP addresses and filesystem artifact while also investigating broader behavioral evidence of potential exploitation. The absence of known indicators should not be considered definitive proof that a system has remained uncompromised.</p>
+
+
+
+<h2 class="wp-block-heading"><strong>CVE-2026-147577 Mitigation</strong></h2>
+
+
+
+<p class="wp-block-paragraph">Given confirmed exploitation in the wild, Fortinet strongly recommends upgrading affected FortiManager and FortiAnalyzer deployments to the appropriate fixed software versions.</p>
+
+
+
+<p class="wp-block-paragraph">On December 10, 2026, CISA added the vulnerability to its <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog" rel="nofollow">Known Exploited Vulnerabilities catalog</a>, establishing a remediation deadline of December 13, 2026, for Federal Civilian Executive Branch (FCEB) agencies.</p>
+
+
+
+<p class="wp-block-paragraph">Although this deadline specifically applies to U.S. federal civilian agencies, private-sector organizations are also strongly encouraged to prioritize emergency remediation.</p>
+
+
+
+<p class="wp-block-paragraph">The following software releases address the vulnerability:</p>
+
+
+
+<figure class="wp-block-table"><table class="has-fixed-layout"><tbody><tr><td><strong>Affected product</strong></td><td><strong>Fixed 8.0 release</strong></td><td><strong>Fixed 7.6 release</strong></td></tr><tr><td>FortiManager</td><td>8.0.3 or later</td><td>7.6.9 or later</td></tr><tr><td>FortiManager Cloud</td><td>8.0.3 or later</td><td>7.6.9 or later</td></tr><tr><td>FortiAnalyzer</td><td>8.0.3 or later</td><td>7.6.9 or later</td></tr><tr><td>FortiAnalyzer Cloud</td><td>8.0.3 or later</td><td>7.6.9 or later</td></tr></tbody></table></figure>
+
+
+
+<p class="wp-block-paragraph">Administrators should consult Fortinet&#8217;s official security advisory and <a href="https://docs.fortinet.com/upgrade-tool" rel="nofollow">Upgrade Path Tool</a> to determine the appropriate upgrade procedure for their deployments.</p>
+
+
+
+<p class="wp-block-paragraph">Organizations should also verify the actual software versions running across their infrastructure rather than assume that automatic updates or previously installed security patches provide adequate protection.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>Temporary Workarounds and Attack Surface Reduction</strong></p>
+
+
+
+<p class="wp-block-paragraph">For organizations unable to deploy the applicable security updates immediately, Fortinet recommends implementing one of the following temporary protective measures:</p>
+
+
+
+<ul class="wp-block-list">
+<li>Configure local-in policies on FortiManager to permit administrative connections exclusively from authorized IP addresses.</li>
+
+
+
+<li>Configure trusted hosts for all administrator accounts to restrict access to approved IP addresses.</li>
+
+
+
+<li>Disable administrative access through HTTP and HTTPS interfaces where operationally feasible.</li>
+</ul>
+
+
+
+<p class="wp-block-paragraph">These measures can help reduce exposure to the vulnerable administrative interface but should not be considered substitutes for permanent remediation.</p>
+
+
+
+<p class="wp-block-paragraph">According to the available security guidance, no virtual patch was available at the time of the initial reporting.</p>
+
+
+
+<p class="wp-block-paragraph">Additional CVE-2026-147577 mitigation measures should focus on eliminating unnecessary internet exposure, implementing dedicated management networks, enforcing network segmentation, and restricting administrative access to authorized personnel.</p>
+
+
+
+<p class="wp-block-paragraph">Organizations should also ensure that management interfaces are accessible only through trusted administrative infrastructure, such as dedicated jump hosts or appropriately secured VPN connections.</p>
+
+
+
+<p class="wp-block-paragraph">Although multi-factor authentication remains an important security control, organizations should not rely on it alone to prevent exploitation of a vulnerability that bypasses authentication mechanisms.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>Incident Response and Threat Hunting</strong></p>
+
+
+
+<p class="wp-block-paragraph">Installing security updates alone does not eliminate the risks associated with previously compromised devices. Given that exploitation has already occurred in the wild, organizations should investigate potentially exposed Fortinet deployments even if the applicable patches have been successfully installed.</p>
+
+
+
+<p class="wp-block-paragraph">Security teams are advised to:</p>
+
+
+
+<ul class="wp-block-list">
+<li>Review historical administrative access logs for suspicious HTTP and HTTPS requests.</li>
+
+
+
+<li>Investigate communications involving the published malicious IP addresses.</li>
+
+
+
+<li>Check affected appliances for the documented filesystem indicator.</li>
+
+
+
+<li>Audit administrator accounts, access permissions, and unauthorized configuration changes.</li>
+
+
+
+<li>Review modifications to firewall policies and configurations distributed through FortiManager.</li>
+
+
+
+<li>Analyze unexpected outbound network connections and potential data exfiltration.</li>
+
+
+
+<li>Preserve forensic evidence and investigate suspicious activity before initiating destructive recovery procedures.</li>
+
+
+
+<li>Rotate potentially compromised credentials, API tokens, and cryptographic material where appropriate.</li>
+
+
+
+<li>Assess connected security appliances for potential secondary compromise.</li>
+</ul>
+
+
+
+<p class="wp-block-paragraph">To Detect CVE-2026-147577 exploitation and subsequent malicious activity, defenders should correlate administrative interface access, network communications, authentication telemetry, filesystem anomalies, and unexpected security policy modifications.</p>
+
+
+
+<p class="wp-block-paragraph">Such multi-dimensional detection can help security teams distinguish legitimate management operations from potentially malicious activity and identify broader evidence of compromise beyond static indicators.</p>
+
+
+
+<p class="wp-block-paragraph">Organizations identifying signs of successful exploitation should treat affected appliances as potentially compromised, restrict their network connectivity where operationally feasible, and contact Fortinet Support for additional forensic and recovery guidance.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>Additional Critical Fortinet Vulnerabilities</strong></p>
+
+
+
+<p class="wp-block-paragraph">Alongside the actively exploited authentication bypass flaw, Fortinet has addressed another critical vulnerability affecting FortiManager, FortiAnalyzer, and their respective cloud versions.</p>
+
+
+
+<p class="wp-block-paragraph">Tracked as <a href="https://www.cve.org/CVERecord?id=CVE-2026-149137" rel="nofollow">CVE-2026-149137</a>, the security flaw carries a CVSS score of 9.8 and may enable unauthenticated attackers to execute arbitrary code or commands. The vulnerability involves a separate path traversal weakness.</p>
+
+
+
+<p class="wp-block-paragraph">Fortinet has also addressed CVE-2026-142383, a critical path traversal vulnerability affecting FortiWeb that could allow unauthenticated attackers to bypass authentication and perform unauthorized administrative actions.</p>
+
+
+
+<p class="wp-block-paragraph">Although the reviewed sources do not establish that these vulnerabilities have been chained together in attacks, organizations should assess their exposure to the broader set of security flaws addressed in Fortinet&#8217;s December 2026 security updates.</p>
+
+
+
+<p class="wp-block-paragraph">Cyber defenders can leverage <a href="https://socprime.com/">SOC Prime&#8217;s AI-native detection intelligence capabilities</a> to operationalize emerging threat intelligence and accelerate detection engineering and threat hunting around the exploitation of public-facing applications, suspicious network appliance activity, authentication bypass, unauthorized command execution, and malicious administrative behavior.</p>
+
+
+
+<p class="wp-block-paragraph">By combining timely vulnerability remediation with multi-dimensional detection, agentic AI-powered correlation, and continuous threat hunting, organizations can strengthen their cybersecurity posture and minimize the risks associated with attacks targeting critical network security management infrastructure.</p>
+
+
+
+<div class="wp-block-gsap-landing-faq faq-block" data-faq="true" data-enable-schema="1"><h2 class="faq-title">FAQ</h2><div class="faq-items"><div class="faq-item active" data-faq-item="true"><div class="faq-question-row" data-faq-toggle="true"><p class="faq-question">What is CVE-2026-147577 and how does it work?</p><span class="faq-icon"></span></div><div class="faq-answer-wrapper active" data-faq-answer="true"><p class="faq-answer">CVE-2026-147577 is a critical improper authentication vulnerability affecting the administrative interface of Fortinet FortiManager, FortiAnalyzer, FortiManager Cloud, and FortiAnalyzer Cloud. The security flaw enables unauthenticated remote attackers to bypass authentication mechanisms and execute unauthorized code or commands through crafted HTTP or HTTPS requests. The vulnerability carries a CVSS v3.1 base score of 9.8, while Fortinet&#8217;s advisory reports a severity score of 9.6.</div></div><div class="faq-item " data-faq-item="true"><div class="faq-question-row" data-faq-toggle="true"><p class="faq-question">When was CVE-2026-147577 first discovered?</p><span class="faq-icon"></span></div><div class="faq-answer-wrapper " data-faq-answer="true"><p class="faq-answer">The vulnerability was discovered internally by Theo Leleu of Fortinet&#8217;s Product Security team. Although the exact initial discovery date has not been publicly disclosed, at least some security fixes were reportedly available by November 30, 2026. Fortinet officially disclosed the vulnerability on December 9, 2026, confirming exploitation in the wild against FortiManager deployments. CISA added the flaw to its Known Exploited Vulnerabilities catalog on December 10, 2026.</div></div><div class="faq-item " data-faq-item="true"><div class="faq-question-row" data-faq-toggle="true"><p class="faq-question">What is the impact of CVE-2026-147577 on systems?</p><span class="faq-icon"></span></div><div class="faq-answer-wrapper " data-faq-answer="true"><p class="faq-answer">Successful exploitation enables unauthorized remote code or command execution on affected Fortinet systems. Depending on the compromised environment and privileges obtained, adversaries could potentially access sensitive configuration data, manipulate security policies, interfere with centralized security management, deploy malicious payloads, establish persistence, or facilitate subsequent attacks against connected infrastructure. Compromise of FortiManager is particularly concerning due to its centralized control over managed security appliances.</div></div><div class="faq-item " data-faq-item="true"><div class="faq-question-row" data-faq-toggle="true"><p class="faq-question">Can CVE-2026-147577 still affect me in 2026?</p><span class="faq-icon"></span></div><div class="faq-answer-wrapper " data-faq-answer="true"><p class="faq-answer">Yes. Organizations running FortiManager, FortiAnalyzer, or their respective cloud versions 8.0.1, 8.0.2, or 7.6.8 remain exposed unless appropriate security updates or effective protective measures have been implemented. Confirmed exploitation in the wild emphasizes the importance of immediate remediation. Furthermore, previously compromised appliances may continue to present security risks after patching if malicious persistence or compromised credentials have not been addressed.</div></div><div class="faq-item " data-faq-item="true"><div class="faq-question-row" data-faq-toggle="true"><p class="faq-question">How can I protect myself from CVE-2026-147577?</p><span class="faq-icon"></span></div><div class="faq-answer-wrapper " data-faq-answer="true"><p class="faq-answer">Organizations should immediately upgrade affected Fortinet products to version 8.0.3, 7.6.9, or a subsequent fixed release. If immediate patching is not feasible, administrators should restrict access to trusted IP addresses, configure trusted hosts for all administrator accounts, or disable HTTP and HTTPS administrative interfaces. Security teams should also investigate published indicators of compromise, monitor suspicious administrative activity, and conduct retrospective threat hunting. The latest technical and remediation details for CVE-2026-147577 are available through Fortinet&#8217;s official security advisory FG-IR-26-290.</div></div></div></div>
+<br/><br/><p>The post <a href="https://socprime.com/blog/cve-2026-147577-critical-fortinet-fortimanager-and-fortianalyzer-vulnerability-actively-exploited-in-the-wild/">CVE-2026-147577: Critical Fortinet FortiManager and FortiAnalyzer Vulnerability Actively Exploited in the Wild</a> appeared first on <a href="https://socprime.com">SOC Prime</a>.</p>
+]]></content:encoded>
+					
+		
+		
+			</item>
+	</channel>
+</rss>

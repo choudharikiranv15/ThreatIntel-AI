@@ -9,7 +9,7 @@ import path from "node:path";
 import { DARK_WEB_REASON, evaluate, isDarkWebPost, type ScopeConfig } from "../src/feed/classify.js";
 import { formatFeedPost } from "../src/feed/format.js";
 import { FULL_HTML_LIMIT, parseFeed } from "../src/feed/rss.js";
-import { DEFAULT_SELECTION, headlineFrequencies, sameStory, sameThreat } from "../src/feed/select.js";
+import { DEFAULT_SELECTION, headlineFrequencies, sameStory, sameThreat, selectForPublication, type RecentCve } from "../src/feed/select.js";
 import { FEED_URLS, isNewsStory, parseSource, withoutSocradarPromotion } from "../src/feed/sources.js";
 import { ALL_FEED_SOURCES, NEWS_SOURCES, SOURCE_LABELS, type EvaluatedItem, type RawItem } from "../src/feed/types.js";
 
@@ -208,10 +208,57 @@ function testSocradar(): void {
     console.log("✓ SOCRadar: news, research and dark-web posts told apart by category; advertising and the publisher's name removed; dark-web claims post only when they name our tools, marked unverified");
 }
 
+/* -------------------------------- 4. SOC Prime ---------------------------- */
+
+function testSocprime(): void {
+    assert(ALL_FEED_SOURCES.includes("socprime") && NEWS_SOURCES.includes("socprime"), "SOC Prime is a news source, on by default");
+    assert(SOURCE_LABELS.socprime === "SOC Prime" && FEED_URLS.socprime === "https://socprime.com/blog/feed/", "it has its label and feed address");
+
+    const items = parseSource("socprime", fixture("socprime.xml"));
+    const byCve = (cve: string) => items.find((item) => item.cves.includes(cve));
+    const node = byCve("CVE-2026-143945");
+    const onlyoffice = byCve("CVE-2026-142119");
+    const fortinet = byCve("CVE-2026-147577");
+
+    assert(items.length === 3 && node && onlyoffice && fortinet, `the three recorded write-ups parse with their CVEs: ${items.map((i) => i.itemKey).join(", ")}`);
+    assert(items.every((item) =>
+        item.news && !item.research && item.itemKey.startsWith("socprime:") && item.url.startsWith("https://socprime.com/blog/") &&
+        item.publishedAt && item.iocs.length === 0 && item.text.length > 200 &&
+        !/appeared first on|Contact Sales|\[(?:\.\.\.|…)\]|SOC Prime/i.test(item.text)), "write-ups are news, matched on a summary without the footer, the button text, the closing ellipsis or the publisher's name, and carry no indicators");
+
+    const techniques = onlyoffice.attack ?? [];
+    assert(["T1190", "T1059.004", "T1505.003", "T1105", "T1572"].every((id) => techniques.includes(id)) && (node.attack ?? []).length === 0, `the techniques an article names are kept, and none are invented for one that names none: ${techniques.join(", ")}`);
+    assert(/ATT&CK Techniques \(as named in the source[\s\S]*T1505\.003/.test(formatFeedPost(evaluated(onlyoffice))), "the post shows them in its ATT&CK section");
+
+    // Matched on the summary only: the article's platform advertising names security tools.
+    const promo = parseSource("socprime", rssOf([{
+        title: "CVE-2027-0001: Critical Flaw in Acme Gateway Exploited in the Wild", link: "https://socprime.com/blog/cve-2027-0001/",
+        description: "<p>Acme has disclosed a critical flaw that attackers are exploiting.</p>",
+        content: "<p>Acme has disclosed a flaw.</p><p>SOC Prime's platform turns detections into queries for Splunk, CrowdStrike and Microsoft Sentinel.</p>",
+    }]))[0];
+    assert(evaluated(promo).priority === "ignore" && evaluated(promo).matchedSecurityProducts.length === 0, "tools named only in the platform advertisement do not count");
+
+    const scope = { ...SCOPE, securityProducts: [...SCOPE.securityProducts, "FortiManager"] };
+    const writeUp = evaluated(fortinet, scope);
+    assert(writeUp.priority === "P2" && writeUp.exploitation === "reported" && writeUp.reasons.some((r) => /news report describes exploitation \(unverified/.test(r)), `a write-up of an exploited flaw in one of our tools is P2, unverified: ${writeUp.reasons.join(" | ")}`);
+
+    // The vendor's own advisory for the CVE was posted earlier.
+    const published = Date.parse(writeUp.publishedAt ?? "");
+    const now = new Date(published + 6 * 3_600_000);
+    const vendor = (exploitation: RecentCve["exploitation"]) => new Map<string, RecentCve>([["CVE-2026-147577", { itemKey: "fortinet:FG-IR-26-290", publishedAt: new Date(published - 3 * 3_600_000).toISOString(), exploitation, iocCount: 0 }]]);
+    const decision = (exploitation: RecentCve["exploitation"]) => selectForPublication([{ item: writeUp, published: null }], vendor(exploitation), DEFAULT_SELECTION, now).get(writeUp.itemKey);
+
+    assert(decision("reported")?.kind === "suppress" && decision("confirmed")?.kind === "suppress", `a write-up adds nothing to a vendor advisory that already said it was exploited: ${JSON.stringify(decision("reported"))}`);
+    assert(decision("none")?.kind === "publish", "a write-up reporting exploitation the advisory did not state is posted, as for any news report");
+
+    console.log("✓ SOC Prime: CVE write-ups as news, matched on the summary; the techniques the article names; held back when the vendor's advisory already covered the CVE");
+}
+
 function main(): void {
     testRssFields();
     testBleepingComputer();
     testSocradar();
+    testSocprime();
 
     console.log("Feed source logic tests PASSED");
 }

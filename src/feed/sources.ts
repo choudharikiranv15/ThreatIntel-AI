@@ -463,6 +463,54 @@ export function parseSocradar(entries: FeedEntry[]): RawItem[] {
 }
 
 /*
+ * SOC Prime's blog (socprime.com): write-ups of CVEs that retell the vendor's
+ * advisory, with the ATT&CK techniques and hunting guidance SOC Prime adds.
+ * Read as news: matched on the title and summary, since the article also
+ * promotes SOC Prime's platform and its integrations with security tools,
+ * which would match a scope list by accident. The techniques the article
+ * names are kept for the post's ATT&CK section. No indicators are taken:
+ * they would be second-hand, and its detection rules are on SOC Prime's
+ * platform, not in the feed. A write-up of a CVE the vendor's own advisory
+ * already covered is held back by the usual CVE check in selection.
+ */
+const SOCPRIME_HOST = "socprime.com";
+const SOCPRIME_SELF = /\bSOC Prime(?:['’]s)?/gi;
+
+export function parseSocprime(entries: FeedEntry[]): RawItem[] {
+    const out: RawItem[] = [];
+
+    for (const entry of entries) {
+        let url: URL;
+
+        try {
+            url = new URL(entry.link);
+        } catch {
+            continue;
+        }
+
+        if (url.protocol !== "https:" || (url.hostname !== SOCPRIME_HOST && !url.hostname.endsWith(`.${SOCPRIME_HOST}`)) || !isNewsStory(entry.title)) continue;
+
+        const clean = canonicalUrl(url.toString());
+        const summary = htmlToText(entry.html.replace(/<p>\s*The post[\s\S]*?appeared first on[\s\S]*?<\/p>/gi, ""))
+            .replace(/\s*The post\b[\s\S]{0,400}?appeared first on\s+SOC Prime\s*\.?\s*$/i, "")
+            // The excerpt can end on a button's text ("Contact Sales") before its "[…]".
+            .replace(/\s*(?:Contact Sales\s*)?\[(?:\.\.\.|…)\]\s*$/i, "")
+            .replace(SOCPRIME_SELF, "the publisher");
+
+        out.push(item("socprime", `socprime:${lastPathSegment(clean)}`, {
+            title: entry.title,
+            url: clean,
+            publishedAt: entry.published ?? entry.updated,
+            text: summary,
+            attack: statedTechniques(`${entry.title}\n${htmlToText(entry.fullHtml || entry.html)}`).known.map((t) => t.id),
+            news: true,
+        }));
+    }
+
+    return out;
+}
+
+/*
  * Fluency Security's announcements (manual.ingext.io), a JSON Feed. Only
  * entries tagged as advisories or detection releases are attack content; the
  * rest is product news and is left out. The full article is in the feed, so
@@ -626,6 +674,7 @@ export const FEED_URLS: Record<Exclude<FeedSourceId, "cisa-kev">, string> = {
     thehackernews: "https://feeds.feedburner.com/TheHackersNews",
     bleepingcomputer: "https://www.bleepingcomputer.com/feed/",
     socradar: "https://socradar.io/feed/",
+    socprime: "https://socprime.com/blog/feed/",
     fluency: "https://manual.ingext.io/splash/feed.json",
 };
 
@@ -650,6 +699,8 @@ export function parseSource(source: Exclude<FeedSourceId, "cisa-kev">, xml: stri
             return parseNews(source, entries);
         case "socradar":
             return parseSocradar(entries);
+        case "socprime":
+            return parseSocprime(entries);
         case "chrome":
             return parseVendor(source, entries.filter((entry) => CHROME_SECURITY_RELEASE.test(entry.title)));
         case "okta":

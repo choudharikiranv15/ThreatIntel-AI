@@ -305,7 +305,7 @@
         "items": {
           "type": "string"
         },
-        "description": "Enabled feed sources: cisa-kev, cisa-advisories, cisa-ics, msrc, paloalto, fortinet, cisco, aws, gcp, splunk, okta, connectwise, chrome, dfir-report, unit42, cybersecuritynews, thehackernews, bleepingcomputer, socradar, fluency. All by default."
+        "description": "Enabled feed sources: cisa-kev, cisa-advisories, cisa-ics, msrc, paloalto, fortinet, cisco, aws, gcp, splunk, okta, connectwise, chrome, dfir-report, unit42, cybersecuritynews, thehackernews, bleepingcomputer, socradar, socprime, fluency. All by default."
       },
       "feedBioPharmaTerms": {
         "type": "array",
