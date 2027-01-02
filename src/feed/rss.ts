@@ -1,8 +1,8 @@
 import { removeBlocks } from "./html.js";
 /*
  * A small RSS 2.0 and Atom reader for the advisory feeds this plugin uses. It
- * reads only item-level title, link, id, dates, description, and attributes,
- * which is all the feeds provide, and never evaluates markup.
+ * reads only item-level title, link, id, dates, description, full text
+ * (content:encoded), categories, and attributes, and never evaluates markup.
  */
 
 export type FeedEntry = {
@@ -14,8 +14,17 @@ export type FeedEntry = {
     updated: string | null;
     /** The entry body as published: usually HTML. */
     html: string;
+    /** The full article (RSS content:encoded), when the feed carries it; empty otherwise. Capped. */
+    fullHtml: string;
+    /** The entry's categories as the feed names them (RSS <category>, Atom term). Capped. */
+    categories: string[];
     attributes: Record<string, string>;
 };
+
+/* A full article in a feed is at most this long; a longer one is cut, not refused. */
+export const FULL_HTML_LIMIT = 1_000_000;
+const MAX_CATEGORIES = 20;
+const CATEGORY_LENGTH = 80;
 
 const NAMED_ENTITIES: Record<string, string> = {
     amp: "&",
@@ -86,6 +95,19 @@ function isoTime(text: string | undefined): string | null {
     return Number.isNaN(time) ? null : new Date(time).toISOString();
 }
 
+function categoriesOf(block: string): string[] {
+    const names: string[] = [];
+
+    for (const match of block.matchAll(/<category(\s[^<>]*)?(?:\/>|>([\s\S]*?)<\/category>)/gi)) {
+        const name = (contentOf(match[2] ?? "").trim() || attributesOf(match[1] ?? "").term || "").replace(/\s+/g, " ").trim().slice(0, CATEGORY_LENGTH);
+
+        if (name && !names.includes(name)) names.push(name);
+        if (names.length >= MAX_CATEGORIES) break;
+    }
+
+    return names;
+}
+
 export function parseFeed(xml: string): FeedEntry[] {
     const blocks = [
         ...xml.matchAll(/<item(\s[^<>]*)?>((?:(?!<item\b)[\s\S])*?)<\/item>/gi),
@@ -121,6 +143,8 @@ export function parseFeed(xml: string): FeedEntry[] {
             ),
             updated: isoTime(contentOf(element(block, "updated")?.content ?? "")),
             html: contentOf(body?.content ?? ""),
+            fullHtml: contentOf(element(block, "content:encoded")?.content ?? "").slice(0, FULL_HTML_LIMIT),
+            categories: categoriesOf(block),
             attributes: attributesOf(match[1] ?? ""),
         };
     });
