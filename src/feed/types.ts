@@ -21,6 +21,7 @@ export type FeedSourceId =
     | "unit42"
     | "cybersecuritynews"
     | "thehackernews"
+    | "bleepingcomputer"
     | "fluency";
 
 export const ALL_FEED_SOURCES: FeedSourceId[] = [
@@ -41,6 +42,7 @@ export const ALL_FEED_SOURCES: FeedSourceId[] = [
     "unit42",
     "cybersecuritynews",
     "thehackernews",
+    "bleepingcomputer",
     "fluency",
 ];
 
@@ -59,7 +61,7 @@ export const SUBSCRIBED_SOURCES: FeedSourceId[] = ["fluency"];
 export const SEVERE_ONLY_SOURCES: FeedSourceId[] = ["splunk", "okta"];
 
 /** News sites: secondary reporting of other people's findings. Never read for indicators. */
-export const NEWS_SOURCES: FeedSourceId[] = ["cybersecuritynews", "thehackernews"];
+export const NEWS_SOURCES: FeedSourceId[] = ["cybersecuritynews", "thehackernews", "bleepingcomputer"];
 
 /** How each source is named to analysts. */
 export const SOURCE_LABELS: Record<FeedSourceId, string> = {
@@ -80,6 +82,7 @@ export const SOURCE_LABELS: Record<FeedSourceId, string> = {
     unit42: "Unit 42",
     cybersecuritynews: "Cyber Security News",
     thehackernews: "The Hacker News",
+    bleepingcomputer: "BleepingComputer",
     fluency: "Fluency Security",
 };
 

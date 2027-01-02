@@ -348,6 +348,9 @@ const NOT_A_STORY = [
     /\+\s*\d+\s+more stories\b/i,
     /\bwebinar\b/i,
     /^\W*top\s+\d+\s+best\b/i,
+    // BleepingComputer's weekly and yearly roundups.
+    /^\W*the week in ransomware\b/i,
+    /\bbiggest\b[\w\s,'-]{0,60}\bstories of (?:\d{4}|the year)\b/i,
 ];
 
 export function isNewsStory(title: string): boolean {
@@ -357,14 +360,15 @@ export function isNewsStory(title: string): boolean {
 /*
  * News reports. Title and summary only, as for research, and the article page
  * is never read: a news site retells others' findings, so its indicators would
- * be second-hand. The "The post … appeared first on …" footer is dropped.
+ * be second-hand. The "The post … appeared first on …" footer and
+ * BleepingComputer's closing "[...]" are dropped.
  */
-function parseNews(source: "cybersecuritynews" | "thehackernews", entries: FeedEntry[]): RawItem[] {
+function parseNews(source: "cybersecuritynews" | "thehackernews" | "bleepingcomputer", entries: FeedEntry[]): RawItem[] {
     return entries
         .filter((entry) => /^https:\/\//.test(entry.link) && isNewsStory(entry.title))
         .map((entry) => {
             const url = canonicalUrl(entry.link);
-            const text = htmlToText(entry.html.replace(/<p>\s*The post[\s\S]*?appeared first on[\s\S]*?<\/p>/gi, ""));
+            const text = htmlToText(entry.html.replace(/<p>\s*The post[\s\S]*?appeared first on[\s\S]*?<\/p>/gi, "")).replace(/\s*\[(?:\.\.\.|…)\]\s*$/, "");
 
             return item(source, `${source}:${lastPathSegment(url)}`, {
                 title: entry.title,
@@ -538,6 +542,7 @@ export const FEED_URLS: Record<Exclude<FeedSourceId, "cisa-kev">, string> = {
     cybersecuritynews: "https://cybersecuritynews.com/feed/",
     // The site's feed address redirects to FeedBurner, which serves the same feed.
     thehackernews: "https://feeds.feedburner.com/TheHackersNews",
+    bleepingcomputer: "https://www.bleepingcomputer.com/feed/",
     fluency: "https://manual.ingext.io/splash/feed.json",
 };
 
@@ -558,6 +563,7 @@ export function parseSource(source: Exclude<FeedSourceId, "cisa-kev">, xml: stri
             return parseResearch(source, entries);
         case "cybersecuritynews":
         case "thehackernews":
+        case "bleepingcomputer":
             return parseNews(source, entries);
         case "chrome":
             return parseVendor(source, entries.filter((entry) => CHROME_SECURITY_RELEASE.test(entry.title)));
