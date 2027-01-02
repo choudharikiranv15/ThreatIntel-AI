@@ -1,0 +1,1622 @@
+<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"
+	xmlns:content="http://purl.org/rss/1.0/modules/content/"
+	xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+	xmlns:dc="http://purl.org/dc/elements/1.1/"
+	xmlns:atom="http://www.w3.org/2005/Atom"
+	xmlns:sy="http://purl.org/rss/1.0/modules/syndication/"
+	xmlns:slash="http://purl.org/rss/1.0/modules/slash/"
+	>
+
+<channel>
+	<title>SOCRadar</title>
+	<atom:link href="https://socradar.io/feed/" rel="self" type="application/rss+xml" />
+	<link>https://socradar.io</link>
+	<description>Extended Threat Intelligence</description>
+	<lastBuildDate>Thu, 31 Dec 2026 12:46:02 +0000</lastBuildDate>
+	<language>en-GB</language>
+	<sy:updatePeriod>
+	hourly	</sy:updatePeriod>
+	<sy:updateFrequency>
+	1	</sy:updateFrequency>
+	
+	<item>
+		<title>Trellix HX and VMware vCenter Flaws Are Under Active Exploitation</title>
+		<link>https://socradar.io/blog/trellix-hx-vmware-vcenter-exploited-flaws-cisa-kev/</link>
+		
+		<dc:creator><![CDATA[Ameer Owda]]></dc:creator>
+		<pubDate>Thu, 31 Dec 2026 12:46:02 +0000</pubDate>
+				<category><![CDATA[Cyber News]]></category>
+		<guid isPermaLink="false">https://socradar.io/?p=20004</guid>
+
+					<description><![CDATA[Attackers are exploiting flaws in Trellix HX appliances and VMware vCenter servers, which manage endpoint security and virtual infrastructure. On December 30, 2026, CISA added three Trellix flaws and one vCenter flaw to its Known Exploited Vulnerabilities (KEV) catalog and gave U.S. federal civilian agencies until January 2, 2027 to fix them. Trellix had already [&#8230;]]]></description>
+										<content:encoded><![CDATA[
+<p class="wp-block-paragraph">Attackers are exploiting flaws in <strong>Trellix HX</strong> appliances and <strong>VMware vCenter</strong> servers, which manage endpoint security and virtual infrastructure. On <strong>December 30, 2026</strong>, CISA added three Trellix flaws and one vCenter flaw to its Known Exploited Vulnerabilities (KEV) catalog and gave U.S. federal civilian agencies until <strong>January 2, 2027</strong> to fix them.</p>
+
+
+
+<p class="wp-block-paragraph">Trellix had already confirmed that attackers hit HX before a fix existed. For vCenter, the patch arrived on December 17, so <strong>November’s emergency updates do not cover it</strong>. The same KEV batch also included four PaperCut NG/MF flaws, a product already facing <a href="https://socradar.io/blog/papercut-ng-mf-ai-generated-attacks-zero-day/">AI-generated attacks</a> this month.</p>
+
+
+
+<h2 class="wp-block-heading">What Is CVE-2026-13403?</h2>
+
+
+
+<p class="wp-block-paragraph"><strong>CVE-2026-13403 (CVSS 10.0)</strong> is a server-side request forgery (SSRF) flaw in the PDF generation endpoint of the Trellix HX console that lets an unauthenticated attacker run commands on the appliance. Trellix scored it under CVSS 4.0.</p>
+
+
+
+<figure class="wp-block-image aligncenter size-full"><img fetchpriority="high" decoding="async" onerror="if(/\.webp/i.test(this.currentSrc||this.src)){this.srcset=this.srcset.replace(/(\.(?:png|jpe?g))\.webp/gi,'$1');this.src=this.src.replace(/(\.(?:png|jpe?g))\.webp$/i,'$1')}else{this.onerror=null;this.removeAttribute('srcset')}" width="2048" height="709" src="https://socradar.io/wp-content/uploads/2026/12/socradar-vulnerability-intelligence-cve-2026-13403.jpg.webp" alt="SOCRadar Vulnerability Intelligence card for CVE-2026-13403" class="wp-image-20000" srcset="https://socradar.io/wp-content/uploads/2026/12/socradar-vulnerability-intelligence-cve-2026-13403.jpg 2048w, https://socradar.io/wp-content/uploads/2026/12/socradar-vulnerability-intelligence-cve-2026-13403-300x104.jpg 300w, https://socradar.io/wp-content/uploads/2026/12/socradar-vulnerability-intelligence-cve-2026-13403-1024x355.jpg 1024w, https://socradar.io/wp-content/uploads/2026/12/socradar-vulnerability-intelligence-cve-2026-13403-768x266.jpg 768w, https://socradar.io/wp-content/uploads/2026/12/socradar-vulnerability-intelligence-cve-2026-13403-1536x532.jpg 1536w" sizes="(max-width: 2048px) 100vw, 2048px"><figcaption class="wp-element-caption has-text-align-center" style="text-align:center"><em><em> SOCRadar Vulnerability Intelligence card for CVE-2026-13403</em></em></figcaption></figure>
+
+
+
+<p class="wp-block-paragraph">HX, formerly FireEye Endpoint Security, is an endpoint detection and response (EDR) platform. Its controller manages agents and collects their data, so anyone who takes over the appliance gains a foothold in the tools defenders rely on. Trellix’s CVE record says a crafted query parameter triggers the SSRF, but it does not explain how that leads to command execution.</p>
+
+
+
+<h3 class="wp-block-heading">Which Other Trellix HX Flaws Are Under Attack?</h3>
+
+
+
+<p class="wp-block-paragraph">CISA listed two more HX authentication bypasses alongside the SSRF:</p>
+
+
+
+<ul class="wp-block-list">
+<li><strong>CVE-2026-107105</strong> (CVSS 9.2) – bypasses authentication and authorization to upload files into the security content update directory</li>
+
+
+
+<li><strong>CVE-2026-107101</strong> (CVSS 9.2) – abuses the HTTP Host header to get past authentication and reach protected information</li>
+</ul>
+
+
+
+<p class="wp-block-paragraph">None of the three requires a login, but the attacker must be able to reach the HX controller’s <strong>agent-facing web service</strong>, which internet-facing appliances usually leave reachable.</p>
+
+
+
+<h3 class="wp-block-heading">Was the Trellix HX Attack a Zero-Day?</h3>
+
+
+
+<p class="wp-block-paragraph">Yes. Trellix confirmed exploitation on December 5 once a few HX customers had reported it, and shipped its first hotfix two days later. The company has not said which of the three CVEs those attacks used.</p>
+
+
+
+<ul class="wp-block-list">
+<li><strong>December 5:</strong> Trellix confirms exploitation</li>
+
+
+
+<li><strong>December 7:</strong> A hotfix becomes available for manual installation</li>
+
+
+
+<li><strong>December 12:</strong> Automatic deployment starts for online appliances</li>
+
+
+
+<li><strong>December 14:</strong> Trellix issues the three CVEs and distributes new security content</li>
+
+
+
+<li><strong>December 16:</strong> A fix for HX-DMZ and updated indicators follow</li>
+
+
+
+<li><strong>December 30:</strong> CISA adds all three flaws to the KEV catalog</li>
+</ul>
+
+
+
+<p class="wp-block-paragraph">No threat actor has been publicly named, and no victim count has been released. As of December 31, we found no independently verified public proof of concept (PoC).</p>
+
+
+
+<h3 class="wp-block-heading">Which Trellix HX Versions Need an Update?</h3>
+
+
+
+<p class="wp-block-paragraph">The flaws affect HX Primary 10.0.1, 10.0.2, 10.0.4, 10.0.5 and 5.3.0 through 5.3.3, as well as HX-DMZ 10.0.4 and 10.0.5. Each needs the matching security content version or a later one.</p>
+
+
+
+<figure class="wp-block-table"><table class="has-fixed-layout"><thead><tr><th><strong>Deployment</strong></th><th><strong>Security Content</strong></th><th><strong>Managed Defense Customers</strong></th></tr></thead><tbody><tr><td>HX Primary 10.0.x and 5.3.3</td><td>999.108</td><td>999.208</td></tr><tr><td>HX Primary 5.3.0 to 5.3.2</td><td>999.109</td><td>999.209</td></tr><tr><td>HX-DMZ 10.0.4 and 10.0.5</td><td>999.110, plus HX-DMZ Hotfix 1</td><td>999.210, plus HX-DMZ Hotfix 1</td></tr></tbody></table></figure>
+
+
+
+<p class="wp-block-paragraph">Trellix tells customers to <strong>disconnect HX-DMZ appliances from the network</strong> before applying their hotfix. HX Primary 10.0.5 systems that lack the security content can install hotfixes 22, 24 and 25 manually. Plan for one side effect: the update removes the <strong>HX Host Remediation Module</strong>, so check any response workflow that depends on it.</p>
+
+
+
+<p class="wp-block-paragraph">Where possible, keep the controller off the open internet. If agents must connect from outside, Trellix advises routing them through a proxy that inspects requests and blocks the <strong>/femex/</strong> path and anything else agents do not need. It also recommends allowing only trusted IP ranges to reach the web interface and SSH, and keeping management <strong>port 3000</strong> restricted.</p>
+
+
+
+<h3 class="wp-block-heading">How Do You Check a Trellix HX Appliance for Compromise?</h3>
+
+
+
+<p class="wp-block-paragraph">The public advisory lists no indicators of compromise (IOCs), so request them from Trellix. If they turn up on an appliance, the company says to <strong>rotate PKI keys and redeploy agents</strong>. It also warns that checks run on a compromised appliance may be unreliable. Use the Trellix-provided check or offline disk images, and count a clean result only after a reboot.</p>
+
+
+
+<p class="wp-block-paragraph">The flaw descriptions also suggest where to look. These leads are our own rather than vendor indicators:</p>
+
+
+
+<ul class="wp-block-list">
+<li>Unexpected files or recent changes in the security content update directory</li>
+
+
+
+<li>Requests to <strong>/femex/</strong> from unfamiliar sources</li>
+
+
+
+<li>Outbound connections from the appliance that have no clear purpose</li>
+
+
+
+<li>Administrator accounts or sessions that nobody can explain</li>
+</ul>
+
+
+
+<p class="wp-block-paragraph">Preserve logs before you change anything. The attacks have no known start date, so search earlier than December 5.</p>
+
+
+
+<h2 class="wp-block-heading">What Is CVE-2026-149566?</h2>
+
+
+
+<p class="wp-block-paragraph"><strong>CVE-2026-149566 (CVSS 7.2)</strong> is an authenticated operating system command injection flaw in the sendmail workflow of VMware vCenter. To exploit it, an attacker must reach vCenter over the network and already hold <strong>administrative privileges</strong>. Success means running any command they choose on the server. Broadcom rates it Important and credits researchers at Mandiant with reporting it.</p>
+
+
+
+<figure class="wp-block-image aligncenter size-full"><img decoding="async" onerror="if(/\.webp/i.test(this.currentSrc||this.src)){this.srcset=this.srcset.replace(/(\.(?:png|jpe?g))\.webp/gi,'$1');this.src=this.src.replace(/(\.(?:png|jpe?g))\.webp$/i,'$1')}else{this.onerror=null;this.removeAttribute('srcset')}" width="2048" height="716" src="https://socradar.io/wp-content/uploads/2026/12/socradar-vulnerability-intelligence-cve-2026-149566.jpg.webp" alt="SOCRadar Vulnerability Intelligence card for CVE-2026-149566" class="wp-image-20002" srcset="https://socradar.io/wp-content/uploads/2026/12/socradar-vulnerability-intelligence-cve-2026-149566.jpg 2048w, https://socradar.io/wp-content/uploads/2026/12/socradar-vulnerability-intelligence-cve-2026-149566-300x105.jpg 300w, https://socradar.io/wp-content/uploads/2026/12/socradar-vulnerability-intelligence-cve-2026-149566-1024x358.jpg 1024w, https://socradar.io/wp-content/uploads/2026/12/socradar-vulnerability-intelligence-cve-2026-149566-768x269.jpg 768w, https://socradar.io/wp-content/uploads/2026/12/socradar-vulnerability-intelligence-cve-2026-149566-1536x537.jpg 1536w" sizes="(max-width: 2048px) 100vw, 2048px"><figcaption class="wp-element-caption has-text-align-center" style="text-align:center"><em><em> SOCRadar Vulnerability Intelligence card for CVE-2026-149566</em></em></figcaption></figure>
+
+
+
+<p class="wp-block-paragraph">The admin requirement lowers the score, but a stolen or misused administrator account meets it. Two recent flaws, <a href="https://socradar.io/blog/cve-2026-123890-vcenter-0day-armory-castle/">CVE-2026-123890</a> and <a href="https://socradar.io/blog/cve-2026-123903-vcenter-auth-bypass/">CVE-2026-123903</a>, let unauthenticated attackers bypass vCenter authentication, and CISA lists both as exploited. We found no public evidence that either has been chained with the new flaw.</p>
+
+
+
+<h3 class="wp-block-heading">Has CVE-2026-149566 Been Exploited?</h3>
+
+
+
+<p class="wp-block-paragraph">CISA’s KEV listing means the agency has evidence of active exploitation. It gives no details on who is behind the attacks, when they began or how the required administrator access was obtained. Broadcom’s advisory, last updated December 18, does not mention exploitation. We found no independently verified public PoC.</p>
+
+
+
+<h3 class="wp-block-heading">Which vCenter Versions Fix CVE-2026-149566?</h3>
+
+
+
+<p class="wp-block-paragraph">Broadcom’s VMSA-2026-0012 advisory lists these fixed releases:</p>
+
+
+
+<figure class="wp-block-table"><table class="has-fixed-layout"><thead><tr><th><strong>Product</strong></th><th><strong>Fixed Version or Action</strong></th></tr></thead><tbody><tr><td>vCenter 9.1.x (Cloud Foundation and vSphere Foundation)</td><td>9.1.2.0100</td></tr><tr><td>vCenter 9.0.x (Cloud Foundation and vSphere Foundation)</td><td>9.0.2.0400</td></tr><tr><td>vCenter 8.0</td><td>8.0 U3n</td></tr><tr><td>VMware Cloud Foundation 5.x</td><td>Asynchronous patch to 8.0 U3n (KB344935)</td></tr><tr><td>Telco Cloud Platform and Telco Cloud Infrastructure</td><td>Follow KB467817</td></tr></tbody></table></figure>
+
+
+
+<p class="wp-block-paragraph"><strong>There is no workaround.</strong> Systems updated to 8.0 U3m or 9.1.2 in November still need the newer build. The advisory’s table lists no fix for vCenter 7.0, so teams still running it should plan an upgrade or ask Broadcom about their support options.</p>
+
+
+
+<p class="wp-block-paragraph">The same update closes two other vCenter flaws that are not part of this KEV batch:</p>
+
+
+
+<ul class="wp-block-list">
+<li><strong>CVE-2026-149565</strong> (CVSS 8.8) – command injection in the SMB workflow, open to someone with write access to the file-based backup repository</li>
+
+
+
+<li><strong>CVE-2026-149567</strong> (CVSS 7.2) – unauthenticated SSRF in the API Gateway that reaches certain internal services</li>
+</ul>
+
+
+
+<h2 class="wp-block-heading">What Should Defenders Do Before the January 2 Deadline?</h2>
+
+
+
+<p class="wp-block-paragraph">The deadline binds only federal civilian agencies, but private organizations should treat these systems as urgent too:</p>
+
+
+
+<ul class="wp-block-list">
+<li><strong>Patch vCenter:</strong> Move to the fixed build for your branch, including servers updated last month</li>
+
+
+
+<li><strong>Verify every HX appliance:</strong> Confirm the security content version on standby, offline and DMZ systems, which an automatic rollout may have missed</li>
+
+
+
+<li><strong>Narrow access:</strong> Limit vCenter and HX management interfaces to trusted administrator networks</li>
+
+
+
+<li><strong>Audit vCenter administrators:</strong> Look for new accounts, role changes and unusual sign-ins, and rotate any credentials in doubt</li>
+</ul>
+
+
+
+<h2 class="wp-block-heading">How Can SOCRadar Help With the Trellix HX and vCenter Flaws?</h2>
+
+
+
+<p class="wp-block-paragraph">Fixing these flaws starts with knowing which HX and vCenter systems attackers can reach. SOCRadar helps on three fronts:</p>
+
+
+
+<ul class="wp-block-list">
+<li><strong><a href="https://socradar.io/products/autonomous-exposure-management/">Autonomous Exposure Management</a></strong><strong>:</strong> Maps internet-facing hosts and open ports so teams can find exposed HX and vCenter systems and restrict them first</li>
+
+
+
+<li><strong><a href="https://socradar.io/products/cyber-threat-intelligence/vulnerability-intelligence/">Vulnerability Intelligence</a></strong><strong>:</strong> Tracks KEV status, exploitation reports and affected products for CVE-2026-13403, CVE-2026-149566 and related flaws</li>
+
+
+
+<li><strong><a href="https://socradar.io/products/dark-web-monitoring/">Dark Web Monitoring</a></strong><strong>:</strong> Watches <a href="/blog/top-10-deep-web-and-dark-web-forums/">Dark Web forums</a> and markets for leaked credentials and access offers tied to your domains</li>
+</ul>
+
+
+
+<figure class="wp-block-image aligncenter size-full"><img decoding="async" onerror="if(/\.webp/i.test(this.currentSrc||this.src)){this.srcset=this.srcset.replace(/(\.(?:png|jpe?g))\.webp/gi,'$1');this.src=this.src.replace(/(\.(?:png|jpe?g))\.webp$/i,'$1')}else{this.onerror=null;this.removeAttribute('srcset')}" width="1693" height="871" src="https://socradar.io/wp-content/uploads/2026/12/socradar-autonomous-exposure-management-3.jpg.webp" alt="SOCRadar's Autonomous Exposure Management" class="wp-image-20003" srcset="https://socradar.io/wp-content/uploads/2026/12/socradar-autonomous-exposure-management-3.jpg 1693w, https://socradar.io/wp-content/uploads/2026/12/socradar-autonomous-exposure-management-3-300x154.jpg 300w, https://socradar.io/wp-content/uploads/2026/12/socradar-autonomous-exposure-management-3-1024x527.jpg 1024w, https://socradar.io/wp-content/uploads/2026/12/socradar-autonomous-exposure-management-3-768x395.jpg 768w, https://socradar.io/wp-content/uploads/2026/12/socradar-autonomous-exposure-management-3-1536x790.jpg 1536w" sizes="(max-width: 1693px) 100vw, 1693px"><figcaption class="wp-element-caption has-text-align-center" style="text-align:center"><em><em>SOCRadar’s Autonomous Exposure Management</em></em></figcaption></figure>
+
+
+
+<p class="wp-block-paragraph">Trellix and Broadcom may still revise their guidance, and SOCRadar will keep tracking exposure and exploitation so teams can act when the picture changes.</p>
+
+
+
+<div style="display:flex !important; flex-wrap:wrap !important; align-items:center !important; margin:40px 0 !important; background:#FFFFFF !important; border:2px solid #FF4562 !important; border-radius:14px !important; box-shadow:0 6px 20px rgba(255,69,98,0.10) !important; box-sizing:border-box !important; gap:24px 40px !important; padding:32px 36px !important;">
+  <div style="flex:999 1 380px !important; min-width:0 !important;">
+    <div style="margin:0 0 10px !important; font-family:Inter,sans-serif !important; font-size:14px !important; font-weight:700 !important; line-height:1.4 !important; letter-spacing:0.08em !important; text-transform:uppercase !important; color:#FF4562 !important;">Autonomous Exposure Management</div>
+    <div style="margin:0 0 10px !important; font-family:'Red Hat Display',Inter,sans-serif !important; font-size:30px !important; font-weight:800 !important; line-height:1.2 !important; text-wrap:balance !important; color:#1B1B3C !important;">Is Your vCenter or HX Appliance Exposed?</div>
+    <div style="margin:0 !important; font-family:Inter,sans-serif !important; font-size:18px !important; font-weight:400 !important; line-height:1.5 !important; color:#3A3A67 !important;">Find your domains, IP addresses and open ports, and see what to fix first.</div>
+  </div>
+  <a href="https://socradar.io/products/autonomous-exposure-management/" style="flex:1 0 auto !important; max-width:100% !important; display:block !important; padding:18px 32px !important; background:#FF4562 !important; color:#FFFFFF !important; font-family:Inter,sans-serif !important; font-size:20px !important; font-weight:700 !important; line-height:1.2 !important; text-align:center !important; text-decoration:none !important; border:0 !important; border-radius:10px !important; box-sizing:border-box !important; white-space:normal !important;"><span aria-hidden="true"><img src="https://s.w.org/images/core/emoji/17.0.2/72x72/1f517.png" alt="🔗" class="wp-smiley" style="height: 1em; max-height: 1em;" /></span> See Your Exposure</a>
+</div>
+]]></content:encoded>
+					
+		
+		
+			</item>
+	<item>
+		<title>HexStrike AI: From Pentest Tool to Attacker Toolkit</title>
+		<link>https://socradar.io/blog/hexstrike-ai-attacker-toolkit/</link>
+		
+		<dc:creator><![CDATA[Ameer Owda]]></dc:creator>
+		<pubDate>Wed, 30 Dec 2026 10:32:44 +0000</pubDate>
+				<category><![CDATA[Cyber Threat Intelligence]]></category>
+		<guid isPermaLink="false">https://socradar.io/?p=19909</guid>
+
+					<description><![CDATA[HexStrike AI is an open-source Model Context Protocol (MCP) server that lets AI assistants run about 150 security tools, such as Nmap, Nuclei, and sqlmap, from plain-language instructions. Developer Muhammad Osama published it in July 2025 for penetration testers, bug bounty hunters, and Capture the Flag (CTF) players. Attackers have picked it up too. On [&#8230;]]]></description>
+										<content:encoded><![CDATA[
+<p class="wp-block-paragraph">HexStrike AI is an open-source <a href="https://socradar.io/blog/mcp-servers-everything-you-need-to-know/">Model Context Protocol (MCP)</a> server that lets AI assistants run about 150 security tools, such as Nmap, Nuclei, and sqlmap, from plain-language instructions. Developer Muhammad Osama published it in July 2025 for penetration testers, bug bounty hunters, and Capture the Flag (CTF) players.</p>
+
+
+
+<p class="wp-block-paragraph">Attackers have picked it up too. On November 30, 2026, CISA named HexStrike as an example in an <a href="https://www.cisa.gov/news-events/alerts/2026/11/30/defending-against-malicious-use-agentic-offensive-frameworks" rel="nofollow noopener" target="_blank">alert</a> on <a href="https://socradar.io/glossary/agentic-offensive-framework/">agentic offensive frameworks</a> (AOFs), after responding to numerous U.S. incidents involving this class of tools. This post covers how HexStrike works, what the abuse reports do and do not show, which weaknesses the tool itself carries, and what defenders should look for.</p>
+
+
+
+<h2 class="wp-block-heading">Key Takeaways</h2>
+
+
+
+<ul class="wp-block-list">
+<li><strong>HexStrike AI has no AI model of its own.</strong> It gives an existing assistant, such as Claude or GitHub Copilot, access to security tools on the operator’s machine.</li>
+
+
+
+<li>Google, CISA, and Microsoft have all named HexStrike in reports on malicious activity. None of the reports we read shows in detail what HexStrike itself did in a breach.</li>
+
+
+
+<li>The HexStrike server takes commands on port 8888 without a built-in login, and six CVEs have been published against it.</li>
+
+
+
+<li>We compared the latest public commit with the code from September 2025 and found <strong>no change to the program files</strong>, so no fix for those CVEs is visible there.</li>
+
+
+
+<li>Hunting for fast, chained tool activity is more dependable than matching HexStrike strings alone.</li>
+</ul>
+
+
+
+<h2 class="wp-block-heading">HexStrike AI at a Glance</h2>
+
+
+
+<figure class="wp-block-table"><table class="has-fixed-layout"><thead><tr><th><strong>Attribute</strong></th><th><strong>Detail</strong></th></tr></thead><tbody><tr><td><strong>Type</strong></td><td>Open-source MCP server for offensive security tools</td></tr><tr><td><strong>Author</strong></td><td>Muhammad Osama (0x4m4); project owned by OTT Cybersecurity LLC</td></tr><tr><td><strong>First public commit</strong></td><td>July 10, 2025</td></tr><tr><td><strong>Version</strong></td><td>v6.0; v7.0 is announced as coming soon</td></tr><tr><td><strong>License</strong></td><td>MIT, per the project <a href="https://github.com/0x4m4/hexstrike-ai" rel="nofollow noopener" target="_blank">repository</a></td></tr><tr><td><strong>Works with</strong></td><td>Claude Desktop, VS Code Copilot, Cursor, Roo Code, and other MCP clients</td></tr><tr><td><strong>Packaged in</strong></td><td>Kali Linux</td></tr><tr><td><strong>Published CVEs</strong></td><td>Six, the latest on December 16, 2026</td></tr><tr><td><strong>Intended use</strong></td><td>Authorized penetration testing, bug bounty programs, CTFs, and research</td></tr></tbody></table></figure>
+
+
+
+<div style="display:flex !important; flex-wrap:wrap !important; align-items:center !important; margin:40px 0 !important; background:#FFFFFF !important; border:2px solid #FF4562 !important; border-radius:14px !important; box-shadow:0 6px 20px rgba(255,69,98,0.10) !important; box-sizing:border-box !important; gap:24px 40px !important; padding:32px 36px !important;"><div style="flex:999 1 380px !important; min-width:0 !important;"><div style="margin:0 0 10px !important; font-family:Inter,sans-serif !important; font-size:14px !important; font-weight:700 !important; line-height:1.4 !important; letter-spacing:0.08em !important; text-transform:uppercase !important; color:#FF4562 !important;">Free Tool</div><div style="margin:0 0 10px !important; font-family:'Red Hat Display',Inter,sans-serif !important; font-size:30px !important; font-weight:800 !important; line-height:1.2 !important; text-wrap:balance !important; color:#1B1B3C !important;">Where Are AI Attack Frameworks Hosted?</div><div style="margin:0 !important; font-family:Inter,sans-serif !important; font-size:18px !important; font-weight:400 !important; line-height:1.5 !important; color:#3A3A67 !important;">See ARTEX, PentAGI, and CyberStrikeAI hosts by country on one map.</div></div><a href="https://socradar.io/free-tools/artex-pentagi-csai-deployment" style="flex:1 0 auto !important; max-width:100% !important; display:block !important; padding:18px 32px !important; background:#FF4562 !important; color:#FFFFFF !important; font-family:Inter,sans-serif !important; font-size:20px !important; font-weight:700 !important; line-height:1.2 !important; text-align:center !important; text-decoration:none !important; border:0 !important; border-radius:10px !important; box-sizing:border-box !important; white-space:normal !important;" target="_blank" rel="noopener"><span aria-hidden="true"><img src="https://s.w.org/images/core/emoji/17.0.2/72x72/1f517.png" alt="🔗" class="wp-smiley" style="height: 1em; max-height: 1em;" /></span> View the Map</a></div>
+
+
+
+<h2 class="wp-block-heading">How Does HexStrike AI Work?</h2>
+
+
+
+<p class="wp-block-paragraph">HexStrike AI has two Python components. The first is an <a href="https://socradar.io/mcp-for-cybersecurity/introduction-to-mcp-servers/">MCP server</a> script that the AI client loads. It presents each security tool to the model as a function it can call. The second is an API server that receives those calls and runs the tools on the host. A typical session follows five steps:</p>
+
+
+
+<ol class="wp-block-list">
+<li>The operator types a goal into an AI client, such as checking a web application for known flaws.</li>
+
+
+
+<li>The model chooses a function, for example a port scan, and fills in the settings.</li>
+
+
+
+<li>The MCP script forwards the call to the API server.</li>
+
+
+
+<li>The API server runs the tool and sends the output back.</li>
+
+
+
+<li>The model reads the output and decides on the next call.</li>
+</ol>
+
+
+
+<figure class="wp-block-image aligncenter size-full"><img loading="lazy" decoding="async" onerror="if(/\.webp/i.test(this.currentSrc||this.src)){this.srcset=this.srcset.replace(/(\.(?:png|jpe?g))\.webp/gi,'$1');this.src=this.src.replace(/(\.(?:png|jpe?g))\.webp$/i,'$1')}else{this.onerror=null;this.removeAttribute('srcset')}" width="2048" height="1018" src="https://socradar.io/wp-content/uploads/2026/12/hexstrike-ai-mcp-bridge-api-server-secure.jpg.webp" alt="HexStrike AI passes each request from the AI client through an MCP bridge and an API server to the security tools" class="wp-image-19904" srcset="https://socradar.io/wp-content/uploads/2026/12/hexstrike-ai-mcp-bridge-api-server-secure.jpg 2048w, https://socradar.io/wp-content/uploads/2026/12/hexstrike-ai-mcp-bridge-api-server-secure-300x149.jpg 300w, https://socradar.io/wp-content/uploads/2026/12/hexstrike-ai-mcp-bridge-api-server-secure-1024x509.jpg 1024w, https://socradar.io/wp-content/uploads/2026/12/hexstrike-ai-mcp-bridge-api-server-secure-768x382.jpg 768w, https://socradar.io/wp-content/uploads/2026/12/hexstrike-ai-mcp-bridge-api-server-secure-1536x764.jpg 1536w" sizes="auto, (max-width: 2048px) 100vw, 2048px"><figcaption class="wp-element-caption has-text-align-center" style="text-align:center"><em><em>HexStrike AI passes each request from the AI client through an MCP bridge and an API server to the security tools</em></em></figcaption></figure>
+
+
+
+<p class="wp-block-paragraph">Step five is what separates HexStrike from a scan script. A script runs the same checks in the same order, while the model can change direction after every result. The project lists more than 12 supporting agents for jobs such as tool selection, CVE lookups, and recovery from failed commands.</p>
+
+
+
+<h2 class="wp-block-heading">How Effective Is HexStrike AI?</h2>
+
+
+
+<p class="wp-block-paragraph">The README advertises a 98.7% vulnerability detection rate but gives no test method, so <strong>we would treat that number as a marketing claim</strong>. A July 2026 academic <a href="https://arxiv.org/abs/2607.02873" rel="nofollow noopener" target="_blank">preprint</a> offers a better reference point. Its authors ran HexStrike on 86 picoCTF challenges and recorded an overall solve rate of 55.4%, which rose to 72.0% after they repaired and extended the tools. The fixes were tuned on the same challenges, so the higher figure may be optimistic.</p>
+
+
+
+<p class="wp-block-paragraph">Two findings stand out. Results differed by a factor of 2.1 between two AI clients running the same DeepSeek model, so the setup around HexStrike matters a great deal. The failures that remained came from reasoning or environment limits, and missing tools were not the cause. CTF puzzles are also far simpler than a monitored company network, so these rates should not be read as breach success rates.</p>
+
+
+
+<h2 class="wp-block-heading">What Tools Does HexStrike AI Include?</h2>
+
+
+
+<p class="wp-block-paragraph">Most of what HexStrike AI runs will be familiar to security teams. According to the README, the main groups are:</p>
+
+
+
+<ul class="wp-block-list">
+<li><strong>Web application testing:</strong> 40+ tools, including Nuclei, sqlmap, and ffuf</li>
+
+
+
+<li><strong>Network reconnaissance:</strong> 25+ tools, including Nmap</li>
+
+
+
+<li><strong>Binary analysis:</strong> 25+ tools, including Ghidra</li>
+
+
+
+<li><strong>Cloud and container security:</strong> 20+ tools, including Prowler and Trivy</li>
+
+
+
+<li><strong>Password and authentication testing:</strong> 12+ tools, including Hydra</li>
+
+
+
+<li><strong>CTF, forensics, bug bounty, and </strong><strong><a href="https://socradar.io/blog/osint-tools-for-cybersecurity-guide/">OSINT</a></strong><strong>:</strong> two further groups of 20+ tools each</li>
+</ul>
+
+
+
+<p class="wp-block-paragraph">This has a practical benefit for defenders. In our assessment, most traffic that reaches a target comes from the wrapped tools themselves, so existing detections for Nmap, Nuclei, or sqlmap still apply.</p>
+
+
+
+<h2 class="wp-block-heading">How Is HexStrike AI Different From ARTEX?</h2>
+
+
+
+<p class="wp-block-paragraph"><a href="https://socradar.io/blog/artex-ai-pentest-tool-what-security-teams-need-to-know/">ARTEX</a> is a full platform that divides an intrusion among six sub-agents. HexStrike is closer to a toolbox, because the planning comes from whichever assistant the operator connects. Cairn, also on CISA’s list, hands work to coding agents such as Claude Code or Codex. SOCRadar assesses with medium confidence that Cairn handled the card extractions in recent <a href="https://socradar.io/research/ai-agents-compromised-payment-processors-737793-cards/">payment processor breaches</a>.</p>
+
+
+
+<p class="wp-block-paragraph">The toolbox design makes HexStrike quick to adopt and just as quick to replace. An independent researcher at Cyber and Ramen found a copy on an attacker’s server in a December 2025 snapshot. Roughly eight weeks later, the same operator had moved to a custom MCP server called ARXON, according to the analysis. Teams looking at legitimate options can compare HexStrike with others in our list of <a href="https://socradar.io/blog/top-10-ai-pentest-tools-2025/">AI pentest tools</a>.</p>
+
+
+
+<h2 class="wp-block-heading">Has HexStrike AI Been Used in Attacks?</h2>
+
+
+
+<p class="wp-block-paragraph"><strong>Yes, according to Google, CISA, and Microsoft, although public detail is thin.</strong> CERT-EU also listed it among frameworks in active use on December 16, 2026. The timeline below shows how reporting moved from forum talk to incident response work.</p>
+
+
+
+<figure class="wp-block-image aligncenter size-full"><img loading="lazy" decoding="async" onerror="if(/\.webp/i.test(this.currentSrc||this.src)){this.srcset=this.srcset.replace(/(\.(?:png|jpe?g))\.webp/gi,'$1');this.src=this.src.replace(/(\.(?:png|jpe?g))\.webp$/i,'$1')}else{this.onerror=null;this.removeAttribute('srcset')}" width="2048" height="1300" src="https://socradar.io/wp-content/uploads/2026/12/reported-hexstrike-ai-activity-forum-talk-incident-response.jpg.webp" alt="Reported HexStrike AI activity, from forum talk in 2025 to incident response cases in late 2026" class="wp-image-19905" srcset="https://socradar.io/wp-content/uploads/2026/12/reported-hexstrike-ai-activity-forum-talk-incident-response.jpg 2048w, https://socradar.io/wp-content/uploads/2026/12/reported-hexstrike-ai-activity-forum-talk-incident-response-300x190.jpg 300w, https://socradar.io/wp-content/uploads/2026/12/reported-hexstrike-ai-activity-forum-talk-incident-response-1024x650.jpg 1024w, https://socradar.io/wp-content/uploads/2026/12/reported-hexstrike-ai-activity-forum-talk-incident-response-768x488.jpg 768w, https://socradar.io/wp-content/uploads/2026/12/reported-hexstrike-ai-activity-forum-talk-incident-response-1536x975.jpg 1536w" sizes="auto, (max-width: 2048px) 100vw, 2048px"><figcaption class="wp-element-caption has-text-align-center" style="text-align:center"><em><em>Reported HexStrike AI activity, from forum talk in 2025 to incident response cases in late 2026</em></em></figcaption></figure>
+
+
+
+<p class="wp-block-paragraph">The first signs came from <a href="https://socradar.io/blog/top-10-deep-web-and-dark-web-forums/">underground forums</a>. Check Point published posts in which members shared the GitHub link and repeated the project’s own feature list soon after its release.</p>
+
+
+
+<figure class="wp-block-image aligncenter size-full"><img loading="lazy" decoding="async" onerror="if(/\.webp/i.test(this.currentSrc||this.src)){this.srcset=this.srcset.replace(/(\.(?:png|jpe?g))\.webp/gi,'$1');this.src=this.src.replace(/(\.(?:png|jpe?g))\.webp$/i,'$1')}else{this.onerror=null;this.removeAttribute('srcset')}" width="964" height="560" src="https://socradar.io/wp-content/uploads/2026/12/forum-posts-shared-hexstrike-ai-member-names-blurred.jpg.webp" alt="Forum posts that shared HexStrike AI, with member names blurred (Source)" class="wp-image-19906" srcset="https://socradar.io/wp-content/uploads/2026/12/forum-posts-shared-hexstrike-ai-member-names-blurred.jpg 964w, https://socradar.io/wp-content/uploads/2026/12/forum-posts-shared-hexstrike-ai-member-names-blurred-300x174.jpg 300w, https://socradar.io/wp-content/uploads/2026/12/forum-posts-shared-hexstrike-ai-member-names-blurred-768x446.jpg 768w" sizes="auto, (max-width: 964px) 100vw, 964px"><figcaption class="wp-element-caption has-text-align-center" style="text-align:center"><em><em>Forum posts that shared HexStrike AI, with member names blurred (</em><em><a href="https://blog.checkpoint.com/executive-insights/hexstrike-ai-when-llms-meet-zero-day-exploitation/" rel="nofollow noopener" target="_blank">Source</a></em><em>)</em></em></figcaption></figure>
+
+
+
+<p class="wp-block-paragraph">Each report also leaves something open, which matters when you brief others on the risk:</p>
+
+
+
+<figure class="wp-block-table"><table class="has-fixed-layout"><thead><tr><th><strong>Source</strong></th><th><strong>What it reported</strong></th><th><strong>What it leaves open</strong></th></tr></thead><tbody><tr><td>Check Point, Sep 2025</td><td>Forum users discussed aiming HexStrike at Citrix NetScaler flaws, including <a href="https://socradar.io/blog/cve-2025-7775-citrix-zero-day-netscaler-devices/">CVE-2025-7775</a>, within about 12 hours of disclosure</td><td>Success stories and exploitation times under 10 minutes were the actors’ own claims</td></tr><tr><td>Google, Feb 2026</td><td><a href="https://socradar.io/blog/dark-web-profile-apt31/">APT31</a> tried HexStrike tooling with Gemini while studying specific U.S. targets; Xanthorox, an underground AI service, was partly built on HexStrike</td><td>No intrusion is described; Google disabled the related assets</td></tr><tr><td>Cyber and Ramen, Feb 2026</td><td>A copy sat on a server later tied to attacks on FortiGate devices</td><td>No direct proof that HexStrike ran against victims</td></tr><tr><td>Google, May 2026</td><td>A suspected China-linked actor used HexStrike and Strix against a Japanese technology firm and an East Asian cybersecurity platform</td><td>Whether either target was compromised</td></tr><tr><td><a href="https://cloud.google.com/blog/topics/threat-intelligence/artex-and-friends-enter-agentic-offensive-frameworks" rel="nofollow noopener" target="_blank">Mandiant</a> and Google, Oct 2026</td><td>Several actors abused ARTEX, HexStrike, and Cairn in incident response cases</td><td>Which cases involved HexStrike</td></tr><tr><td><a href="https://www.acronis.com/en/tru/posts/bossai-inside-the-ai-attack-mesh-that-targeted-taiwans-emergency-services/" rel="nofollow noopener" target="_blank">Acronis</a>, Nov 2026</td><td>HexStrike AI was one of three tool servers in a 12-agent setup aimed mainly at Taiwan; data theft or access was confirmed at roughly 10 targets</td><td>Which results came from HexStrike; the SQL injection described in detail ran through a Kali tool server</td></tr><tr><td><a href="https://techcommunity.microsoft.com/blog/microsoft-defender-experts/containment-and-recovery-operation-guidance-in-the-fight-against-agentic-intrusi/4582026" rel="nofollow noopener" target="_blank">Microsoft</a>, Dec 2026</td><td>Several actors abused ARTEX, AntiFox, HexStrike, and Cairn in recent incident response cases</td><td>Which cases involved HexStrike</td></tr><tr><td>Silent Push, Dec 2026</td><td>HexStrike AI files on six of 72 exposed servers that held AI attack framework files</td><td>File names only; no proof of access, and some use may be authorized testing</td></tr></tbody></table></figure>
+
+
+
+<h3 class="wp-block-heading">Where the Sources Disagree</h3>
+
+
+
+<p class="wp-block-paragraph">Google’s own reports do not line up fully. The October 30 post places HexStrike in incident response engagements. The November 16 <a href="https://cloud.google.com/blog/topics/threat-intelligence/agentic-threat-activity-crosses-a-significant-threshold" rel="nofollow noopener" target="_blank">tracker</a> says Cairn and PentAGI were deployed in the wild, but describes only “experimentation” with HexStrike AI. Google does not explain the gap, and the two reports may draw on different cases. Microsoft’s December post supports the October version, because it also places HexStrike in incident response work.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>Our assessment:</strong> HexStrike is part of some attackers’ toolkits, but the detailed public cases so far center on other frameworks, mainly ARTEX. We would treat a HexStrike finding as evidence of AI-assisted activity and avoid building a response plan around one tool name.</p>
+
+
+
+<p class="wp-block-paragraph">One pattern does repeat across tools. Operators tell the model that the work is approved testing. APT31 posed as a security researcher trying out HexStrike, in wording close to the sample prompt in the project’s own README, and SOCRadar found a similar “authorised engagement” claim in files recovered from the <a href="https://socradar.io/research/omplocker-ai-agents-ransomware-indian-govtech-supplier/">OMPLocker</a> ransomware operation.</p>
+
+
+
+<h2 class="wp-block-heading">Does HexStrike AI Have Its Own Vulnerabilities?</h2>
+
+
+
+<p class="wp-block-paragraph"><strong>Yes.</strong> Six CVEs have been published against it. The five issued in 2026 list the latest public commit as affected.</p>
+
+
+
+<figure class="wp-block-table"><table class="has-fixed-layout"><thead><tr><th><strong>CVE</strong></th><th><strong>Published</strong></th><th><strong>Issue</strong></th></tr></thead><tbody><tr><td>CVE-2025-35028</td><td>Nov 30, 2025</td><td>OS command injection through an API endpoint; scored 9.1 by the reporting group, <a href="https://takeonme.org/cves/cve-2025-35028" rel="nofollow noopener" target="_blank">AHA!</a></td></tr><tr><td>CVE-2026-90619</td><td>Sep 14, 2026</td><td>OS command injection in the execute endpoint</td></tr><tr><td>CVE-2026-90620</td><td>Sep 14, 2026</td><td>Missing authentication on the command endpoint</td></tr><tr><td>CVE-2026-90690</td><td>Sep 14, 2026</td><td>OS command injection in the tools endpoint</td></tr><tr><td>CVE-2026-90691</td><td>Sep 14, 2026</td><td>Path traversal in the files endpoint</td></tr><tr><td>CVE-2026-153062</td><td>Dec 16, 2026</td><td>Incorrect authorization in the scope check of the HTTP testing component</td></tr></tbody></table></figure>
+
+
+
+<p class="wp-block-paragraph">We reviewed the public repository on December 29, 2026. Every commit after September 20, 2025 touches only the README, the license, or a logo. The program files are therefore identical to the version AHA! tested for CVE-2025-35028. The record for CVE-2026-90690 says a fix appears to be in progress, but the related pull request was still open on that date. Forks and packaged copies may differ.</p>
+
+
+
+<figure class="wp-block-image aligncenter size-full"><img loading="lazy" decoding="async" onerror="if(/\.webp/i.test(this.currentSrc||this.src)){this.srcset=this.srcset.replace(/(\.(?:png|jpe?g))\.webp/gi,'$1');this.src=this.src.replace(/(\.(?:png|jpe?g))\.webp$/i,'$1')}else{this.onerror=null;this.removeAttribute('srcset')}" width="2048" height="1073" src="https://socradar.io/wp-content/uploads/2026/12/socradar-vulnerability-intelligence-card-cve-2025-35028.jpg.webp" alt="SOCRadar Vulnerability Intelligence card for CVE-2025-35028" class="wp-image-19907" srcset="https://socradar.io/wp-content/uploads/2026/12/socradar-vulnerability-intelligence-card-cve-2025-35028.jpg 2048w, https://socradar.io/wp-content/uploads/2026/12/socradar-vulnerability-intelligence-card-cve-2025-35028-300x157.jpg 300w, https://socradar.io/wp-content/uploads/2026/12/socradar-vulnerability-intelligence-card-cve-2025-35028-1024x537.jpg 1024w, https://socradar.io/wp-content/uploads/2026/12/socradar-vulnerability-intelligence-card-cve-2025-35028-768x402.jpg 768w, https://socradar.io/wp-content/uploads/2026/12/socradar-vulnerability-intelligence-card-cve-2025-35028-1536x805.jpg 1536w" sizes="auto, (max-width: 2048px) 100vw, 2048px"><figcaption class="wp-element-caption has-text-align-center" style="text-align:center"><em><em>SOCRadar Vulnerability Intelligence card for CVE-2025-35028</em></em></figcaption></figure>
+
+
+
+<p class="wp-block-paragraph">The same review turned up a detail that anyone running HexStrike should know. The startup message shows the address 127.0.0.1 by default, but the code listens on every network interface. A tester could believe the server is private while others on the same network can send it commands. Missing logins and open default settings are common <a href="https://socradar.io/blog/top-10-mcp-model-context-protocol-server-risks/">MCP server risks</a>, and HexStrike has both.</p>
+
+
+
+<h2 class="wp-block-heading">How to Detect HexStrike AI Activity</h2>
+
+
+
+<p class="wp-block-paragraph">Start by separating two cases: someone running HexStrike inside your environment, and someone using it against you from outside. The first four rows below cover the inside case, and the last two cover the outside one.</p>
+
+
+
+<figure class="wp-block-table"><table class="has-fixed-layout"><thead><tr><th><strong>Where to look</strong></th><th><strong>Signal</strong></th><th><strong>How much it tells you</strong></th></tr></thead><tbody><tr><td>Processes</td><td>Command lines with hexstrike_server or hexstrike_mcp, with or without the .py ending</td><td>Strong</td></tr><tr><td>Files</td><td>A hexstrike entry in an AI client’s MCP configuration, a hexstrike.log file, or the folders /tmp/hexstrike_files and /tmp/hexstrike_envs</td><td>Strong</td></tr><tr><td>Host network</td><td>A Python process listening on TCP 8888 on all interfaces</td><td>Weak alone; other software uses this port, and Acronis found one copy on port 8000</td></tr><tr><td>AI gateway logs</td><td>Tool names that start with mcp__hexstrike, as Zenity recorded on a decoy AI server in March 2026</td><td>Strong</td></tr><tr><td>Web logs</td><td>User-Agent values starting with HexStrike-HTTP-Framework/1.0 or HexStrike-BrowserAgent/1.0</td><td>Strong when present, but easy to change</td></tr><tr><td>Traffic pattern</td><td>Different scanners from one source in quick succession, with each request shaped by the last response</td><td>Moderate; confirm with other evidence</td></tr></tbody></table></figure>
+
+
+
+<p class="wp-block-paragraph">Missing strings prove little, because the code is public and most wrapped tools send their own identifiers. CISA advises monitoring for high-volume bursts, disabled security tools, and unusual outbound traffic. It also added a Sigma rule to its alert on December 15, 2026.</p>
+
+
+
+<h2 class="wp-block-heading">How to Defend Against HexStrike AI</h2>
+
+
+
+<p class="wp-block-paragraph">CISA says AOFs leave attacker techniques and targeted vulnerabilities unchanged while raising speed and scale. That puts the weight on basics that hold up during an <a href="https://socradar.io/glossary/agentic-cyber-attack/">agentic cyber attack</a>:</p>
+
+
+
+<ul class="wp-block-list">
+<li><strong>Cut internet exposure.</strong> Remove public access to management interfaces that do not need it, and add compensating controls to the rest.</li>
+
+
+
+<li><strong>Patch edge systems first.</strong> The NetScaler forum talk began within about 12 hours of disclosure, so <a href="https://socradar.io/glossary/vpn-virtual-private-network/">VPNs</a>, gateways, and <a href="/glossary/firewall/">firewalls</a> need an emergency patch process.</li>
+
+
+
+<li><strong>Adopt phishing-resistant </strong><strong><a href="https://socradar.io/blog/mfa-bypass-techniques-how-does-it-work/">MFA</a></strong><strong>.</strong> Turn off legacy sign-in methods at the same time.</li>
+
+
+
+<li><strong>Limit service accounts.</strong> Give appliances and service principals access only to the resources they need.</li>
+
+
+
+<li><strong>Rehearse fast containment.</strong> Microsoft describes cases from an AI-enabled campaign where attackers went from initial targeting to privileged access in under three hours. Decide in advance who can isolate a host or disable an identity.</li>
+
+
+
+<li><strong>Isolate authorized use.</strong> Run HexStrike in a dedicated virtual machine, block inbound access to port 8888, and enforce target scope with network rules. The scope check in its HTTP testing component has a CVE and allows every address when no scope is set.</li>
+</ul>
+
+
+
+<h2 class="wp-block-heading">How Can SOCRadar Help?</h2>
+
+
+
+<p class="wp-block-paragraph">SOCRadar gives security teams earlier visibility into the exposures that AI-driven tools search for and the places where attackers discuss them:</p>
+
+
+
+<ul class="wp-block-list">
+<li><strong><a href="https://socradar.io/products/autonomous-exposure-management/">Autonomous Exposure Management</a></strong>: maps internet-facing domains, IP addresses, and open ports, so exposed services are easier to find and close.</li>
+
+
+
+<li><strong><a href="https://socradar.io/products/cyber-threat-intelligence/vulnerability-intelligence/">Vulnerability Intelligence</a></strong>: shows which flaws are being exploited, which helps rank patches for edge systems.</li>
+
+
+
+<li><strong><a href="https://socradar.io/products/dark-web-monitoring/">Advanced Dark Web Monitoring</a></strong>: follows hacker forums, criminal marketplaces, and Telegram channels, the kind of places where early talk about HexStrike appeared.</li>
+</ul>
+
+
+
+<figure class="wp-block-image aligncenter size-full"><img loading="lazy" decoding="async" onerror="if(/\.webp/i.test(this.currentSrc||this.src)){this.srcset=this.srcset.replace(/(\.(?:png|jpe?g))\.webp/gi,'$1');this.src=this.src.replace(/(\.(?:png|jpe?g))\.webp$/i,'$1')}else{this.onerror=null;this.removeAttribute('srcset')}" width="1693" height="871" src="https://socradar.io/wp-content/uploads/2026/12/digital-footprint-socradar-autonomous-exposure-management-1.jpg.webp" alt="Digital Footprint, SOCRadar Autonomous Exposure Management" class="wp-image-19908" srcset="https://socradar.io/wp-content/uploads/2026/12/digital-footprint-socradar-autonomous-exposure-management-1.jpg 1693w, https://socradar.io/wp-content/uploads/2026/12/digital-footprint-socradar-autonomous-exposure-management-1-300x154.jpg 300w, https://socradar.io/wp-content/uploads/2026/12/digital-footprint-socradar-autonomous-exposure-management-1-1024x527.jpg 1024w, https://socradar.io/wp-content/uploads/2026/12/digital-footprint-socradar-autonomous-exposure-management-1-768x395.jpg 768w, https://socradar.io/wp-content/uploads/2026/12/digital-footprint-socradar-autonomous-exposure-management-1-1536x790.jpg 1536w" sizes="auto, (max-width: 1693px) 100vw, 1693px"><figcaption class="wp-element-caption has-text-align-center" style="text-align:center"><em><em>Digital Footprint, SOCRadar Autonomous Exposure Management</em></em></figcaption></figure>
+
+
+
+<h2 class="wp-block-heading">Frequently Asked Questions</h2>
+
+
+
+<h3 class="wp-block-heading">Is HexStrike AI Malware?</h3>
+
+
+
+<p class="wp-block-paragraph"><strong>No.</strong> It is an open-source testing framework that Kali Linux also packages. Finding it on a machine with no approved test still calls for an investigation.</p>
+
+
+
+<h3 class="wp-block-heading">Is HexStrike AI Free?</h3>
+
+
+
+<p class="wp-block-paragraph"><strong>Yes.</strong> The public version is available under the MIT license. A v7.0 release with a desktop client is announced but was not out as of December 29, 2026.</p>
+
+
+
+<h3 class="wp-block-heading">Is HexStrike AI Legal to Use?</h3>
+
+
+
+<p class="wp-block-paragraph"><strong>Yes, for authorized testing.</strong> The project limits use to systems you own or have written permission to test, plus bug bounty scopes and CTFs. Laws vary by country, so get approval in writing first.</p>
+
+
+
+<h3 class="wp-block-heading">Did HexStrike AI Exploit Citrix NetScaler?</h3>
+
+
+
+<p class="wp-block-paragraph"><strong>This has not been confirmed.</strong> Check Point reported forum users who claimed success. CVE-2025-7775 was exploited in the wild, but the report does not tie that activity to HexStrike.</p>
+
+
+
+<h3 class="wp-block-heading">Can HexStrike AI Attack a System by Itself?</h3>
+
+
+
+<p class="wp-block-paragraph"><strong>No.</strong> A person has to connect an AI client and set a goal. After that, the model can choose and run tools with little further input.</p>
+
+
+
+<h3 class="wp-block-heading">Does Blocking the HexStrike User-Agent Help?</h3>
+
+
+
+<p class="wp-block-paragraph"><strong>Only a little.</strong> It catches unmodified copies of two HexStrike components. Most wrapped tools use other identifiers, and an operator can edit the strings.</p>
+
+
+
+<div style="display:flex !important; flex-wrap:wrap !important; align-items:center !important; margin:40px 0 !important; background:#FFFFFF !important; border:2px solid #FF4562 !important; border-radius:14px !important; box-shadow:0 6px 20px rgba(255,69,98,0.10) !important; box-sizing:border-box !important; gap:24px 40px !important; padding:32px 36px !important;">
+  <div style="flex:999 1 380px !important; min-width:0 !important;">
+    <div style="margin:0 0 10px !important; font-family:Inter,sans-serif !important; font-size:14px !important; font-weight:700 !important; line-height:1.4 !important; letter-spacing:0.08em !important; text-transform:uppercase !important; color:#FF4562 !important;">Free Course</div>
+    <div style="margin:0 0 10px !important; font-family:'Red Hat Display',Inter,sans-serif !important; font-size:30px !important; font-weight:800 !important; line-height:1.2 !important; text-wrap:balance !important; color:#1B1B3C !important;">How Do You Hunt Agentic Offensive Frameworks?</div>
+    <div style="margin:0 !important; font-family:Inter,sans-serif !important; font-size:18px !important; font-weight:400 !important; line-height:1.5 !important; color:#3A3A67 !important;">Six short lessons on how these frameworks work, with a six-step hunt checklist and 1 CPE.</div>
+  </div>
+  <a href="https://university.socradar.io/course/agentic-offensive-frameworks-101" style="flex:1 0 auto !important; max-width:100% !important; display:block !important; padding:18px 32px !important; background:#FF4562 !important; color:#FFFFFF !important; font-family:Inter,sans-serif !important; font-size:20px !important; font-weight:700 !important; line-height:1.2 !important; text-align:center !important; text-decoration:none !important; border:0 !important; border-radius:10px !important; box-sizing:border-box !important; white-space:normal !important;"><span aria-hidden="true"><img src="https://s.w.org/images/core/emoji/17.0.2/72x72/1f517.png" alt="🔗" class="wp-smiley" style="height: 1em; max-height: 1em;" /></span> Register for Free</a>
+</div>
+]]></content:encoded>
+					
+		
+		
+			</item>
+	<item>
+		<title>Voided Forum Breach: What Its Private Messages Reveal</title>
+		<link>https://socradar.io/blog/voided-forum-breach-private-messages/</link>
+		
+		<dc:creator><![CDATA[Ameer Owda]]></dc:creator>
+		<pubDate>Tue, 29 Dec 2026 14:11:47 +0000</pubDate>
+				<category><![CDATA[Dark Web]]></category>
+		<guid isPermaLink="false">https://socradar.io/?p=19848</guid>
+
+					<description><![CDATA[On December 28, 2026, an actor using the handle dlresv published a database dump of Voided, an English-language cracking forum whose threads are mostly combolists. The release covers 14,435 accounts and the forum’s private message store. The Voided forum breach came five days after the same actor claimed a dump of DarkForums, whose administrator later [&#8230;]]]></description>
+										<content:encoded><![CDATA[
+<p class="wp-block-paragraph">On December 28, 2026, an actor using the handle <strong>dlresv</strong> published a database dump of Voided, an English-language <a href="https://socradar.io/blog/top-5-underground-hacker-forums-that-are-accessible-via-your-web-browsers-such-as-google-chrome-firefox-and-internet-explorer/">cracking forum</a> whose threads are mostly combolists. The release covers 14,435 accounts and the forum’s private message store. The Voided forum breach came five days after the same actor claimed a dump of DarkForums, whose administrator later acknowledged a breach through third-party MyBB plugins in a <a href="https://x.com/DarkWebInformer/status/2136859844061565256" rel="nofollow">statement</a> relayed on X.</p>
+
+
+
+<p class="wp-block-paragraph">The SOCRadar Dark Web Team analyzed the private messages in the dump. Forum leaks have become frequent, and this one contains no major revelation about a single victim. Its value is in the everyday detail: members chasing upgrades they paid for, administrators working through a support queue, and lures landing in the inboxes of people who trade in <a href="https://socradar.io/products/cyber-threat-intelligence/identity-and-access-intelligence/">stolen credentials</a> themselves.</p>
+
+
+
+<h2 class="wp-block-heading">Key Takeaways</h2>
+
+
+
+<ul class="wp-block-list">
+<li><strong>The leak:</strong> The dump holds 14,079 private message rows, which reduce to 10,402 unique messages sent between February 11, 2025 and December 27, 2026</li>
+
+
+
+<li><strong>Mostly automated:</strong> About 30% of the messages are real person-to-person conversations, while system notices and mass-message campaigns make up most of the rest</li>
+
+
+
+<li><strong>A support desk:</strong> Staff take part in 49% of person-to-person messages, and payments and upgrades are the most common topic</li>
+
+
+
+<li><strong>Members as targets:</strong> One Telegram lure accounts for 3,050 messages to 729 members, sent mostly from dormant accounts that were probably hijacked</li>
+
+
+
+<li><strong>Limited deal-making:</strong> Only 164 messages combine a product with a buy, sell or price cue, and most first contacts end with a Telegram handle</li>
+
+
+
+<li><strong>Lasting exposure:</strong> The messages carry sender IP addresses, transaction hashes, Telegram handles and a few plaintext credentials</li>
+</ul>
+
+
+
+<h2 class="wp-block-heading">What Happened to the Voided Forum?</h2>
+
+
+
+<p class="wp-block-paragraph">Voided opened on February 11, 2025, two weeks after the law enforcement takedown of <a href="https://socradar.io/blog/operation-talent-fbi-takes-down-cracked-io-nulled-to/">Cracked and Nulled</a>, and adopted a Cracked-style structure. Combolists account for 51% of its threads.</p>
+
+
+
+<p class="wp-block-paragraph">The archive published by dlresv is consistent with the actor’s description: file hashes and the account, message and thread counts all match the post. The forum’s posts were left out of the release, which the actor stated openly. Timestamps in the data indicate that the database was read from the live server over about two hours on the morning of December 28 (UTC).</p>
+
+
+
+<p class="wp-block-paragraph">The actor says the intrusion used the same unpatched flaw as the <a href="https://socradar.io/blog/top-10-deep-web-and-dark-web-forums/">DarkForums</a> breach. Traces in both databases support a single operator. The release came with no CVE identifier or technical proof of the flaw, and SOCRadar had not seen a public confirmation from Voided’s operators as of December 29.</p>
+
+
+
+<p class="wp-block-paragraph">The forum itself kept running. SOCRadar’s <a href="https://socradar.io/products/dark-web-monitoring/">Dark Web monitoring</a> recorded six credential listings on Voided on December 29, the day after the dump, including posts made that day, with claimed sizes ranging from 2,200 Hotmail and mixed-provider logins to a list of 135 million entries.</p>
+
+
+
+<figure class="wp-block-table"><table class="has-fixed-layout"><thead><tr><th><strong>Attribute</strong></th><th><strong>Detail</strong></th></tr></thead><tbody><tr><td><strong>Forum</strong></td><td>Voided (voided[.]to), English-language, MyBB-based</td></tr><tr><td><strong>Claimed by</strong></td><td>dlresv</td></tr><tr><td><strong>Published</strong></td><td>December 28, 2026</td></tr><tr><td><strong>Accounts</strong></td><td>14,435</td></tr><tr><td><strong>Private messages</strong></td><td>14,079 rows, 10,402 unique</td></tr><tr><td><strong>Message period</strong></td><td>February 11, 2025 to December 27, 2026</td></tr><tr><td><strong>Claimed access</strong></td><td>Unpatched flaw also used against DarkForums</td></tr><tr><td><strong>Operator confirmation</strong></td><td>None seen as of December 29, 2026</td></tr></tbody></table></figure>
+
+
+
+<h2 class="wp-block-heading">A Fourth Forum Leak in One Month</h2>
+
+
+
+<p class="wp-block-paragraph">Voided is the smallest of four forum databases to surface in December. Data from a recent <a href="https://haveibeenpwned.com/Breach/BreachForums2026" rel="nofollow noopener" target="_blank">BreachForums</a> incarnation came first, and SOCRadar covered that <a href="https://socradar.io/blog/breachforums-database-leak-bf-st/">dump</a> in detail. DarkForums followed on December 23. <a href="https://haveibeenpwned.com/Breach/LeakedCx" rel="nofollow noopener" target="_blank">Leaked.cx</a>, a forum for unreleased music, was copied and published on December 27, and its owner closed it permanently.</p>
+
+
+
+<figure class="wp-block-image aligncenter size-full"><img loading="lazy" decoding="async" onerror="if(/\.webp/i.test(this.currentSrc||this.src)){this.srcset=this.srcset.replace(/(\.(?:png|jpe?g))\.webp/gi,'$1');this.src=this.src.replace(/(\.(?:png|jpe?g))\.webp$/i,'$1')}else{this.onerror=null;this.removeAttribute('srcset')}" width="2000" height="724" src="https://socradar.io/wp-content/uploads/2026/12/forum-databases-published-reported-december-2026.jpg.webp" alt="Forum databases published or reported in December 2026" class="wp-image-19843" srcset="https://socradar.io/wp-content/uploads/2026/12/forum-databases-published-reported-december-2026.jpg 2000w, https://socradar.io/wp-content/uploads/2026/12/forum-databases-published-reported-december-2026-300x109.jpg 300w, https://socradar.io/wp-content/uploads/2026/12/forum-databases-published-reported-december-2026-1024x371.jpg 1024w, https://socradar.io/wp-content/uploads/2026/12/forum-databases-published-reported-december-2026-768x278.jpg 768w, https://socradar.io/wp-content/uploads/2026/12/forum-databases-published-reported-december-2026-1536x556.jpg 1536w" sizes="auto, (max-width: 2000px) 100vw, 2000px"><figcaption class="wp-element-caption has-text-align-center" style="text-align:center"><em><em>Forum databases published or reported in December 2026</em></em></figcaption></figure>
+
+
+
+<p class="wp-block-paragraph">Each release makes the others more useful to anyone tracking these communities. In the Voided data, 2,196 accounts (15.2%) share an exact email address with at least one other leaked forum database.</p>
+
+
+
+<h2 class="wp-block-heading">What Is Inside the Private Messages?</h2>
+
+
+
+<p class="wp-block-paragraph">Most of the message store was never a conversation. System notices, such as award alerts and thread replies, make up 36% of unique messages. Mass-message campaigns add another 32%.</p>
+
+
+
+<figure class="wp-block-image aligncenter size-full"><img loading="lazy" decoding="async" onerror="if(/\.webp/i.test(this.currentSrc||this.src)){this.srcset=this.srcset.replace(/(\.(?:png|jpe?g))\.webp/gi,'$1');this.src=this.src.replace(/(\.(?:png|jpe?g))\.webp$/i,'$1')}else{this.onerror=null;this.removeAttribute('srcset')}" width="2000" height="764" src="https://socradar.io/wp-content/uploads/2026/12/share-10402-unique-private-messages-type.jpg.webp" alt="Share of the 10,402 unique private messages by type" class="wp-image-19844" srcset="https://socradar.io/wp-content/uploads/2026/12/share-10402-unique-private-messages-type.jpg 2000w, https://socradar.io/wp-content/uploads/2026/12/share-10402-unique-private-messages-type-300x115.jpg 300w, https://socradar.io/wp-content/uploads/2026/12/share-10402-unique-private-messages-type-1024x391.jpg 1024w, https://socradar.io/wp-content/uploads/2026/12/share-10402-unique-private-messages-type-768x293.jpg 768w, https://socradar.io/wp-content/uploads/2026/12/share-10402-unique-private-messages-type-1536x587.jpg 1536w" sizes="auto, (max-width: 2000px) 100vw, 2000px"><figcaption class="wp-element-caption has-text-align-center" style="text-align:center"><em><em>Share of the 10,402 unique private messages by type</em></em></figcaption></figure>
+
+
+
+<p class="wp-block-paragraph">The archive is also incomplete. More than 60,000 message IDs disappeared in a single 80-minute run on February 23, 2025, most likely after a mass-message run was deleted. The findings below describe what survived.</p>
+
+
+
+<h2 class="wp-block-heading">Support Tickets on a Cybercrime Forum</h2>
+
+
+
+<p class="wp-block-paragraph">Read together, the surviving conversations resemble a help desk. Staff are involved in 49% of person-to-person messages, and 195 members only ever wrote to staff. Payments and upgrades lead with 439 messages.</p>
+
+
+
+<p class="wp-block-paragraph">Service was uneven. Of 470 first contacts from members to staff, 250 received an answer, with a median wait of 6.8 hours. The other 220 show no staff reply in the data.</p>
+
+
+
+<figure class="wp-block-image aligncenter size-full"><img loading="lazy" decoding="async" onerror="if(/\.webp/i.test(this.currentSrc||this.src)){this.srcset=this.srcset.replace(/(\.(?:png|jpe?g))\.webp/gi,'$1');this.src=this.src.replace(/(\.(?:png|jpe?g))\.webp$/i,'$1')}else{this.onerror=null;this.removeAttribute('srcset')}" width="2000" height="820" src="https://socradar.io/wp-content/uploads/2026/12/time-first-staff-reply-after-member-message.jpg.webp" alt="Time to first staff reply after a member's first message, by number of contacts" class="wp-image-19845" srcset="https://socradar.io/wp-content/uploads/2026/12/time-first-staff-reply-after-member-message.jpg 2000w, https://socradar.io/wp-content/uploads/2026/12/time-first-staff-reply-after-member-message-300x123.jpg 300w, https://socradar.io/wp-content/uploads/2026/12/time-first-staff-reply-after-member-message-1024x420.jpg 1024w, https://socradar.io/wp-content/uploads/2026/12/time-first-staff-reply-after-member-message-768x315.jpg 768w, https://socradar.io/wp-content/uploads/2026/12/time-first-staff-reply-after-member-message-1536x630.jpg 1536w" sizes="auto, (max-width: 2000px) 100vw, 2000px"><figcaption class="wp-element-caption has-text-align-center" style="text-align:center"><em><em>Time to first staff reply after a member’s first message, by number of contacts</em></em></figcaption></figure>
+
+
+
+<p class="wp-block-paragraph">The recurring complaint is an upgrade that was paid for and never applied. Between November 14 and the dump, 11 members sent administrators 20 messages about it. Some upgrades were handled by hand, with an administrator taking payment to a personal wallet.</p>
+
+
+
+<p class="wp-block-paragraph">Members also asked staff for protection from each other. The data contains 57 messages that report or threaten to report scams, and 28 messages from 14 senders that ask for or offer a middleman. Staff declined to run an official escrow service, explaining that it would create a record of crimes if the forum were ever seized. Private messages created a record of their own, and it is now public.</p>
+
+
+
+<h2 class="wp-block-heading">Forum Members Were Targets in Their Own Inboxes</h2>
+
+
+
+<p class="wp-block-paragraph">The largest block of messages in the dump is a lure aimed at the forum’s own users. A second, much smaller one tried to move members to a look-alike of another forum.</p>
+
+
+
+<figure class="wp-block-image aligncenter size-full"><img loading="lazy" decoding="async" onerror="if(/\.webp/i.test(this.currentSrc||this.src)){this.srcset=this.srcset.replace(/(\.(?:png|jpe?g))\.webp/gi,'$1');this.src=this.src.replace(/(\.(?:png|jpe?g))\.webp$/i,'$1')}else{this.onerror=null;this.removeAttribute('srcset')}" width="2000" height="1316" src="https://socradar.io/wp-content/uploads/2026/12/two-lures-sent-voided-members-private-message.jpg.webp" alt="Two lures sent to Voided members by private message" class="wp-image-19846" srcset="https://socradar.io/wp-content/uploads/2026/12/two-lures-sent-voided-members-private-message.jpg 2000w, https://socradar.io/wp-content/uploads/2026/12/two-lures-sent-voided-members-private-message-300x197.jpg 300w, https://socradar.io/wp-content/uploads/2026/12/two-lures-sent-voided-members-private-message-1024x674.jpg 1024w, https://socradar.io/wp-content/uploads/2026/12/two-lures-sent-voided-members-private-message-768x505.jpg 768w, https://socradar.io/wp-content/uploads/2026/12/two-lures-sent-voided-members-private-message-1536x1011.jpg 1536w" sizes="auto, (max-width: 2000px) 100vw, 2000px"><figcaption class="wp-element-caption has-text-align-center" style="text-align:center"><em><em>Two lures sent to Voided members by private message</em></em></figcaption></figure>
+
+
+
+<h3 class="wp-block-heading">The Telegram Lure</h3>
+
+
+
+<p class="wp-block-paragraph">Between January 3 and May 3, 2026, nine accounts sent 3,050 near-identical messages. The text offered a link to a method the sender had supposedly shown the recipient before and said no Telegram account was needed. A random five-character string in the subject and at the end of the body helped each copy pass duplicate filters. The links led to ten <a href="https://socradar.io/blog/the-top-10-dark-web-telegram-chat-groups-and-channels/">Telegram channels</a>.</p>
+
+
+
+<p class="wp-block-paragraph">Seven of the nine senders were dormant accounts from 2025. On January 5, the owner of one told an administrator that something was sending automated messages from their account. That account went on to send 1,114 of the lures. None of the IP addresses behind its lures matched the owner’s earlier ones, and several addresses were shared across sender accounts.</p>
+
+
+
+<figure class="wp-block-image aligncenter size-full"><img loading="lazy" decoding="async" onerror="if(/\.webp/i.test(this.currentSrc||this.src)){this.srcset=this.srcset.replace(/(\.(?:png|jpe?g))\.webp/gi,'$1');this.src=this.src.replace(/(\.(?:png|jpe?g))\.webp$/i,'$1')}else{this.onerror=null;this.removeAttribute('srcset')}" width="2000" height="1034" src="https://socradar.io/wp-content/uploads/2026/12/telegram-lure-messages-per-week-january-may-2026.jpg.webp" alt="Telegram lure messages per week, January to May 2026" class="wp-image-19847" srcset="https://socradar.io/wp-content/uploads/2026/12/telegram-lure-messages-per-week-january-may-2026.jpg 2000w, https://socradar.io/wp-content/uploads/2026/12/telegram-lure-messages-per-week-january-may-2026-300x155.jpg 300w, https://socradar.io/wp-content/uploads/2026/12/telegram-lure-messages-per-week-january-may-2026-1024x529.jpg 1024w, https://socradar.io/wp-content/uploads/2026/12/telegram-lure-messages-per-week-january-may-2026-768x397.jpg 768w, https://socradar.io/wp-content/uploads/2026/12/telegram-lure-messages-per-week-january-may-2026-1536x794.jpg 1536w" sizes="auto, (max-width: 2000px) 100vw, 2000px"><figcaption class="wp-element-caption has-text-align-center" style="text-align:center"><em><em>Telegram lure messages per week, January to May 2026</em></em></figcaption></figure>
+
+
+
+<p class="wp-block-paragraph">SOCRadar assesses that one operator probably reused stolen Voided sessions or passwords. How those accounts were first compromised is not visible in the data, and the Telegram channels were not visited during the analysis. Staff received 153 copies of the message, yet the campaign continued for four months. About 14% of the copies were read.</p>
+
+
+
+<h3 class="wp-block-heading">The Look-Alike Forum Lure</h3>
+
+
+
+<p class="wp-block-paragraph">On July 1, 2026, one account sent 37 replies in three hours to members who had posted “looking for” requests. Each reply pointed to a seller on dmglib[.]team, presented as a major Russian forum. The domain imitates DamageLab, a name long associated with the <a href="https://socradar.io/blog/top-5-russian-speaking-dark-web-forums/">Russian-language underground</a>.</p>
+
+
+
+<p class="wp-block-paragraph">The same theme appears at a far larger scale on DarkForums. In that dump, SOCRadar counted 40,825 messages promoting DamageLab and <a href="https://socradar.io/blog/dark-web-forum-ramp/">RAMP</a> look-alike domains, with links that placed a fake data download behind a login form. The probable goal was to collect passwords that members reuse across forums.</p>
+
+
+
+<p class="wp-block-paragraph">Both cases rely on familiar <a href="https://socradar.io/glossary/phishing/">phishing</a> techniques: a trusted channel, a relevant pretext and a link that leads elsewhere. The forum’s direct messages supplied all three.</p>
+
+
+
+<h2 class="wp-block-heading">How Much Dealing Happened in Private?</h2>
+
+
+
+<p class="wp-block-paragraph">Very little of it is visible. The 164 messages with a deal cue equal 5.2% of person-to-person messages. <a href="https://socradar.io/glossary/carding-fraud/">Carding</a> and gift card methods, checker configurations, combolists and refund fraud services are the usual subjects, mostly priced in single or double digits. No message offers network access to a named company.</p>
+
+
+
+<p class="wp-block-paragraph">Members mention 67 organizations in a deal, fraud or intrusion context, led by streaming services and retailers. These are unverified member claims and do not show that any of the organizations was compromised. Part of the reason for the low volume is likely that deals moved elsewhere: 162 messages include an off-platform contact, usually a Telegram handle.</p>
+
+
+
+<p class="wp-block-paragraph">One late message points to a newer habit. On December 22, a new account sent itself a private message titled as a test of sending messages from an <a href="https://socradar.io/blog/mcp-servers-everything-you-need-to-know/">MCP tool</a>, which suggests someone was connecting an AI agent to the forum. Nothing links it to the breach.</p>
+
+
+
+<h2 class="wp-block-heading">What the Messages Expose About Members</h2>
+
+
+
+<p class="wp-block-paragraph">Private messages add a layer that a user table lacks, because they connect a handle to a conversation, a payment and a place. SOCRadar does not reproduce any of these values.</p>
+
+
+
+<figure class="wp-block-table"><table class="has-fixed-layout"><thead><tr><th><strong>Data in the messages</strong></th><th><strong>Count</strong></th></tr></thead><tbody><tr><td><strong>Distinct sender IP addresses</strong></td><td>1,972</td></tr><tr><td><strong>Messages with an on-chain transaction hash</strong></td><td>82</td></tr><tr><td><strong>Distinct Telegram handles</strong></td><td>77</td></tr><tr><td><strong>Messages with a wallet address</strong></td><td>29</td></tr><tr><td><strong>Messages with plaintext credentials</strong></td><td>4</td></tr></tbody></table></figure>
+
+
+
+<p class="wp-block-paragraph">For an active buyer, that can link a forum handle to a Telegram account, past IP addresses and a crypto transaction. The staff side is exposed in the same way, including panel passwords sent in plaintext.</p>
+
+
+
+<p class="wp-block-paragraph">Nothing in the messages suggests that anyone saw the breach coming. The actor’s handle never appears in them, and the last message, a ban appeal, was sent about eight hours before the extraction began.</p>
+
+
+
+<h2 class="wp-block-heading">Recommendations for Security Teams</h2>
+
+
+
+<ul class="wp-block-list">
+<li><strong>Retailers and carriers:</strong> Expect “empty box” and label fraud claims routed through refund services, and review high-value same-day orders</li>
+
+
+
+<li><strong>Streaming, VPN and AI services:</strong> Monitor for <a href="https://socradar.io/glossary/credential-stuffing/">credential stuffing</a> driven by checker configurations and for resale of accounts created through trials</li>
+
+
+
+<li><strong>Identity teams:</strong> Check customer and employee credentials against new <a href="https://socradar.io/blog/severvault-infostealer-logs-ai-profiles/">combolists</a>, since listings on Voided continued after the dump</li>
+
+
+
+<li><strong>Threat intelligence teams:</strong> Treat research accounts on Voided and DarkForums as exposed, retire reused passwords and review the IP addresses used to reach the forums</li>
+
+
+
+<li><strong>Threat hunters:</strong> Add dmglib[.]team to watchlists; the domain returned no DNS records and had no prior reputation when SOCRadar checked it on December 29, so a clean reputation score is not evidence that it is safe</li>
+
+
+
+<li><strong>Everyone handling forum data:</strong> Treat claims made in private messages as leads until a sample or a second source supports them</li>
+</ul>
+
+
+
+<h2 class="wp-block-heading">Frequently Asked Questions</h2>
+
+
+
+<h3 class="wp-block-heading">What Is the Voided Forum?</h3>
+
+
+
+<p class="wp-block-paragraph">Voided is an English-language cracking forum that opened in February 2025, shortly after the Cracked and Nulled takedown. Its threads are mainly combolists, coupon dumps, adult leaks and consumer account listings.</p>
+
+
+
+<h3 class="wp-block-heading">Was the Voided Forum Breached?</h3>
+
+
+
+<p class="wp-block-paragraph">A database dump was published on December 28, 2026 by an actor called dlresv. SOCRadar’s analysis found the archive intact and consistent with the forum’s own records. SOCRadar had not seen a public confirmation from the forum’s operators as of December 29.</p>
+
+
+
+<h3 class="wp-block-heading">What Data Was Exposed in the Voided Breach?</h3>
+
+
+
+<p class="wp-block-paragraph">The dump covers 14,435 accounts, nearly all with a public IP address, and 14,079 private message rows. The messages also contain transaction hashes, Telegram handles, wallet addresses and a few plaintext credentials. The forum’s posts were not included.</p>
+
+
+
+<h3 class="wp-block-heading">Is the Voided Breach Connected to the DarkForums Breach?</h3>
+
+
+
+<p class="wp-block-paragraph">The same actor claimed both, and traces in the two databases support a single operator. DarkForums’ administrator attributed that breach to flaws in third-party MyBB plugins and warned that other forums using them could be affected.</p>
+
+
+
+<h3 class="wp-block-heading">Were Voided Members Phished Through Private Messages?</h3>
+
+
+
+<p class="wp-block-paragraph">Members received at least two lures by private message. One pushed Telegram links from accounts that were probably hijacked, and the other promoted a look-alike forum domain. The data does not show how many recipients followed the links or lost an account.</p>
+
+
+
+<div style="display:flex !important; flex-wrap:wrap !important; align-items:center !important; margin:40px 0 !important; background:#FFFFFF !important; border:2px solid #FF4562 !important; border-radius:14px !important; box-shadow:0 6px 20px rgba(255,69,98,0.10) !important; box-sizing:border-box !important; gap:24px 40px !important; padding:32px 36px !important;">
+  <div style="flex:999 1 380px !important; min-width:0 !important;">
+    <div style="margin:0 0 10px !important; font-family:Inter,sans-serif !important; font-size:14px !important; font-weight:700 !important; line-height:1.4 !important; letter-spacing:0.08em !important; text-transform:uppercase !important; color:#FF4562 !important;">Dark Web Monitoring</div>
+    <div style="margin:0 0 10px !important; font-family:'Red Hat Display',Inter,sans-serif !important; font-size:30px !important; font-weight:800 !important; line-height:1.2 !important; text-wrap:balance !important; color:#1B1B3C !important;">Is your data circulating on hacker forums?</div>
+    <div style="margin:0 !important; font-family:Inter,sans-serif !important; font-size:18px !important; font-weight:400 !important; line-height:1.5 !important; color:#3A3A67 !important;">Monitor 6,000+ Dark Web sources, including hacker forums, criminal marketplaces and Telegram.</div>
+  </div>
+  <a href="https://socradar.io/products/dark-web-monitoring/" style="flex:1 0 auto !important; max-width:100% !important; display:block !important; padding:18px 32px !important; background:#FF4562 !important; color:#FFFFFF !important; font-family:Inter,sans-serif !important; font-size:20px !important; font-weight:700 !important; line-height:1.2 !important; text-align:center !important; text-decoration:none !important; border:0 !important; border-radius:10px !important; box-sizing:border-box !important; white-space:normal !important;"><span aria-hidden="true"><img src="https://s.w.org/images/core/emoji/17.0.2/72x72/1f517.png" alt="🔗" class="wp-smiley" style="height: 1em; max-height: 1em;" /></span> See How It Works</a>
+</div>
+]]></content:encoded>
+					
+		
+		
+			</item>
+	<item>
+		<title>CVE-2026-19490 Mass Exploitation Hits 94 NetScaler Endpoints</title>
+		<link>https://socradar.io/blog/cve-2026-19490-netscaler-mass-exploitation/</link>
+		
+		<dc:creator><![CDATA[Ameer Owda]]></dc:creator>
+		<pubDate>Tue, 29 Dec 2026 13:57:29 +0000</pubDate>
+				<category><![CDATA[Cyber Threat Intelligence]]></category>
+		<guid isPermaLink="false">https://socradar.io/?p=19839</guid>
+
+					<description><![CDATA[On the morning of December 24, 2026, an operator scanned 9,337 Citrix NetScaler endpoints in 69 countries for CVE-2026-19490, an authentication bypass that Citrix had fixed four months earlier. Less than four minutes after the scan began, 94 of those endpoints (92 unique IP addresses) had issued the operator a valid session without a login. [&#8230;]]]></description>
+										<content:encoded><![CDATA[
+<p class="wp-block-paragraph">On the morning of December 24, 2026, an operator scanned 9,337 Citrix NetScaler endpoints in 69 countries for CVE-2026-19490, an authentication bypass that Citrix had fixed four months earlier. Less than four minutes after the scan began, 94 of those endpoints (92 unique IP addresses) had issued the operator a valid session without a login.</p>
+
+
+
+<p class="wp-block-paragraph">The operator also left the working directory open to the internet. The scan results, exploit scripts, logs and a self-written report inside it let SOCRadar rebuild the operation step by step. They show a fast and largely automated campaign, a root payload that was planted hundreds of times and could not run, and a list of vulnerable gateways that at least 34 other IP addresses have since downloaded.</p>
+
+
+
+<h2 class="wp-block-heading">Key Takeaways</h2>
+
+
+
+<ul class="wp-block-list">
+<li><strong>94 sessions without a login:</strong> 98 of the 9,337 endpoints tested as vulnerable to CVE-2026-19490, and 94 of them returned a valid session cookie within an eight-second run</li>
+
+
+
+<li><strong>Two gateways may have worked as relays:</strong> the operator’s records mark requests to an outside website through both as successful, but the responses were not in the files and could not be verified</li>
+
+
+
+<li><strong>Root access was attempted, not confirmed:</strong> the operator planted CVE-2026-88771 command records on six gateways, but the payload fails a syntax check and no callback was logged</li>
+
+
+
+<li><strong>AI agent use is likely:</strong> the pace, the wording of the operator’s report and traces in the code point to an agent handling part of the work, assessed with medium confidence</li>
+
+
+
+<li><strong>Patching does not end a stolen session:</strong> upgrade to 14.1-73.64 or 13.1-64.43, then terminate every active session</li>
+</ul>
+
+
+
+<h2 class="wp-block-heading">What the Server Shows</h2>
+
+
+
+<p class="wp-block-paragraph">One server handled everything: scanning, exploitation, the listener meant to receive callbacks from hacked devices, and the open directory itself. No second server could be confirmed. SOCRadar is masking its address and leaving out details that would help locate it, because the directory held a list of gateways that may still be open to attack.</p>
+
+
+
+<p class="wp-block-paragraph">The figures in this post come from the operator’s own files, and no victim has confirmed them. “Session obtained” means that a gateway issued the operator a valid <em>NSC_AAAC</em> cookie without authentication. It does not mean root access to the device.</p>
+
+
+
+<h2 class="wp-block-heading">Eighteen Minutes From Target List to Report</h2>
+
+
+
+<p class="wp-block-paragraph">The first scan started at 06:45 UTC. By 07:03, the operator had checked every target for several flaws, taken sessions from 94 endpoints, started planting a root payload and saved a finished report in Russian.</p>
+
+
+
+<figure class="sr-timeline">
+<style>
+.sr-timeline{margin:24px 0;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:#25253A;line-height:1.4}
+.sr-timeline *{box-sizing:border-box}
+.sr-timeline .sr-p{background:#F4F5F8;border-radius:14px;padding:20px}
+.sr-timeline .sr-c{background:#fff;border:1px solid #E9EAF0;border-radius:14px;box-shadow:0 2px 6px rgba(27,27,60,.08);padding:22px}
+.sr-timeline .sr-f{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-top:14px;font-size:13px;color:#5A5A82}
+.sr-timeline .sr-l{height:36px;width:auto;margin:0;display:block;flex:none;box-shadow:none;border-radius:0}
+.sr-timeline figcaption{font-style:italic;text-align:center;font-size:14px;margin-top:10px;color:#5A5A82}
+.sr-timeline b{font-weight:600;color:#1B1B3C;font-variant-numeric:tabular-nums}
+.sr-timeline .sr-r{display:flex;align-items:center;gap:20px;padding:9px 0}
+.sr-timeline .sr-n{width:235px;flex:none;font-size:15px}
+.sr-timeline .sr-n b{display:block;font-size:14px}
+.sr-timeline .sr-t{position:relative;flex:1;height:14px;background:#ECECF2;border-radius:4px}
+.sr-timeline .sr-t i{position:absolute;top:0;height:14px;border-radius:4px;min-width:6px}
+.sr-timeline .sr-x{padding:2px 0 14px}
+.sr-timeline .sr-a{position:relative;flex:1;height:18px;font-size:13px;color:#5A5A82}
+.sr-timeline .sr-a span{position:absolute;transform:translateX(-50%)}
+.sr-timeline .sr-a span:nth-child(1){left:0;transform:none}
+.sr-timeline .sr-a span:nth-child(2){left:31.6%}
+.sr-timeline .sr-a span:nth-child(3){left:63.2%}
+.sr-timeline .sr-a span:nth-child(4){left:auto;right:0;transform:none}
+@media(max-width:600px){.sr-timeline .sr-p{padding:12px}.sr-timeline .sr-c{padding:16px}.sr-timeline .sr-r{display:block}.sr-timeline .sr-n{width:auto;margin-bottom:7px}.sr-timeline .sr-x .sr-n{display:none}}
+</style>
+<div class="sr-p"><div class="sr-c">
+<div class="sr-r"><div class="sr-n">CVE-2026-19490 scan<b>98 vulnerable</b></div><div class="sr-t"><i style="left:1%;width:10%;background:#1B1B3C"></i></div></div>
+<div class="sr-r"><div class="sr-n">CVE-2026-19490 exploitation<b>94 sessions in 8 seconds</b></div><div class="sr-t"><i style="left:20%;width:1%;background:#FF4562"></i></div></div>
+<div class="sr-r"><div class="sr-n">Scans for two more CVEs<b>407 unpatched, 1 suspected</b></div><div class="sr-t"><i style="left:26%;width:26%;background:#1B1B3C"></i></div></div>
+<div class="sr-r"><div class="sr-n">CVE-2026-88771 log planting<b>6 gateways, runs until 12:55</b></div><div class="sr-t"><i style="left:56%;width:44%;background:#FF4562"></i></div></div>
+<div class="sr-r"><div class="sr-n">Russian-language report<b>Saved at 07:03</b></div><div class="sr-t"><i style="left:95%;width:14px;height:14px;top:0;border-radius:50%;background:#1B1B3C"></i></div></div>
+<div class="sr-r sr-x"><div class="sr-n"></div><div class="sr-a"><span>06:45</span><span>06:51</span><span>06:57</span><span>07:03</span></div></div>
+</div><div class="sr-f"><span>December 24, 2026, UTC</span><img loading="lazy" decoding="async" width="1410" height="430" class="sr-l" alt="SOCRadar" src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz48c3ZnIGlkPSJMYXllcl8xIiBkYXRhLW5hbWU9IkxheWVyIDEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgdmlld0JveD0iMTAwIDEwNSAxNDEwIDQzMCI+PGRlZnM+PHN0eWxlPgogICAgICAuY2xzLTEgewogICAgICAgIGZpbGw6ICMxYjFiM2M7CiAgICAgIH0KCiAgICAgIC5jbHMtMSwgLmNscy0yIHsKICAgICAgICBzdHJva2Utd2lkdGg6IDBweDsKICAgICAgfQoKICAgICAgLmNscy0yIHsKICAgICAgICBmaWxsOiAjZmY0NTYyOwogICAgICB9CiAgICA8L3N0eWxlPjwvZGVmcz48cGF0aCBjbGFzcz0iY2xzLTEiIGQ9Im0xMjI1LjM0LDI2NC44MWMyMC40LDAsMzcuMDcsNS4wMyw1MCwxNS4wOSwxMi45MywxMC4xNSwxOS40LDI1Ljg2LDE5LjQsNDcuMTN2ODguNTFoLTM2Ljc4di0xMy43OWwtLjY2LjU3Yy0xMi44OSwxMS4yMS0yOC4xNCwxNi44MS00NS43NSwxNi44MXMtMzEuMjMtNC4zNi00MS45Ni0xMy4wOGMtMTAuNzMtOC42Mi0xNi4wOS0xOS44OC0xNi4wOS0zMy43NywwLTE1LjIzLDUuOC0yNy4zNSwxNy4zOS0zNi4zNSwxMS42OS05LjEsMjYuOTctMTMuNjUsNDUuODMtMTMuNjUsMTEuMzEsMCwyMy4yOCwyLjM1LDM1LjkyLDcuMDR2LTcuMjhjLS4xNS03LjEzLTMuMzEtMTIuODUtOS40OC0xNy4xNS02LjUxLTQuNS0xNC42MS02Ljc1LTI0LjI4LTYuNzUtMTMuNzksMC0yNS43Nyw0LjAyLTM1LjkyLDEyLjA3aC0zLjNsLTE0LjY2LTIyLjk5di0zLjU5bC43LS41NWM3LjM2LTUuNjgsMTYuNTYtMTAuMTQsMjcuNi0xMy4zOSwxMS4wMS0zLjI2LDIxLjY5LTQuODgsMzIuMDQtNC44OFptLTg4LjIyLTQ0LjExbDMuNTksMi4xNXYxOTIuNjloLTM4LjM3di0xNi41MmMtMTIuODMsMTMuMjItMjguNiwxOS45My00Ny4yNywyMC4xMi0yMS4zNiwwLTM5LjAzLTcuNDItNTMuMDItMjIuMjctMTMuOTgtMTQuODUtMjAuOTctMzMuMTQtMjAuOTctNTQuODlzNi45OS00MC4wNCwyMC45Ny01NC44OWMxMy45OS0xNC44NSwzMS42Ni0yMi4yNyw1My4wMi0yMi4yNywxNC41NiwwLDI3Ljk3LDQuMTIsNDAuMjQsMTIuMzZ2LTUxLjczbDQxLjgxLTQuNzRabS0yMzguNjgsNDQuMTFjMjAuNCwwLDM3LjA4LDUuMDMsNTAsMTUuMDksMTIuOTMsMTAuMTUsMTkuNCwyNS44NiwxOS40LDQ3LjEzdjg4LjUxaC0zNi43OHYtMTMuNzljLTEzLjAyLDExLjU5LTI4LjUsMTcuMzktNDYuNDEsMTcuMzlzLTMxLjIzLTQuMzYtNDEuOTUtMTMuMDhjLTEwLjczLTguNjItMTYuMS0xOS44OC0xNi4xLTMzLjc3LDAtMTUuMjMsNS44LTI3LjM1LDE3LjM5LTM2LjM1LDExLjY5LTkuMSwyNi45Ny0xMy42NSw0NS44My0xMy42NSwxMS4zLDAsMjMuMjgsMi4zNSwzNS45Myw3LjA0di02Ljc1YzAtNy4zNy0zLjE2LTEzLjI3LTkuNDgtMTcuNjctNi41MS00LjUtMTQuNjEtNi43NS0yNC4yOC02Ljc1LTEzLjgsMC0yNS43Nyw0LjAyLTM1LjkzLDEyLjA3aC0zLjNsLTE0LjY2LTIyLjk5di0zLjU5YzcuNDctNS45NCwxNi45LTEwLjU4LDI4LjMtMTMuOTQsMTEuMDItMy4yNiwyMS43LTQuODgsMzIuMDQtNC44OFptNDkzLjQ0LDBjOC40MiwwLDE2LjY3LDEuNjgsMjQuNzEsNS4wM2wyLjAxLDMuNTktOS4zMywzMS43NS0zLjMxLDIuMDEtLjQ2LS4yNWMtNC4zNS0yLjMyLTEwLjA5LTMuMzgtMTcuMjEtMy4xOS04LjgxLDAtMTUuOTUsMy4wMi0yMS40MSw5LjA1LTUuNTYsNi4xMy04LjM0LDE0LjA4LTguMzQsMjMuODV2NzguODhoLTQ1LjU1di0xNDcuMTNoMzguMjJ2MTkuMTFsLjQ1LS42NGMxMC40Ny0xNC43MSwyMy44Ny0yMi4wNiw0MC4yMS0yMi4wNlptLTE2OC4yNiw4NC40OWMtOC4yNCwwLTE0LjgzLDEuOTEtMTkuNzYsNS43NS00LjkzLDMuODMtNy40LDguOTEtNy40LDE1LjIzczIuMzUsMTAuODcsNy4wNCwxNC41MWM0LjcsMy42NCwxMC44OCw1LjQ2LDE4LjU0LDUuNDYsOC43MiwwLDE2LjE0LTIuNTksMjIuMjctNy43Niw2LjEzLTQuOTgsOS4xOS0xMC45Miw5LjE5LTE3Ljgydi04LjA1bC0uOTctLjQ0Yy0xMC4zNi00LjU5LTIwLTYuODktMjguOTEtNi44OVptLTMyNi44OSwwYy04LjI0LDAtMTQuODIsMS45MS0xOS43Niw1Ljc1LTQuOTMsMy44My03LjQsOC45MS03LjQsMTUuMjNzMi4zNSwxMC44Nyw3LjA0LDE0LjUxYzQuNjksMy42NCwxMC44Nyw1LjQ2LDE4LjUzLDUuNDYsOC43MiwwLDE2LjE0LTIuNTksMjIuMjctNy43Niw2LjEzLTQuOTgsOS4yLTEwLjkyLDkuMi0xNy44MnYtOC4wNWwtLjk3LS40NGMtMTAuMzYtNC41OS0yMC02Ljg5LTI4LjkxLTYuODlabTE2NC43My00NS41NWMtMTAuNjMsMC0xOS4yNiwzLjU5LTI1Ljg3LDEwLjc4LTYuNzEsNy4yOC0xMC4wNiwxNi40My0xMC4wNiwyNy40NHMzLjM1LDIwLjIxLDEwLjA2LDI3LjNjNi42MSw3LjI4LDE1LjIzLDEwLjkyLDI1Ljg3LDEwLjkyczE4LjcyLTMuNSwyNS40My0xMC40OWM2LjctNi44LDEwLjA2LTE2LjA0LDEwLjA2LTI3Ljczcy0zLjM2LTIwLjg4LTEwLjA2LTI3Ljg3Yy02LjcxLTYuOS0xNS4xOC0xMC4zNS0yNS40My0xMC4zNVptLTM1MC4xMiwxMTEuNzl2LTcxLjg0aDI2LjczbDM4LjY1LDcxLjg0aDQ1LjU1bDIuMTUtMy41OS00MC4zOC03NC4xNGMxMS45OC00LjYsMjEuMjQtMTEuNCwyNy44LTIwLjQsNi41Ni05LDkuODQtMTkuNzMsOS44NC0zMi4xOSwwLTE5LjE2LTYuMzctMzQuMS0xOS4xMS00NC44My0xMi43NC0xMC43My0zMC45OS0xNi4wOS01NC43NC0xNi4wOWgtODIuMzR2MTkxLjI1aDQ1Ljg0Wm0tMzU1LjIyLTE5NC44NGM1NC44MSwwLDk5LjI0LDQ0LjQzLDk5LjI0LDk5LjI0cy00NC40Myw5OS4yNC05OS4yNCw5OS4yNC05OS4yNC00NC40My05OS4yNC05OS4yNCw0NC40My05OS4yNCw5OS4yNC05OS4yNFptMjExLjgyLDBjMTYuMDksMCwzMS4wOCwzLjMxLDQ0Ljk3LDkuOTIsMTMuOTksNi44LDI1LjY3LDE1Ljk1LDM1LjA2LDI3LjQ0djMuM2wtMjguMzEsMjMuNTZoLTMuMTZsLS41My0uNjNjLTEyLjQ3LTE0LjcyLTI4LjQ5LTIyLjA4LTQ4LjA0LTIyLjA4LTE2LDAtMjkuNTUsNS40MS00MC42NiwxNi4yNC0xMS4wMiwxMC45Mi0xNi41MiwyNC43Mi0xNi41Miw0MS4zOHM1LjUxLDMwLjQ2LDE2LjUyLDQxLjM4YzExLjExLDEwLjkyLDI0LjY3LDE2LjM4LDQwLjY2LDE2LjM4LDE5LjgzLDAsMzYuMDItNy41Nyw0OC41Ny0yMi43aDMuMTZsMjguMzEsMjMuNTZ2My4xNmwtLjcxLjg2Yy05LjQ1LDExLjM3LTIwLjk0LDIwLjI4LTM0LjUsMjYuNzMtMTMuODksNi42MS0yOS4wMiw5LjkxLTQ1LjQsOS45MS0yOS4wMiwwLTUzLjUtOS40OC03My40Mi0yOC40NS0xOS45My0xOC45Ny0yOS44OS00Mi41OC0yOS44OS03MC44NHM5Ljk2LTUxLjg3LDI5Ljg5LTcwLjg0YzE5LjkyLTE4Ljg3LDQ0LjU5LTI4LjMxLDc0LTI4LjMxWm0tMzkxLjMsMGMxNS4yMywwLDI5LjE3LDIuNjQsNDEuODEsNy45LDEyLjU1LDUuMjcsMjIuNTYsMTIuMjYsMzAuMDMsMjAuOTh2My4xNmwtMjIuNTYsMjYuMDFoLTMuMzFsLS42My0uNjRjLTEzLjI1LTEzLjM3LTI4LjEzLTIwLjE1LTQ0LjYzLTIwLjM0LTcuNzYsMC0xNC4wMywxLjU2LTE4LjgyLDQuNjctNC43OSwzLjExLTcuMTgsNy4yNi03LjE4LDEyLjQzLDAsNS45NCwzLjE2LDEwLjY4LDkuNDgsMTQuMjMsMy44MywyLjExLDYuODUsMy41OSw5LjA1LDQuNDUsMS41My41OCw1LjM2LDIuMDEsMTEuNDksNC4zMSwyMS4yNyw2LjgsMzUuOTcsMTIuNSw0NC4xMSwxNy4xLDE3LjUzLDEwLjU0LDI2LjM5LDI1LjkxLDI2LjU4LDQ2LjEyLDAsMTguMDEtNy4xNCwzMi4xOS0yMS40MSw0Mi41My0xNC4zNywxMC4zNS0zMi4yMywxNS41Mi01My41OSwxNS41Mi0xNy4wNSwwLTMyLjcxLTMuMTEtNDYuOTktOS4zNC0xNC40Ny02LjEzLTI2LjAxLTE0LjUxLTM0LjYzLTI1LjE1di0zLjU5bDIyLjctMjYuMTVoMy4xNmwuNjQuNzFjNi4yMyw2Ljc4LDE0LjE2LDEyLjUzLDIzLjc5LDE3LjI1LDkuODcsNC44OSwxOS40LDcuMzMsMjguNTksNy4zM3MxNi44NC0xLjcsMjIuMzQtNS4xYzUuNTEtMy40LDguMjYtNy45OCw4LjI2LTEzLjcyLDAtNS4xNy0xLjc3LTkuMjQtNS4zMi0xMi4yMS0xLjUzLTEuMjQtMy45My0yLjU5LTcuMTgtNC4wMi0zLjgzLTEuNTMtNi41MS0yLjU0LTguMDUtMy4wMi0uNjctLjE5LTEuNDgtLjQzLTIuNDQtLjcyLS45Ni0uMjktMi4yMy0uNjctMy44MS0xLjE1LTEuNTgtLjQ4LTIuOTktLjkxLTQuMjQtMS4yOS0xLjgyLS40OC0zLjk4LTEuMDgtNi40Ny0xLjgtMi40OS0uNzItNC4wMi0xLjE3LTQuNi0xLjM3LTE0Ljk0LTQuNi0yNy44My0xMC44Ny0zOC42NS0xOC44Mi0xMy4wMy05LjU4LTE5LjU0LTIyLjg1LTE5LjU0LTM5LjhzNi42Ni0zMC4zNywxOS45Ny00MC44MWMxMy4zMS0xMC40NCwzMC42NS0xNS42Niw1Mi4wMi0xNS42NlptMTc5LjQ4LDQxLjUzYy0zMS44NywwLTU3LjcsMjUuODMtNTcuNyw1Ny43czI1LjgzLDU3LjcsNTcuNyw1Ny43LDU3LjctMjUuODMsNTcuNy01Ny43LTI1LjgzLTU3LjctNTcuNy01Ny43Wm0zOTItLjI5YzcuODUsMCwxNC4yNywyLjM1LDE5LjI1LDcuMDQsNC45OCw0LjY5LDcuNDcsMTAuODcsNy40NywxOC41M3MtMi40OSwxMy4zNC03LjQ3LDE3Ljg5Yy00Ljk4LDQuNTUtMTEuNCw2LjgyLTE5LjI1LDYuODJoLTM2Ljc4di01MC4yOWgzNi43OFoiLz48cGF0aCBjbGFzcz0iY2xzLTIiIGQ9Im01MDAuODksNDI0LjU3bDIxLjM5LDE1LjU4LS4zOS41NWMtMzYuOTMsNTAuNi05Ni40NSw4My42NS0xNjMuNzQsODQuMzFoLTIuMDRjLTY1LjgsMC0xMjQuMzctMzAuOTgtMTYxLjktNzkuMTZsMjAuODktMTYuMjVjMzIuNjksNDEuOTcsODMuNjksNjguOTYsMTQxLjAxLDY4Ljk2czExMi4zMy0yOS4xNiwxNDQuNzgtNzMuOThabS00Mi43OC0zMS4xNmwyMS4zOSwxNS41OC0uMzkuNTRjLTI3LjY3LDM3LjkyLTcyLjQ2LDYyLjU3LTEyMyw2Mi41Ny00NC4xMiwwLTgzLjg2LTE4Ljc4LTExMS42Ni00OC43OGwxOS40Mi0xNy45OGMyMi45NiwyNC43OSw1NS43OSw0MC4zLDkyLjI0LDQwLjMsNDEuOTksMCw3OS4xNy0yMC41OSwxMDItNTIuMjJabS0xMDItMjI1LjY0YzUwLjc4LDAsOTUuNzQsMjQuODcsMTIzLjM4LDYzLjA5bC0yMS40LDE1LjU4LS4zOC0uNTNjLTIyLjg2LTMxLjMzLTU5Ljg1LTUxLjY4LTEwMS42LTUxLjY4LTM2LjQ1LDAtNjkuMjcsMTUuNTEtOTIuMjMsNDAuMjlsLTE5LjQyLTE3Ljk4LjEyLS4xM2MyNy43OS0yOS45Myw2Ny40Ny00OC42NSwxMTEuNTMtNDguNjVabTAtNTIuOTNjNjguMzYsMCwxMjguOSwzMy40NCwxNjYuMTcsODQuODZsLTIxLjQsMTUuNTgtLjM5LS41NGMtMzIuNDktNDQuNTEtODUuMDYtNzMuNDQtMTQ0LjM4LTczLjQ0cy0xMDcuMywyNi40NS0xNDAuMDIsNjcuN2wtLjk5LDEuMjUtMjAuODktMTYuMjVjMzcuNTMtNDguMTgsOTYuMDktNzkuMTcsMTYxLjg5LTc5LjE3WiIvPjxwYXRoIGNsYXNzPSJjbHMtMSIgZD0ibTE0OTkuMDUsMjIxLjc1YzAsMTktMTUuMTYsMzQuNC0zMy44NywzNC40cy0zMy44Ny0xNS40LTMzLjg3LTM0LjQsMTUuMTYtMzQuNCwzMy44Ny0zNC40LDMzLjg3LDE1LjQsMzMuODcsMzQuNFptLTYzLjA3LDBjMCwxNi4zOCwxMy4wNywyOS42NiwyOS4yLDI5LjY2czI5LjItMTMuMjgsMjkuMi0yOS42Ni0xMy4wNy0yOS42Ni0yOS4yLTI5LjY2LTI5LjIsMTMuMjgtMjkuMiwyOS42NloiLz48cGF0aCBjbGFzcz0iY2xzLTEiIGQ9Im0xNDU4LjA5LDIwNy4xMnYxNC4yOWg4LjkyYzIuNCwwLDQuMjQtLjYyLDUuNTMtMS44NiwxLjMxLTEuMjQsMS45Ni0zLjAxLDEuOTYtNS4zcy0uNjgtMy45OS0yLjA0LTUuMjVjLTEuMzYtMS4yNi0zLjI0LTEuODktNS42Ni0xLjg5aC04LjcxWm0wLDE4LjR2MTQuNzZoLTQuNjV2LTM3LjI5aDEzLjk4YzMuNiwwLDYuNDgsMS4wMiw4LjYzLDMuMDUsMi4xNywyLjAyLDMuMjUsNC43LDMuMjUsOC4wNiwwLDIuNi0uNjYsNC44NS0xLjk5LDYuNzUtMS4zMiwxLjktMy4xNiwzLjIxLTUuNTEsMy45NWw4LjYzLDE1LjQ4aC01LjQ1bC03Ljk5LTE0Ljc2aC04LjkyWiIvPjxnPjxwYXRoIGNsYXNzPSJjbHMtMSIgZD0ibTcxOC40NCw0NjguMDVsLTIwLjg2LDMzLjY1djIwLjdoLTkuNHYtMjAuNjFsLTIxLjI4LTMzLjczLjQxLS43NWg5LjRsMTYuMzEsMjYuNjEsMTUuODUtMjYuNjFoOS4xNWwuNDEuNzVaIi8+PHBhdGggY2xhc3M9ImNscy0xIiBkPSJtNzM5LjcyLDUyMy40M2MtNi41NywwLTEyLjAyLTIuMTItMTYuMzctNi4zNy00LjM1LTQuMjUtNi41Mi05LjUzLTYuNTItMTUuODVzMi4xNy0xMS42LDYuNTItMTUuODVjNC4zNS00LjI1LDkuOC02LjM3LDE2LjM3LTYuMzdzMTIuMTEsMi4xMywxNi40NSw2LjM3YzQuMzUsNC4yNSw2LjUyLDkuNTMsNi41MiwxNS44NXMtMi4xNywxMS42LTYuNTIsMTUuODVjLTQuMzUsNC4yNS05LjgzLDYuMzctMTYuNDUsNi4zN1ptMC04LjA3YzQsMCw3LjI5LTEuMzQsOS44Ny00LjA0LDIuNTgtMi42OSwzLjg3LTYuMDYsMy44Ny0xMC4xMnMtMS4yOS03LjQzLTMuODctMTAuMTJjLTIuNTgtMi42OS01Ljg3LTQuMDQtOS44Ny00LjA0cy03LjIxLDEuMzQtOS43OSw0LjA0Yy0yLjU4LDIuNjktMy44Nyw2LjA2LTMuODcsMTAuMTJzMS4yOSw3LjQzLDMuODcsMTAuMTJjMi41OCwyLjY5LDUuODQsNC4wNCw5Ljc5LDQuMDRaIi8+PHBhdGggY2xhc3M9ImNscy0xIiBkPSJtODAwLjQ4LDQ4MC4wMWg5LjIzdjQyLjM4aC04LjE1di01LjA5Yy0zLjEyLDQuMDYtNy40OSw2LjEtMTMuMTIsNi4xMy01LjA4LDAtOS4xOS0xLjY0LTEyLjMzLTQuOTMtMy4xNS0zLjI4LTQuNzItNy42Mi00LjcyLTEzdi0yNS41aDkuMjN2MjUuMTdjMCwzLjA2Ljg4LDUuNTQsMi42Myw3LjQzLDEuNzUsMS44OSw0LjEsMi44NCw3LjA2LDIuODQsMy4xMiwwLDUuNTktLjk3LDcuNDMtMi45MiwxLjgzLTEuOTUsMi43NS00LjUzLDIuNzUtNy43NnYtMjQuNzVaIi8+PHBhdGggY2xhc3M9ImNscy0xIiBkPSJtODQ3LjgzLDQ4MC4zNGwuNDEuNy0yLjI4LDYuNzUtLjc0LjM3Yy0xLjA4LS42OS0yLjY0LTEuMDQtNC42OC0xLjA0LTIuODEsMC01LjA4LDEuMS02LjgxLDMuMzEtMS43MiwyLjIxLTIuNTksNS4wNC0yLjU5LDguNDl2MjMuNDdoLTkuMjd2LTQyLjM4aDguMTV2NS41OWMyLjc2LTQuNDIsNi41OC02LjYyLDExLjQ3LTYuNjIsMi4zNCwwLDQuNDYuNDUsNi4zMywxLjM3WiIvPjxwYXRoIGNsYXNzPSJjbHMtMSIgZD0ibTkxMS4xNiw0NzUuMjVoLTI4Ljg1djE1LjZoMjIuNzJ2Ny42MmgtMjIuNzJ2MTUuOTRoMjguOTN2Ny45OWgtMzguMzN2LTU1LjA5aDM4LjI1djcuOTVaIi8+PHBhdGggY2xhc3M9ImNscy0xIiBkPSJtOTU3LjA3LDQ4MC4wMWwuNS42Ni0xOS42Niw0NC45NWMtMS43NCwzLjg5LTMuNjMsNi42Mi01LjY3LDguMTgtMi4wNCwxLjU2LTQuNTksMi4zNC03LjY2LDIuMzQtMi44MSwwLTUuMTMtLjU3LTYuOTUtMS43bC0uMzMtLjc5LDIuMDMtNS43NS43OS0uMjVjMS4xMy43NSwyLjUxLDEuMTIsNC4xNCwxLjEyLDEuMTksMCwyLjIxLS4zLDMuMDYtLjg5Ljg1LS41OSwxLjY3LTEuOCwyLjQ0LTMuNjJsMi4xMS00LjU5LTE3LjI2LTM4Ljk5LjUtLjY2aDkuMTVsMTIuMjksMzAuMTcsMTIuMjEtMzAuMTdoOC4zMloiLz48cGF0aCBjbGFzcz0iY2xzLTEiIGQ9Im0xMDAzLjA1LDUwMy40OGgtMzMuODJjLjMzLDMuOTUsMS44MSw3LjAyLDQuNDUsOS4yMywyLjYzLDIuMjEsNS43OSwzLjMxLDkuNDYsMy4zMSwyLjQ4LDAsNC45My0uNDgsNy4zMy0xLjQzLDIuNC0uOTUsNC4zNi0yLjM0LDUuODgtNC4xNmguNzlsNC42NCw0LjI2di42NmMtMi4xLDIuNjUtNC44OCw0LjY2LTguMzQsNi4wMi0zLjQ2LDEuMzctNi45NywyLjA1LTEwLjUzLDIuMDUtNi4zNywwLTExLjc3LTIuMDItMTYuMTgtNi4wNi00LjQyLTQuMDQtNi42Mi05LjQtNi42Mi0xNi4wOHMyLjA2LTExLjY5LDYuMTktMTUuOTRjNC4xMy00LjI1LDkuMzUtNi4zNywxNS42Ny02LjM3czExLjA4LDEuOTYsMTUuMTEsNS44OGM0LjE5LDQuMDYsNi4yOCw5LjI5LDYuMjUsMTUuNjksMCwxLjIxLS4wOCwyLjE5LS4yNSwyLjk0Wm0tMjEuMjgtMTcuMjZjLTMuMzQsMC02LjEzLjk5LTguMzYsMi45Ni0yLjI0LDEuOTctMy42LDQuNjMtNC4xLDcuOTdoMjQuODRjLS40NC0zLjEyLTEuNTctNS41Ny0zLjM5LTcuMzctMi4yNi0yLjM3LTUuMjYtMy41Ni04Ljk4LTMuNTZaIi8+PHBhdGggY2xhc3M9ImNscy0xIiBkPSJtMTAyNS40OSw1MjMuNTJjLTMuNjIsMC02Ljk1LS43LTEwLTIuMDktMy4wNS0xLjM5LTUuNTEtMy4zLTcuMzktNS43M3YtLjY2bDQuNjgtNC42OGguNzVjMS4xOSwxLjYzLDIuODcsMi45OCw1LjA1LDQuMDYsMi4xOCwxLjA4LDQuNDMsMS42MSw2Ljc1LDEuNjEsMi4xNSwwLDMuOS0uNDYsNS4yNi0xLjM5LDEuMzUtLjkyLDIuMDMtMi4xMiwyLjAzLTMuNTgsMC0uOC0uMTktMS41Mi0uNTYtMi4xN3MtLjc0LTEuMTctMS4xLTEuNTdjLS4zNi0uNC0xLjAzLS44NS0yLjAzLTEuMzctLjk5LS41MS0xLjczLS44Ni0yLjIxLTEuMDYtLjQ4LS4xOS0xLjQtLjU1LTIuNzUtMS4wOC0yLjEtLjgtMy43NC0xLjQ2LTQuOTMtMS45OS0xLjE5LS41Mi0yLjUyLTEuMjgtNC4wMS0yLjI4LTEuNDktLjk5LTIuNTktMi4xOS0zLjI5LTMuNi0uNy0xLjQxLTEuMDYtMy4wMi0xLjA2LTQuODQsMC0zLjY3LDEuMzktNi42Miw0LjE4LTguODYsMi43OS0yLjI0LDYuNTMtMy4zNSwxMS4yMi0zLjM1LDMuMTIsMCw2LjA4LjY2LDguODgsMS45NywyLjgsMS4zMSw0LjkzLDMsNi4zOSw1LjA3di43OWwtNC42OCw0LjQ3aC0uNjZjLTIuNy0zLjM0LTYuMDctNC45OS0xMC4xLTQuOTctMS44OCwwLTMuMzkuNDEtNC41MywxLjIyLTEuMTUuODEtMS43MiwxLjg3LTEuNzIsMy4xN3MuNTgsMi4zNCwxLjc0LDMuMTNjMS4xNi43OSwzLjEyLDEuNzUsNS44OCwyLjg4LjM5LjE3LjY4LjI5Ljg3LjM3LDIuMzIuOTcsNC4wOCwxLjc1LDUuMywyLjM2LDEuMjEuNjEsMi41NSwxLjQ2LDQuMDEsMi41NywxLjQ2LDEuMSwyLjUyLDIuNDEsMy4xNywzLjkxLjY1LDEuNS45NywzLjI4Ljk3LDUuMzIsMCwzLjY3LTEuNDgsNi42NS00LjQ1LDguOTQtMi45NywyLjI5LTYuODUsMy40NC0xMS42NSwzLjQ0WiIvPjxwYXRoIGNsYXNzPSJjbHMtMSIgZD0ibTExMDQuMjEsNDkzLjQyYzMuMDEsMS4xMyw1LjQzLDIuODcsNy4yNiw1LjIyLDEuODQsMi4zNSwyLjc1LDUuMTUsMi43NSw4LjQsMCw0LjY0LTEuODQsOC4zNS01LjUxLDExLjE1LTMuNjcsMi44LTguNTUsNC4yLTE0LjY1LDQuMmgtMjIuMTR2LTU1LjA5aDIxLjExYzUuODgsMCwxMC40MiwxLjI3LDEzLjY0LDMuODEsMy4yMSwyLjU0LDQuODIsNi4xMyw0LjgyLDEwLjc2LDAsNS4xMS0yLjQzLDguOTUtNy4yOCwxMS41NVptLTEuODYtMTAuNmMwLTIuNTktLjg0LTQuNTktMi41LTUuOTgtMS42Ny0xLjM5LTQuMDUtMi4wOS03LjE0LTIuMDloLTExLjM4djE2LjFoMTEuMzhjMy4wNiwwLDUuNDQtLjcsNy4xMi0yLjExLDEuNjgtMS40MSwyLjUyLTMuMzgsMi41Mi01LjkyWm0tOS4yMywzMi4xMmMzLjc4LDAsNi42OC0uNzUsOC42OS0yLjI2LDIuMDEtMS41LDMuMDItMy42NiwzLjAyLTYuNDgsMC0yLjY1LS45Ny00Ljc4LTIuOS02LjM5LTEuOTMtMS42MS00LjUtMi40Mi03LjctMi40MmgtMTIuOTF2MTcuNTVoMTEuOFoiLz48cGF0aCBjbGFzcz0iY2xzLTEiIGQ9Im0xMTYzLjksNTAzLjQ4aC0zMy44MmMuMzMsMy45NSwxLjgxLDcuMDIsNC40NSw5LjIzLDIuNjMsMi4yMSw1Ljc5LDMuMzEsOS40NiwzLjMxLDIuNDgsMCw0LjkzLS40OCw3LjMzLTEuNDMsMi40LS45NSw0LjM2LTIuMzQsNS44OC00LjE2aC43OWw0LjY0LDQuMjZ2LjY2Yy0yLjEsMi42NS00Ljg4LDQuNjYtOC4zNCw2LjAyLTMuNDYsMS4zNy02Ljk3LDIuMDUtMTAuNTMsMi4wNS02LjM3LDAtMTEuNzctMi4wMi0xNi4xOC02LjA2LTQuNDItNC4wNC02LjYyLTkuNC02LjYyLTE2LjA4czIuMDYtMTEuNjksNi4xOS0xNS45NGM0LjEzLTQuMjUsOS4zNS02LjM3LDE1LjY3LTYuMzdzMTEuMDgsMS45NiwxNS4xMSw1Ljg4YzQuMTksNC4wNiw2LjI4LDkuMjksNi4yNSwxNS42OSwwLDEuMjEtLjA4LDIuMTktLjI1LDIuOTRabS0yMS4yOC0xNy4yNmMtMy4zNCwwLTYuMTMuOTktOC4zNiwyLjk2LTIuMjQsMS45Ny0zLjYsNC42My00LjEsNy45N2gyNC44NGMtLjQ0LTMuMTItMS41Ny01LjU3LTMuMzktNy4zNy0yLjI2LTIuMzctNS4yNi0zLjU2LTguOTgtMy41NloiLz48cGF0aCBjbGFzcz0iY2xzLTEiIGQ9Im0xMjA5LjIyLDQ4MC4wMWwuNS42Ni0xOS42Niw0NC45NWMtMS43NCwzLjg5LTMuNjMsNi42Mi01LjY3LDguMTgtMi4wNCwxLjU2LTQuNTksMi4zNC03LjY2LDIuMzQtMi44MSwwLTUuMTMtLjU3LTYuOTUtMS43bC0uMzMtLjc5LDIuMDMtNS43NS43OS0uMjVjMS4xMy43NSwyLjUxLDEuMTIsNC4xNCwxLjEyLDEuMTksMCwyLjIxLS4zLDMuMDYtLjg5Ljg1LS41OSwxLjY3LTEuOCwyLjQ0LTMuNjJsMi4xMS00LjU5LTE3LjI2LTM4Ljk5LjUtLjY2aDkuMTVsMTIuMjksMzAuMTcsMTIuMjEtMzAuMTdoOC4zMloiLz48cGF0aCBjbGFzcz0iY2xzLTEiIGQ9Im0xMjM1LjA1LDUyMy40M2MtNi41NywwLTEyLjAyLTIuMTItMTYuMzctNi4zNy00LjM1LTQuMjUtNi41Mi05LjUzLTYuNTItMTUuODVzMi4xNy0xMS42LDYuNTItMTUuODVjNC4zNS00LjI1LDkuOC02LjM3LDE2LjM3LTYuMzdzMTIuMTEsMi4xMywxNi40NSw2LjM3YzQuMzUsNC4yNSw2LjUyLDkuNTMsNi41MiwxNS44NXMtMi4xNywxMS42LTYuNTIsMTUuODVjLTQuMzUsNC4yNS05LjgzLDYuMzctMTYuNDUsNi4zN1ptMC04LjA3YzQsMCw3LjI5LTEuMzQsOS44Ny00LjA0LDIuNTgtMi42OSwzLjg3LTYuMDYsMy44Ny0xMC4xMnMtMS4yOS03LjQzLTMuODctMTAuMTJjLTIuNTgtMi42OS01Ljg3LTQuMDQtOS44Ny00LjA0cy03LjIxLDEuMzQtOS43OSw0LjA0Yy0yLjU4LDIuNjktMy44Nyw2LjA2LTMuODcsMTAuMTJzMS4yOSw3LjQzLDMuODcsMTAuMTJjMi41OCwyLjY5LDUuODQsNC4wNCw5Ljc5LDQuMDRaIi8+PHBhdGggY2xhc3M9ImNscy0xIiBkPSJtMTI4OS4xOSw0NzguOThjNS4zMywwLDkuNTgsMS42NiwxMi43Nyw0Ljk3LDMuMTksMy4zMSw0Ljc4LDcuNjMsNC43OCwxMi45NnYyNS41aC05LjMxdi0yNC43NWMwLTMuMjgtLjkzLTUuODgtMi43Ny03LjgtMS44NS0xLjkyLTQuMzUtMi44OC03LjQ5LTIuODhzLTUuNjYuOTctNy42NCwyLjkyYy0xLjk3LDEuOTUtMi45Niw0LjUzLTIuOTYsNy43NnYyNC43NWgtOS4zNXYtNDIuMzhoOC4xNXY1LjUxYzMuMzQtNC4zNiw3Ljk1LTYuNTQsMTMuODMtNi41NFoiLz48cGF0aCBjbGFzcz0iY2xzLTEiIGQ9Im0xMzU4Ljk4LDQ2NC41N2wuNy41NHY1Ny4yOWgtOC4zMnYtNS40MmMtMy44OSw0LjMtOC43Nyw2LjQ2LTE0LjY1LDYuNDYtNi4yMSwwLTExLjMyLTIuMTQtMTUuMzQtNi40Mi00LjAxLTQuMjgtNi4wMi05LjU1LTYuMDItMTUuODFzMi4wMS0xMS41Myw2LjAyLTE1LjgxYzQuMDEtNC4yOCw5LjEzLTYuNDIsMTUuMzQtNi40Miw1LjI0LDAsOS44MiwxLjY3LDEzLjc0LDUuMDF2LTE4LjM4bDguNTMtMS4wNFptLTIwLjk5LDUwLjc5YzMuNzgsMCw2LjkzLTEuMjQsOS40NC0zLjcyLDIuNTEtMi40OCwzLjc3LTUuOTYsMy43Ny0xMC40M3MtMS4yNy03Ljg4LTMuODEtMTAuMzljLTIuNTQtMi41MS01LjY3LTMuNzctOS40LTMuNzctMy45NSwwLTcuMTcsMS4zNi05LjY2LDQuMDgtMi41LDIuNzItMy43NSw2LjA4LTMuNzUsMTAuMDhzMS4yNSw3LjM2LDMuNzUsMTAuMDhjMi41LDIuNzIsNS43Miw0LjA4LDkuNjYsNC4wOFoiLz48L2c+PC9zdmc+"></div></div>
+<figcaption>Main stages of the operation in its first 18 minutes</figcaption>
+</figure>
+
+
+
+<figure class="wp-block-table"><table class="has-fixed-layout"><thead><tr><th><strong>Time (UTC)</strong></th><th><strong>Event</strong></th></tr></thead><tbody><tr><td>Aug 19</td><td>Citrix publishes the <a href="https://support.citrix.com/external/article/CTX696939/netscaler-adc-and-netscaler-gateway-secu.html" rel="nofollow noopener" target="_blank">fix</a> for CVE-2026-19490</td></tr><tr><td>Sep 9</td><td>CISA adds the flaw to its <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog" rel="nofollow noopener" target="_blank">Known Exploited Vulnerabilities</a> catalog</td></tr><tr><td>Dec 24, 06:45</td><td>Target list written and CVE-2026-19490 scan starts</td></tr><tr><td>06:47</td><td>Scan ends with 98 vulnerable endpoints</td></tr><tr><td>06:48</td><td>Exploit sent to all 98, and 94 issue a session</td></tr><tr><td>06:49 to 06:54</td><td>Scans for CVE-2026-88773 and CVE-2025-5777</td></tr><tr><td>06:55 to 12:55</td><td>CVE-2026-88771 records planted repeatedly on six gateways</td></tr><tr><td>07:03</td><td>Operator’s report saved</td></tr><tr><td>09:52 to 10:05</td><td>One gateway stops answering three times</td></tr><tr><td>16:59</td><td>First outside visitor reaches the open directory</td></tr><tr><td>17:38 to 17:41</td><td>Relay tests, with two gateways marked as successful in the operator’s records</td></tr><tr><td>Dec 25, 02:03</td><td>First outside download of the vulnerable gateway list</td></tr><tr><td>Dec 25, 06:49 to 07:06</td><td>Second CVE-2026-19490 exploit and a StoreFront test</td></tr></tbody></table></figure>
+
+
+
+<p class="wp-block-paragraph">The file path of the target list suggests a folder of <a href="https://socradar.io/glossary/vpn-virtual-private-network/">VPN devices</a> sorted by vendor, with Citrix as one entry. Other VPN products may be on the operator’s list too.</p>
+
+
+
+<h2 class="wp-block-heading">How CVE-2026-19490 Gave Away Sessions</h2>
+
+
+
+<p class="wp-block-paragraph"><a href="https://socradar.io/blog/cve-2026-19490-netscaler-auth-bypass/">CVE-2026-19490</a> sits in the way NetScaler handles SAML logins. The gateway decodes a value called RelayState, sent to <em>/cgi/samlauth</em>. When the decoded text starts with ctx=, unpatched builds treat what follows as login context, and the length of the value decides which part of the code runs next. One length returns a harmless error, which makes it useful for scanning. Another reaches code meant for users who have already logged in, and the gateway issues a real session. Public <a href="https://bishopfox.com/blog/mind-the-config-detecting-and-weaponizing-netscaler-cve-2026-19490" rel="nofollow noopener" target="_blank">research</a> covers the mechanics in full.</p>
+
+
+
+<p class="wp-block-paragraph">The operator used a public checker for the scan and public exploits for the attack. What each session opened depended on how the gateway was configured.</p>
+
+
+
+<figure class="sr-outcomes">
+<style>
+.sr-outcomes{margin:24px 0;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:#25253A;line-height:1.4}
+.sr-outcomes *{box-sizing:border-box}
+.sr-outcomes .sr-p{background:#F4F5F8;border-radius:14px;padding:20px}
+.sr-outcomes .sr-c{background:#fff;border:1px solid #E9EAF0;border-radius:14px;box-shadow:0 2px 6px rgba(27,27,60,.08);padding:22px}
+.sr-outcomes .sr-f{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-top:14px;font-size:13px;color:#5A5A82}
+.sr-outcomes .sr-l{height:36px;width:auto;margin:0;display:block;flex:none;box-shadow:none;border-radius:0}
+.sr-outcomes figcaption{font-style:italic;text-align:center;font-size:14px;margin-top:10px;color:#5A5A82}
+.sr-outcomes b{font-weight:600;color:#1B1B3C;font-variant-numeric:tabular-nums}
+.sr-outcomes .sr-r{display:flex;align-items:center;gap:16px;padding:7px 0;font-size:15px}
+.sr-outcomes .sr-n{width:290px;flex:none}
+.sr-outcomes .sr-t{flex:1;display:flex;align-items:center;gap:10px}
+.sr-outcomes .sr-t i{height:22px;border-radius:0 4px 4px 0;min-width:5px}
+.sr-outcomes .sr-s{width:115px;flex:none;text-align:right;font-variant-numeric:tabular-nums}
+.sr-outcomes .sr-h{font-size:13px;color:#5A5A82;border-bottom:1px solid #ECECF2;margin-bottom:6px}
+@media(max-width:600px){.sr-outcomes .sr-p{padding:12px}.sr-outcomes .sr-c{padding:16px}.sr-outcomes .sr-r{display:block}.sr-outcomes .sr-n{width:auto;margin-bottom:4px}}
+</style>
+<div class="sr-p"><div class="sr-c">
+<div class="sr-r"><div class="sr-n">Vulnerable to CVE-2026-19490</div><div class="sr-t"><i style="width:88.0%;background:#1B1B3C"></i><b>98</b></div></div>
+<div class="sr-r"><div class="sr-n">Session cookie issued</div><div class="sr-t"><i style="width:84.4%;background:#FF4562"></i><b>94</b></div></div>
+<div class="sr-r"><div class="sr-n">Reached a StoreFront page</div><div class="sr-t"><i style="width:72.7%;background:#FF4562"></i><b>81</b></div></div>
+<div class="sr-r"><div class="sr-n">Switched to clientless VPN</div><div class="sr-t"><i style="width:8.1%;background:#FF4562"></i><b>9</b></div></div>
+<div class="sr-r"><div class="sr-n">Root command record planted</div><div class="sr-t"><i style="width:5.4%;background:#FF4562"></i><b>6</b></div></div>
+<div class="sr-r"><div class="sr-n">Relay request marked OK by the operator</div><div class="sr-t"><i style="width:1.8%;background:#8A8AA8"></i><b>2</b></div></div>
+</div><div class="sr-f"><span>Endpoints; groups overlap</span><img loading="lazy" decoding="async" width="1410" height="430" class="sr-l" alt="SOCRadar" src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz48c3ZnIGlkPSJMYXllcl8xIiBkYXRhLW5hbWU9IkxheWVyIDEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgdmlld0JveD0iMTAwIDEwNSAxNDEwIDQzMCI+PGRlZnM+PHN0eWxlPgogICAgICAuY2xzLTEgewogICAgICAgIGZpbGw6ICMxYjFiM2M7CiAgICAgIH0KCiAgICAgIC5jbHMtMSwgLmNscy0yIHsKICAgICAgICBzdHJva2Utd2lkdGg6IDBweDsKICAgICAgfQoKICAgICAgLmNscy0yIHsKICAgICAgICBmaWxsOiAjZmY0NTYyOwogICAgICB9CiAgICA8L3N0eWxlPjwvZGVmcz48cGF0aCBjbGFzcz0iY2xzLTEiIGQ9Im0xMjI1LjM0LDI2NC44MWMyMC40LDAsMzcuMDcsNS4wMyw1MCwxNS4wOSwxMi45MywxMC4xNSwxOS40LDI1Ljg2LDE5LjQsNDcuMTN2ODguNTFoLTM2Ljc4di0xMy43OWwtLjY2LjU3Yy0xMi44OSwxMS4yMS0yOC4xNCwxNi44MS00NS43NSwxNi44MXMtMzEuMjMtNC4zNi00MS45Ni0xMy4wOGMtMTAuNzMtOC42Mi0xNi4wOS0xOS44OC0xNi4wOS0zMy43NywwLTE1LjIzLDUuOC0yNy4zNSwxNy4zOS0zNi4zNSwxMS42OS05LjEsMjYuOTctMTMuNjUsNDUuODMtMTMuNjUsMTEuMzEsMCwyMy4yOCwyLjM1LDM1LjkyLDcuMDR2LTcuMjhjLS4xNS03LjEzLTMuMzEtMTIuODUtOS40OC0xNy4xNS02LjUxLTQuNS0xNC42MS02Ljc1LTI0LjI4LTYuNzUtMTMuNzksMC0yNS43Nyw0LjAyLTM1LjkyLDEyLjA3aC0zLjNsLTE0LjY2LTIyLjk5di0zLjU5bC43LS41NWM3LjM2LTUuNjgsMTYuNTYtMTAuMTQsMjcuNi0xMy4zOSwxMS4wMS0zLjI2LDIxLjY5LTQuODgsMzIuMDQtNC44OFptLTg4LjIyLTQ0LjExbDMuNTksMi4xNXYxOTIuNjloLTM4LjM3di0xNi41MmMtMTIuODMsMTMuMjItMjguNiwxOS45My00Ny4yNywyMC4xMi0yMS4zNiwwLTM5LjAzLTcuNDItNTMuMDItMjIuMjctMTMuOTgtMTQuODUtMjAuOTctMzMuMTQtMjAuOTctNTQuODlzNi45OS00MC4wNCwyMC45Ny01NC44OWMxMy45OS0xNC44NSwzMS42Ni0yMi4yNyw1My4wMi0yMi4yNywxNC41NiwwLDI3Ljk3LDQuMTIsNDAuMjQsMTIuMzZ2LTUxLjczbDQxLjgxLTQuNzRabS0yMzguNjgsNDQuMTFjMjAuNCwwLDM3LjA4LDUuMDMsNTAsMTUuMDksMTIuOTMsMTAuMTUsMTkuNCwyNS44NiwxOS40LDQ3LjEzdjg4LjUxaC0zNi43OHYtMTMuNzljLTEzLjAyLDExLjU5LTI4LjUsMTcuMzktNDYuNDEsMTcuMzlzLTMxLjIzLTQuMzYtNDEuOTUtMTMuMDhjLTEwLjczLTguNjItMTYuMS0xOS44OC0xNi4xLTMzLjc3LDAtMTUuMjMsNS44LTI3LjM1LDE3LjM5LTM2LjM1LDExLjY5LTkuMSwyNi45Ny0xMy42NSw0NS44My0xMy42NSwxMS4zLDAsMjMuMjgsMi4zNSwzNS45Myw3LjA0di02Ljc1YzAtNy4zNy0zLjE2LTEzLjI3LTkuNDgtMTcuNjctNi41MS00LjUtMTQuNjEtNi43NS0yNC4yOC02Ljc1LTEzLjgsMC0yNS43Nyw0LjAyLTM1LjkzLDEyLjA3aC0zLjNsLTE0LjY2LTIyLjk5di0zLjU5YzcuNDctNS45NCwxNi45LTEwLjU4LDI4LjMtMTMuOTQsMTEuMDItMy4yNiwyMS43LTQuODgsMzIuMDQtNC44OFptNDkzLjQ0LDBjOC40MiwwLDE2LjY3LDEuNjgsMjQuNzEsNS4wM2wyLjAxLDMuNTktOS4zMywzMS43NS0zLjMxLDIuMDEtLjQ2LS4yNWMtNC4zNS0yLjMyLTEwLjA5LTMuMzgtMTcuMjEtMy4xOS04LjgxLDAtMTUuOTUsMy4wMi0yMS40MSw5LjA1LTUuNTYsNi4xMy04LjM0LDE0LjA4LTguMzQsMjMuODV2NzguODhoLTQ1LjU1di0xNDcuMTNoMzguMjJ2MTkuMTFsLjQ1LS42NGMxMC40Ny0xNC43MSwyMy44Ny0yMi4wNiw0MC4yMS0yMi4wNlptLTE2OC4yNiw4NC40OWMtOC4yNCwwLTE0LjgzLDEuOTEtMTkuNzYsNS43NS00LjkzLDMuODMtNy40LDguOTEtNy40LDE1LjIzczIuMzUsMTAuODcsNy4wNCwxNC41MWM0LjcsMy42NCwxMC44OCw1LjQ2LDE4LjU0LDUuNDYsOC43MiwwLDE2LjE0LTIuNTksMjIuMjctNy43Niw2LjEzLTQuOTgsOS4xOS0xMC45Miw5LjE5LTE3Ljgydi04LjA1bC0uOTctLjQ0Yy0xMC4zNi00LjU5LTIwLTYuODktMjguOTEtNi44OVptLTMyNi44OSwwYy04LjI0LDAtMTQuODIsMS45MS0xOS43Niw1Ljc1LTQuOTMsMy44My03LjQsOC45MS03LjQsMTUuMjNzMi4zNSwxMC44Nyw3LjA0LDE0LjUxYzQuNjksMy42NCwxMC44Nyw1LjQ2LDE4LjUzLDUuNDYsOC43MiwwLDE2LjE0LTIuNTksMjIuMjctNy43Niw2LjEzLTQuOTgsOS4yLTEwLjkyLDkuMi0xNy44MnYtOC4wNWwtLjk3LS40NGMtMTAuMzYtNC41OS0yMC02Ljg5LTI4LjkxLTYuODlabTE2NC43My00NS41NWMtMTAuNjMsMC0xOS4yNiwzLjU5LTI1Ljg3LDEwLjc4LTYuNzEsNy4yOC0xMC4wNiwxNi40My0xMC4wNiwyNy40NHMzLjM1LDIwLjIxLDEwLjA2LDI3LjNjNi42MSw3LjI4LDE1LjIzLDEwLjkyLDI1Ljg3LDEwLjkyczE4LjcyLTMuNSwyNS40My0xMC40OWM2LjctNi44LDEwLjA2LTE2LjA0LDEwLjA2LTI3Ljczcy0zLjM2LTIwLjg4LTEwLjA2LTI3Ljg3Yy02LjcxLTYuOS0xNS4xOC0xMC4zNS0yNS40My0xMC4zNVptLTM1MC4xMiwxMTEuNzl2LTcxLjg0aDI2LjczbDM4LjY1LDcxLjg0aDQ1LjU1bDIuMTUtMy41OS00MC4zOC03NC4xNGMxMS45OC00LjYsMjEuMjQtMTEuNCwyNy44LTIwLjQsNi41Ni05LDkuODQtMTkuNzMsOS44NC0zMi4xOSwwLTE5LjE2LTYuMzctMzQuMS0xOS4xMS00NC44My0xMi43NC0xMC43My0zMC45OS0xNi4wOS01NC43NC0xNi4wOWgtODIuMzR2MTkxLjI1aDQ1Ljg0Wm0tMzU1LjIyLTE5NC44NGM1NC44MSwwLDk5LjI0LDQ0LjQzLDk5LjI0LDk5LjI0cy00NC40Myw5OS4yNC05OS4yNCw5OS4yNC05OS4yNC00NC40My05OS4yNC05OS4yNCw0NC40My05OS4yNCw5OS4yNC05OS4yNFptMjExLjgyLDBjMTYuMDksMCwzMS4wOCwzLjMxLDQ0Ljk3LDkuOTIsMTMuOTksNi44LDI1LjY3LDE1Ljk1LDM1LjA2LDI3LjQ0djMuM2wtMjguMzEsMjMuNTZoLTMuMTZsLS41My0uNjNjLTEyLjQ3LTE0LjcyLTI4LjQ5LTIyLjA4LTQ4LjA0LTIyLjA4LTE2LDAtMjkuNTUsNS40MS00MC42NiwxNi4yNC0xMS4wMiwxMC45Mi0xNi41MiwyNC43Mi0xNi41Miw0MS4zOHM1LjUxLDMwLjQ2LDE2LjUyLDQxLjM4YzExLjExLDEwLjkyLDI0LjY3LDE2LjM4LDQwLjY2LDE2LjM4LDE5LjgzLDAsMzYuMDItNy41Nyw0OC41Ny0yMi43aDMuMTZsMjguMzEsMjMuNTZ2My4xNmwtLjcxLjg2Yy05LjQ1LDExLjM3LTIwLjk0LDIwLjI4LTM0LjUsMjYuNzMtMTMuODksNi42MS0yOS4wMiw5LjkxLTQ1LjQsOS45MS0yOS4wMiwwLTUzLjUtOS40OC03My40Mi0yOC40NS0xOS45My0xOC45Ny0yOS44OS00Mi41OC0yOS44OS03MC44NHM5Ljk2LTUxLjg3LDI5Ljg5LTcwLjg0YzE5LjkyLTE4Ljg3LDQ0LjU5LTI4LjMxLDc0LTI4LjMxWm0tMzkxLjMsMGMxNS4yMywwLDI5LjE3LDIuNjQsNDEuODEsNy45LDEyLjU1LDUuMjcsMjIuNTYsMTIuMjYsMzAuMDMsMjAuOTh2My4xNmwtMjIuNTYsMjYuMDFoLTMuMzFsLS42My0uNjRjLTEzLjI1LTEzLjM3LTI4LjEzLTIwLjE1LTQ0LjYzLTIwLjM0LTcuNzYsMC0xNC4wMywxLjU2LTE4LjgyLDQuNjctNC43OSwzLjExLTcuMTgsNy4yNi03LjE4LDEyLjQzLDAsNS45NCwzLjE2LDEwLjY4LDkuNDgsMTQuMjMsMy44MywyLjExLDYuODUsMy41OSw5LjA1LDQuNDUsMS41My41OCw1LjM2LDIuMDEsMTEuNDksNC4zMSwyMS4yNyw2LjgsMzUuOTcsMTIuNSw0NC4xMSwxNy4xLDE3LjUzLDEwLjU0LDI2LjM5LDI1LjkxLDI2LjU4LDQ2LjEyLDAsMTguMDEtNy4xNCwzMi4xOS0yMS40MSw0Mi41My0xNC4zNywxMC4zNS0zMi4yMywxNS41Mi01My41OSwxNS41Mi0xNy4wNSwwLTMyLjcxLTMuMTEtNDYuOTktOS4zNC0xNC40Ny02LjEzLTI2LjAxLTE0LjUxLTM0LjYzLTI1LjE1di0zLjU5bDIyLjctMjYuMTVoMy4xNmwuNjQuNzFjNi4yMyw2Ljc4LDE0LjE2LDEyLjUzLDIzLjc5LDE3LjI1LDkuODcsNC44OSwxOS40LDcuMzMsMjguNTksNy4zM3MxNi44NC0xLjcsMjIuMzQtNS4xYzUuNTEtMy40LDguMjYtNy45OCw4LjI2LTEzLjcyLDAtNS4xNy0xLjc3LTkuMjQtNS4zMi0xMi4yMS0xLjUzLTEuMjQtMy45My0yLjU5LTcuMTgtNC4wMi0zLjgzLTEuNTMtNi41MS0yLjU0LTguMDUtMy4wMi0uNjctLjE5LTEuNDgtLjQzLTIuNDQtLjcyLS45Ni0uMjktMi4yMy0uNjctMy44MS0xLjE1LTEuNTgtLjQ4LTIuOTktLjkxLTQuMjQtMS4yOS0xLjgyLS40OC0zLjk4LTEuMDgtNi40Ny0xLjgtMi40OS0uNzItNC4wMi0xLjE3LTQuNi0xLjM3LTE0Ljk0LTQuNi0yNy44My0xMC44Ny0zOC42NS0xOC44Mi0xMy4wMy05LjU4LTE5LjU0LTIyLjg1LTE5LjU0LTM5LjhzNi42Ni0zMC4zNywxOS45Ny00MC44MWMxMy4zMS0xMC40NCwzMC42NS0xNS42Niw1Mi4wMi0xNS42NlptMTc5LjQ4LDQxLjUzYy0zMS44NywwLTU3LjcsMjUuODMtNTcuNyw1Ny43czI1LjgzLDU3LjcsNTcuNyw1Ny43LDU3LjctMjUuODMsNTcuNy01Ny43LTI1LjgzLTU3LjctNTcuNy01Ny43Wm0zOTItLjI5YzcuODUsMCwxNC4yNywyLjM1LDE5LjI1LDcuMDQsNC45OCw0LjY5LDcuNDcsMTAuODcsNy40NywxOC41M3MtMi40OSwxMy4zNC03LjQ3LDE3Ljg5Yy00Ljk4LDQuNTUtMTEuNCw2LjgyLTE5LjI1LDYuODJoLTM2Ljc4di01MC4yOWgzNi43OFoiLz48cGF0aCBjbGFzcz0iY2xzLTIiIGQ9Im01MDAuODksNDI0LjU3bDIxLjM5LDE1LjU4LS4zOS41NWMtMzYuOTMsNTAuNi05Ni40NSw4My42NS0xNjMuNzQsODQuMzFoLTIuMDRjLTY1LjgsMC0xMjQuMzctMzAuOTgtMTYxLjktNzkuMTZsMjAuODktMTYuMjVjMzIuNjksNDEuOTcsODMuNjksNjguOTYsMTQxLjAxLDY4Ljk2czExMi4zMy0yOS4xNiwxNDQuNzgtNzMuOThabS00Mi43OC0zMS4xNmwyMS4zOSwxNS41OC0uMzkuNTRjLTI3LjY3LDM3LjkyLTcyLjQ2LDYyLjU3LTEyMyw2Mi41Ny00NC4xMiwwLTgzLjg2LTE4Ljc4LTExMS42Ni00OC43OGwxOS40Mi0xNy45OGMyMi45NiwyNC43OSw1NS43OSw0MC4zLDkyLjI0LDQwLjMsNDEuOTksMCw3OS4xNy0yMC41OSwxMDItNTIuMjJabS0xMDItMjI1LjY0YzUwLjc4LDAsOTUuNzQsMjQuODcsMTIzLjM4LDYzLjA5bC0yMS40LDE1LjU4LS4zOC0uNTNjLTIyLjg2LTMxLjMzLTU5Ljg1LTUxLjY4LTEwMS42LTUxLjY4LTM2LjQ1LDAtNjkuMjcsMTUuNTEtOTIuMjMsNDAuMjlsLTE5LjQyLTE3Ljk4LjEyLS4xM2MyNy43OS0yOS45Myw2Ny40Ny00OC42NSwxMTEuNTMtNDguNjVabTAtNTIuOTNjNjguMzYsMCwxMjguOSwzMy40NCwxNjYuMTcsODQuODZsLTIxLjQsMTUuNTgtLjM5LS41NGMtMzIuNDktNDQuNTEtODUuMDYtNzMuNDQtMTQ0LjM4LTczLjQ0cy0xMDcuMywyNi40NS0xNDAuMDIsNjcuN2wtLjk5LDEuMjUtMjAuODktMTYuMjVjMzcuNTMtNDguMTgsOTYuMDktNzkuMTcsMTYxLjg5LTc5LjE3WiIvPjxwYXRoIGNsYXNzPSJjbHMtMSIgZD0ibTE0OTkuMDUsMjIxLjc1YzAsMTktMTUuMTYsMzQuNC0zMy44NywzNC40cy0zMy44Ny0xNS40LTMzLjg3LTM0LjQsMTUuMTYtMzQuNCwzMy44Ny0zNC40LDMzLjg3LDE1LjQsMzMuODcsMzQuNFptLTYzLjA3LDBjMCwxNi4zOCwxMy4wNywyOS42NiwyOS4yLDI5LjY2czI5LjItMTMuMjgsMjkuMi0yOS42Ni0xMy4wNy0yOS42Ni0yOS4yLTI5LjY2LTI5LjIsMTMuMjgtMjkuMiwyOS42NloiLz48cGF0aCBjbGFzcz0iY2xzLTEiIGQ9Im0xNDU4LjA5LDIwNy4xMnYxNC4yOWg4LjkyYzIuNCwwLDQuMjQtLjYyLDUuNTMtMS44NiwxLjMxLTEuMjQsMS45Ni0zLjAxLDEuOTYtNS4zcy0uNjgtMy45OS0yLjA0LTUuMjVjLTEuMzYtMS4yNi0zLjI0LTEuODktNS42Ni0xLjg5aC04LjcxWm0wLDE4LjR2MTQuNzZoLTQuNjV2LTM3LjI5aDEzLjk4YzMuNiwwLDYuNDgsMS4wMiw4LjYzLDMuMDUsMi4xNywyLjAyLDMuMjUsNC43LDMuMjUsOC4wNiwwLDIuNi0uNjYsNC44NS0xLjk5LDYuNzUtMS4zMiwxLjktMy4xNiwzLjIxLTUuNTEsMy45NWw4LjYzLDE1LjQ4aC01LjQ1bC03Ljk5LTE0Ljc2aC04LjkyWiIvPjxnPjxwYXRoIGNsYXNzPSJjbHMtMSIgZD0ibTcxOC40NCw0NjguMDVsLTIwLjg2LDMzLjY1djIwLjdoLTkuNHYtMjAuNjFsLTIxLjI4LTMzLjczLjQxLS43NWg5LjRsMTYuMzEsMjYuNjEsMTUuODUtMjYuNjFoOS4xNWwuNDEuNzVaIi8+PHBhdGggY2xhc3M9ImNscy0xIiBkPSJtNzM5LjcyLDUyMy40M2MtNi41NywwLTEyLjAyLTIuMTItMTYuMzctNi4zNy00LjM1LTQuMjUtNi41Mi05LjUzLTYuNTItMTUuODVzMi4xNy0xMS42LDYuNTItMTUuODVjNC4zNS00LjI1LDkuOC02LjM3LDE2LjM3LTYuMzdzMTIuMTEsMi4xMywxNi40NSw2LjM3YzQuMzUsNC4yNSw2LjUyLDkuNTMsNi41MiwxNS44NXMtMi4xNywxMS42LTYuNTIsMTUuODVjLTQuMzUsNC4yNS05LjgzLDYuMzctMTYuNDUsNi4zN1ptMC04LjA3YzQsMCw3LjI5LTEuMzQsOS44Ny00LjA0LDIuNTgtMi42OSwzLjg3LTYuMDYsMy44Ny0xMC4xMnMtMS4yOS03LjQzLTMuODctMTAuMTJjLTIuNTgtMi42OS01Ljg3LTQuMDQtOS44Ny00LjA0cy03LjIxLDEuMzQtOS43OSw0LjA0Yy0yLjU4LDIuNjktMy44Nyw2LjA2LTMuODcsMTAuMTJzMS4yOSw3LjQzLDMuODcsMTAuMTJjMi41OCwyLjY5LDUuODQsNC4wNCw5Ljc5LDQuMDRaIi8+PHBhdGggY2xhc3M9ImNscy0xIiBkPSJtODAwLjQ4LDQ4MC4wMWg5LjIzdjQyLjM4aC04LjE1di01LjA5Yy0zLjEyLDQuMDYtNy40OSw2LjEtMTMuMTIsNi4xMy01LjA4LDAtOS4xOS0xLjY0LTEyLjMzLTQuOTMtMy4xNS0zLjI4LTQuNzItNy42Mi00LjcyLTEzdi0yNS41aDkuMjN2MjUuMTdjMCwzLjA2Ljg4LDUuNTQsMi42Myw3LjQzLDEuNzUsMS44OSw0LjEsMi44NCw3LjA2LDIuODQsMy4xMiwwLDUuNTktLjk3LDcuNDMtMi45MiwxLjgzLTEuOTUsMi43NS00LjUzLDIuNzUtNy43NnYtMjQuNzVaIi8+PHBhdGggY2xhc3M9ImNscy0xIiBkPSJtODQ3LjgzLDQ4MC4zNGwuNDEuNy0yLjI4LDYuNzUtLjc0LjM3Yy0xLjA4LS42OS0yLjY0LTEuMDQtNC42OC0xLjA0LTIuODEsMC01LjA4LDEuMS02LjgxLDMuMzEtMS43MiwyLjIxLTIuNTksNS4wNC0yLjU5LDguNDl2MjMuNDdoLTkuMjd2LTQyLjM4aDguMTV2NS41OWMyLjc2LTQuNDIsNi41OC02LjYyLDExLjQ3LTYuNjIsMi4zNCwwLDQuNDYuNDUsNi4zMywxLjM3WiIvPjxwYXRoIGNsYXNzPSJjbHMtMSIgZD0ibTkxMS4xNiw0NzUuMjVoLTI4Ljg1djE1LjZoMjIuNzJ2Ny42MmgtMjIuNzJ2MTUuOTRoMjguOTN2Ny45OWgtMzguMzN2LTU1LjA5aDM4LjI1djcuOTVaIi8+PHBhdGggY2xhc3M9ImNscy0xIiBkPSJtOTU3LjA3LDQ4MC4wMWwuNS42Ni0xOS42Niw0NC45NWMtMS43NCwzLjg5LTMuNjMsNi42Mi01LjY3LDguMTgtMi4wNCwxLjU2LTQuNTksMi4zNC03LjY2LDIuMzQtMi44MSwwLTUuMTMtLjU3LTYuOTUtMS43bC0uMzMtLjc5LDIuMDMtNS43NS43OS0uMjVjMS4xMy43NSwyLjUxLDEuMTIsNC4xNCwxLjEyLDEuMTksMCwyLjIxLS4zLDMuMDYtLjg5Ljg1LS41OSwxLjY3LTEuOCwyLjQ0LTMuNjJsMi4xMS00LjU5LTE3LjI2LTM4Ljk5LjUtLjY2aDkuMTVsMTIuMjksMzAuMTcsMTIuMjEtMzAuMTdoOC4zMloiLz48cGF0aCBjbGFzcz0iY2xzLTEiIGQ9Im0xMDAzLjA1LDUwMy40OGgtMzMuODJjLjMzLDMuOTUsMS44MSw3LjAyLDQuNDUsOS4yMywyLjYzLDIuMjEsNS43OSwzLjMxLDkuNDYsMy4zMSwyLjQ4LDAsNC45My0uNDgsNy4zMy0xLjQzLDIuNC0uOTUsNC4zNi0yLjM0LDUuODgtNC4xNmguNzlsNC42NCw0LjI2di42NmMtMi4xLDIuNjUtNC44OCw0LjY2LTguMzQsNi4wMi0zLjQ2LDEuMzctNi45NywyLjA1LTEwLjUzLDIuMDUtNi4zNywwLTExLjc3LTIuMDItMTYuMTgtNi4wNi00LjQyLTQuMDQtNi42Mi05LjQtNi42Mi0xNi4wOHMyLjA2LTExLjY5LDYuMTktMTUuOTRjNC4xMy00LjI1LDkuMzUtNi4zNywxNS42Ny02LjM3czExLjA4LDEuOTYsMTUuMTEsNS44OGM0LjE5LDQuMDYsNi4yOCw5LjI5LDYuMjUsMTUuNjksMCwxLjIxLS4wOCwyLjE5LS4yNSwyLjk0Wm0tMjEuMjgtMTcuMjZjLTMuMzQsMC02LjEzLjk5LTguMzYsMi45Ni0yLjI0LDEuOTctMy42LDQuNjMtNC4xLDcuOTdoMjQuODRjLS40NC0zLjEyLTEuNTctNS41Ny0zLjM5LTcuMzctMi4yNi0yLjM3LTUuMjYtMy41Ni04Ljk4LTMuNTZaIi8+PHBhdGggY2xhc3M9ImNscy0xIiBkPSJtMTAyNS40OSw1MjMuNTJjLTMuNjIsMC02Ljk1LS43LTEwLTIuMDktMy4wNS0xLjM5LTUuNTEtMy4zLTcuMzktNS43M3YtLjY2bDQuNjgtNC42OGguNzVjMS4xOSwxLjYzLDIuODcsMi45OCw1LjA1LDQuMDYsMi4xOCwxLjA4LDQuNDMsMS42MSw2Ljc1LDEuNjEsMi4xNSwwLDMuOS0uNDYsNS4yNi0xLjM5LDEuMzUtLjkyLDIuMDMtMi4xMiwyLjAzLTMuNTgsMC0uOC0uMTktMS41Mi0uNTYtMi4xN3MtLjc0LTEuMTctMS4xLTEuNTdjLS4zNi0uNC0xLjAzLS44NS0yLjAzLTEuMzctLjk5LS41MS0xLjczLS44Ni0yLjIxLTEuMDYtLjQ4LS4xOS0xLjQtLjU1LTIuNzUtMS4wOC0yLjEtLjgtMy43NC0xLjQ2LTQuOTMtMS45OS0xLjE5LS41Mi0yLjUyLTEuMjgtNC4wMS0yLjI4LTEuNDktLjk5LTIuNTktMi4xOS0zLjI5LTMuNi0uNy0xLjQxLTEuMDYtMy4wMi0xLjA2LTQuODQsMC0zLjY3LDEuMzktNi42Miw0LjE4LTguODYsMi43OS0yLjI0LDYuNTMtMy4zNSwxMS4yMi0zLjM1LDMuMTIsMCw2LjA4LjY2LDguODgsMS45NywyLjgsMS4zMSw0LjkzLDMsNi4zOSw1LjA3di43OWwtNC42OCw0LjQ3aC0uNjZjLTIuNy0zLjM0LTYuMDctNC45OS0xMC4xLTQuOTctMS44OCwwLTMuMzkuNDEtNC41MywxLjIyLTEuMTUuODEtMS43MiwxLjg3LTEuNzIsMy4xN3MuNTgsMi4zNCwxLjc0LDMuMTNjMS4xNi43OSwzLjEyLDEuNzUsNS44OCwyLjg4LjM5LjE3LjY4LjI5Ljg3LjM3LDIuMzIuOTcsNC4wOCwxLjc1LDUuMywyLjM2LDEuMjEuNjEsMi41NSwxLjQ2LDQuMDEsMi41NywxLjQ2LDEuMSwyLjUyLDIuNDEsMy4xNywzLjkxLjY1LDEuNS45NywzLjI4Ljk3LDUuMzIsMCwzLjY3LTEuNDgsNi42NS00LjQ1LDguOTQtMi45NywyLjI5LTYuODUsMy40NC0xMS42NSwzLjQ0WiIvPjxwYXRoIGNsYXNzPSJjbHMtMSIgZD0ibTExMDQuMjEsNDkzLjQyYzMuMDEsMS4xMyw1LjQzLDIuODcsNy4yNiw1LjIyLDEuODQsMi4zNSwyLjc1LDUuMTUsMi43NSw4LjQsMCw0LjY0LTEuODQsOC4zNS01LjUxLDExLjE1LTMuNjcsMi44LTguNTUsNC4yLTE0LjY1LDQuMmgtMjIuMTR2LTU1LjA5aDIxLjExYzUuODgsMCwxMC40MiwxLjI3LDEzLjY0LDMuODEsMy4yMSwyLjU0LDQuODIsNi4xMyw0LjgyLDEwLjc2LDAsNS4xMS0yLjQzLDguOTUtNy4yOCwxMS41NVptLTEuODYtMTAuNmMwLTIuNTktLjg0LTQuNTktMi41LTUuOTgtMS42Ny0xLjM5LTQuMDUtMi4wOS03LjE0LTIuMDloLTExLjM4djE2LjFoMTEuMzhjMy4wNiwwLDUuNDQtLjcsNy4xMi0yLjExLDEuNjgtMS40MSwyLjUyLTMuMzgsMi41Mi01LjkyWm0tOS4yMywzMi4xMmMzLjc4LDAsNi42OC0uNzUsOC42OS0yLjI2LDIuMDEtMS41LDMuMDItMy42NiwzLjAyLTYuNDgsMC0yLjY1LS45Ny00Ljc4LTIuOS02LjM5LTEuOTMtMS42MS00LjUtMi40Mi03LjctMi40MmgtMTIuOTF2MTcuNTVoMTEuOFoiLz48cGF0aCBjbGFzcz0iY2xzLTEiIGQ9Im0xMTYzLjksNTAzLjQ4aC0zMy44MmMuMzMsMy45NSwxLjgxLDcuMDIsNC40NSw5LjIzLDIuNjMsMi4yMSw1Ljc5LDMuMzEsOS40NiwzLjMxLDIuNDgsMCw0LjkzLS40OCw3LjMzLTEuNDMsMi40LS45NSw0LjM2LTIuMzQsNS44OC00LjE2aC43OWw0LjY0LDQuMjZ2LjY2Yy0yLjEsMi42NS00Ljg4LDQuNjYtOC4zNCw2LjAyLTMuNDYsMS4zNy02Ljk3LDIuMDUtMTAuNTMsMi4wNS02LjM3LDAtMTEuNzctMi4wMi0xNi4xOC02LjA2LTQuNDItNC4wNC02LjYyLTkuNC02LjYyLTE2LjA4czIuMDYtMTEuNjksNi4xOS0xNS45NGM0LjEzLTQuMjUsOS4zNS02LjM3LDE1LjY3LTYuMzdzMTEuMDgsMS45NiwxNS4xMSw1Ljg4YzQuMTksNC4wNiw2LjI4LDkuMjksNi4yNSwxNS42OSwwLDEuMjEtLjA4LDIuMTktLjI1LDIuOTRabS0yMS4yOC0xNy4yNmMtMy4zNCwwLTYuMTMuOTktOC4zNiwyLjk2LTIuMjQsMS45Ny0zLjYsNC42My00LjEsNy45N2gyNC44NGMtLjQ0LTMuMTItMS41Ny01LjU3LTMuMzktNy4zNy0yLjI2LTIuMzctNS4yNi0zLjU2LTguOTgtMy41NloiLz48cGF0aCBjbGFzcz0iY2xzLTEiIGQ9Im0xMjA5LjIyLDQ4MC4wMWwuNS42Ni0xOS42Niw0NC45NWMtMS43NCwzLjg5LTMuNjMsNi42Mi01LjY3LDguMTgtMi4wNCwxLjU2LTQuNTksMi4zNC03LjY2LDIuMzQtMi44MSwwLTUuMTMtLjU3LTYuOTUtMS43bC0uMzMtLjc5LDIuMDMtNS43NS43OS0uMjVjMS4xMy43NSwyLjUxLDEuMTIsNC4xNCwxLjEyLDEuMTksMCwyLjIxLS4zLDMuMDYtLjg5Ljg1LS41OSwxLjY3LTEuOCwyLjQ0LTMuNjJsMi4xMS00LjU5LTE3LjI2LTM4Ljk5LjUtLjY2aDkuMTVsMTIuMjksMzAuMTcsMTIuMjEtMzAuMTdoOC4zMloiLz48cGF0aCBjbGFzcz0iY2xzLTEiIGQ9Im0xMjM1LjA1LDUyMy40M2MtNi41NywwLTEyLjAyLTIuMTItMTYuMzctNi4zNy00LjM1LTQuMjUtNi41Mi05LjUzLTYuNTItMTUuODVzMi4xNy0xMS42LDYuNTItMTUuODVjNC4zNS00LjI1LDkuOC02LjM3LDE2LjM3LTYuMzdzMTIuMTEsMi4xMywxNi40NSw2LjM3YzQuMzUsNC4yNSw2LjUyLDkuNTMsNi41MiwxNS44NXMtMi4xNywxMS42LTYuNTIsMTUuODVjLTQuMzUsNC4yNS05LjgzLDYuMzctMTYuNDUsNi4zN1ptMC04LjA3YzQsMCw3LjI5LTEuMzQsOS44Ny00LjA0LDIuNTgtMi42OSwzLjg3LTYuMDYsMy44Ny0xMC4xMnMtMS4yOS03LjQzLTMuODctMTAuMTJjLTIuNTgtMi42OS01Ljg3LTQuMDQtOS44Ny00LjA0cy03LjIxLDEuMzQtOS43OSw0LjA0Yy0yLjU4LDIuNjktMy44Nyw2LjA2LTMuODcsMTAuMTJzMS4yOSw3LjQzLDMuODcsMTAuMTJjMi41OCwyLjY5LDUuODQsNC4wNCw5Ljc5LDQuMDRaIi8+PHBhdGggY2xhc3M9ImNscy0xIiBkPSJtMTI4OS4xOSw0NzguOThjNS4zMywwLDkuNTgsMS42NiwxMi43Nyw0Ljk3LDMuMTksMy4zMSw0Ljc4LDcuNjMsNC43OCwxMi45NnYyNS41aC05LjMxdi0yNC43NWMwLTMuMjgtLjkzLTUuODgtMi43Ny03LjgtMS44NS0xLjkyLTQuMzUtMi44OC03LjQ5LTIuODhzLTUuNjYuOTctNy42NCwyLjkyYy0xLjk3LDEuOTUtMi45Niw0LjUzLTIuOTYsNy43NnYyNC43NWgtOS4zNXYtNDIuMzhoOC4xNXY1LjUxYzMuMzQtNC4zNiw3Ljk1LTYuNTQsMTMuODMtNi41NFoiLz48cGF0aCBjbGFzcz0iY2xzLTEiIGQ9Im0xMzU4Ljk4LDQ2NC41N2wuNy41NHY1Ny4yOWgtOC4zMnYtNS40MmMtMy44OSw0LjMtOC43Nyw2LjQ2LTE0LjY1LDYuNDYtNi4yMSwwLTExLjMyLTIuMTQtMTUuMzQtNi40Mi00LjAxLTQuMjgtNi4wMi05LjU1LTYuMDItMTUuODFzMi4wMS0xMS41Myw2LjAyLTE1LjgxYzQuMDEtNC4yOCw5LjEzLTYuNDIsMTUuMzQtNi40Miw1LjI0LDAsOS44MiwxLjY3LDEzLjc0LDUuMDF2LTE4LjM4bDguNTMtMS4wNFptLTIwLjk5LDUwLjc5YzMuNzgsMCw2LjkzLTEuMjQsOS40NC0zLjcyLDIuNTEtMi40OCwzLjc3LTUuOTYsMy43Ny0xMC40M3MtMS4yNy03Ljg4LTMuODEtMTAuMzljLTIuNTQtMi41MS01LjY3LTMuNzctOS40LTMuNzctMy45NSwwLTcuMTcsMS4zNi05LjY2LDQuMDgtMi41LDIuNzItMy43NSw2LjA4LTMuNzUsMTAuMDhzMS4yNSw3LjM2LDMuNzUsMTAuMDhjMi41LDIuNzIsNS43Miw0LjA4LDkuNjYsNC4wOFoiLz48L2c+PC9zdmc+"></div></div>
+<figcaption>What the operator reached on the 98 vulnerable endpoints</figcaption>
+</figure>
+
+
+
+<ul class="wp-block-list">
+<li><strong>StoreFront pages on 81 endpoints:</strong> StoreFront is the portal where users open their Citrix apps and desktops; the files hold no evidence that an application was launched or data was taken</li>
+
+
+
+<li><strong>Access denied on 13 endpoints at the first attempt:</strong> a cookie was issued, but the gateway refused the page behind it (HTTP 403), most likely because NetScaler’s default authorization setting is DENY. Nine of the 13 were later switched to clientless VPN mode</li>
+
+
+
+<li><strong>No session on four endpoints:</strong> they tested as vulnerable but returned no cookie</li>
+</ul>
+
+
+
+<h3 class="wp-block-heading">Relay Tests Through the Gateways</h3>
+
+
+
+<p class="wp-block-paragraph">Clientless VPN mode lets a browser reach internal sites through the gateway. On the nine gateways that accepted the switch, the operator tested whether each one would pass on a request to an outside site. The operator’s records mark two requests as successful, two as refused and five as timed out. The response content was not in the files, so SOCRadar could not verify the two successful results independently. Attempts to reach the devices’ own management interface by the same route failed.</p>
+
+
+
+<p class="wp-block-paragraph">If those records are correct, these two gateways carry the highest risk in this set. A gateway that relays requests for an attacker may also pass them to systems inside the network, although the files do not show that this happened. Another proxy test on the same two gateways returned only an empty redirect.</p>
+
+
+
+<h2 class="wp-block-heading">Where Patching Fell Behind</h2>
+
+
+
+<p class="wp-block-paragraph">The vulnerable endpoints were spread over 19 countries. Germany had the most, with 19, but it was also the most targeted country, with 2,326 endpoints on the list. Measured against the number of targets, Hong Kong and Taiwan stand out: 11.4% and 7.4% of their targeted endpoints were vulnerable, compared with 1% overall.</p>
+
+
+
+<figure class="wp-block-image aligncenter size-full"><img loading="lazy" decoding="async" onerror="if(/\.webp/i.test(this.currentSrc||this.src)){this.srcset=this.srcset.replace(/(\.(?:png|jpe?g))\.webp/gi,'$1');this.src=this.src.replace(/(\.(?:png|jpe?g))\.webp$/i,'$1')}else{this.onerror=null;this.removeAttribute('srcset')}" width="2048" height="1150" src="https://socradar.io/wp-content/uploads/2026/12/endpoints-vulnerable-cve-2026-19490-country-based-ip-geolocation.jpg.webp" alt="Endpoints vulnerable to CVE-2026-19490 by country, based on IP geolocation" class="wp-image-19838" srcset="https://socradar.io/wp-content/uploads/2026/12/endpoints-vulnerable-cve-2026-19490-country-based-ip-geolocation.jpg 2048w, https://socradar.io/wp-content/uploads/2026/12/endpoints-vulnerable-cve-2026-19490-country-based-ip-geolocation-300x168.jpg 300w, https://socradar.io/wp-content/uploads/2026/12/endpoints-vulnerable-cve-2026-19490-country-based-ip-geolocation-1024x575.jpg 1024w, https://socradar.io/wp-content/uploads/2026/12/endpoints-vulnerable-cve-2026-19490-country-based-ip-geolocation-768x431.jpg 768w, https://socradar.io/wp-content/uploads/2026/12/endpoints-vulnerable-cve-2026-19490-country-based-ip-geolocation-1536x863.jpg 1536w" sizes="auto, (max-width: 2048px) 100vw, 2048px"><figcaption class="wp-element-caption has-text-align-center" style="text-align:center"><em><em>Endpoints vulnerable to CVE-2026-19490 by country, based on IP geolocation</em></em></figcaption></figure>
+
+
+
+<p class="wp-block-paragraph">Nothing in the files suggests that the operator chose victims by country. The list was global, and the results reflect where unpatched gateways were left 127 days after the fix. Another 2,597 endpoints were already patched against CVE-2026-19490, and 4,718 did not expose the <a href="https://socradar.io/blog/cve-2026-3055-netscaler-memory-disclosure/">SAML endpoint</a> the exploit needs. The remaining 1,924 checks were inconclusive or returned an error.</p>
+
+
+
+<h2 class="wp-block-heading">A Root Payload That Could Not Run</h2>
+
+
+
+<p class="wp-block-paragraph">After taking the sessions, the operator picked six gateways and tried to gain root access through <a href="https://socradar.io/blog/citrix-netscaler-cve-2026-88771-88772/">CVE-2026-88771</a>, a log injection flaw. NetScaler records failed login names in its logs, and a diagnostic script later reads them. A login name that imitates a crash message can end up being run as a command.</p>
+
+
+
+<figure class="sr-chain">
+<style>
+.sr-chain{margin:24px 0;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:#25253A;line-height:1.4}
+.sr-chain *{box-sizing:border-box}
+.sr-chain .sr-p{background:#F4F5F8;border-radius:14px;padding:20px}
+.sr-chain .sr-c{background:#fff;border:1px solid #E9EAF0;border-radius:14px;box-shadow:0 2px 6px rgba(27,27,60,.08);padding:22px}
+.sr-chain .sr-f{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-top:14px;font-size:13px;color:#5A5A82}
+.sr-chain .sr-l{height:36px;width:auto;margin:0;display:block;flex:none;box-shadow:none;border-radius:0}
+.sr-chain figcaption{font-style:italic;text-align:center;font-size:14px;margin-top:10px;color:#5A5A82}
+.sr-chain b{font-weight:600;color:#1B1B3C;font-variant-numeric:tabular-nums}
+.sr-chain .sr-g{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.sr-chain .sr-s{border:1px solid #E9EAF0;border-top:4px solid;border-radius:8px;padding:14px 12px;display:flex;flex-direction:column;font-size:14px}
+.sr-chain .sr-s b{font-size:16px;margin-bottom:6px}
+.sr-chain .sr-s span{flex:1}
+.sr-chain .sr-s em{font-style:normal;font-weight:600;font-size:13px;margin-top:12px}
+@media(max-width:760px){.sr-chain .sr-p{padding:12px}.sr-chain .sr-c{padding:16px}.sr-chain .sr-g{grid-template-columns:1fr}}
+</style>
+<div class="sr-p"><div class="sr-c">
+<div class="sr-g">
+<div class="sr-s" style="border-top-color:#1B1B3C"><b>1. Split</b><span>A shell script is encoded and cut into chunks</span><em style="color:#1B1B3C">Confirmed</em></div>
+<div class="sr-s" style="border-top-color:#1B1B3C"><b>2. Plant</b><span>Each chunk is sent as the user name of a failed login</span><em style="color:#1B1B3C">Confirmed</em></div>
+<div class="sr-s" style="border-top-color:#8A8AA8"><b>3. Log</b><span>NetScaler writes the names to its own log</span><em style="color:#5A5A82">Expected</em></div>
+<div class="sr-s" style="border-top-color:#8A8AA8"><b>4. Load</b><span>A log diagnostic runs the forged crash line as root</span><em style="color:#5A5A82">Unknown</em></div>
+<div class="sr-s" style="border-top-color:#FF4562"><b>5. Run</b><span>The rebuilt script fails a shell syntax check</span><em style="color:#B92C44">Failed in testing</em></div>
+</div>
+</div><div class="sr-f"><span>Status of each step, from the operator's logs and script testing</span><img loading="lazy" decoding="async" width="1410" height="430" class="sr-l" alt="SOCRadar" src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz48c3ZnIGlkPSJMYXllcl8xIiBkYXRhLW5hbWU9IkxheWVyIDEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgdmlld0JveD0iMTAwIDEwNSAxNDEwIDQzMCI+PGRlZnM+PHN0eWxlPgogICAgICAuY2xzLTEgewogICAgICAgIGZpbGw6ICMxYjFiM2M7CiAgICAgIH0KCiAgICAgIC5jbHMtMSwgLmNscy0yIHsKICAgICAgICBzdHJva2Utd2lkdGg6IDBweDsKICAgICAgfQoKICAgICAgLmNscy0yIHsKICAgICAgICBmaWxsOiAjZmY0NTYyOwogICAgICB9CiAgICA8L3N0eWxlPjwvZGVmcz48cGF0aCBjbGFzcz0iY2xzLTEiIGQ9Im0xMjI1LjM0LDI2NC44MWMyMC40LDAsMzcuMDcsNS4wMyw1MCwxNS4wOSwxMi45MywxMC4xNSwxOS40LDI1Ljg2LDE5LjQsNDcuMTN2ODguNTFoLTM2Ljc4di0xMy43OWwtLjY2LjU3Yy0xMi44OSwxMS4yMS0yOC4xNCwxNi44MS00NS43NSwxNi44MXMtMzEuMjMtNC4zNi00MS45Ni0xMy4wOGMtMTAuNzMtOC42Mi0xNi4wOS0xOS44OC0xNi4wOS0zMy43NywwLTE1LjIzLDUuOC0yNy4zNSwxNy4zOS0zNi4zNSwxMS42OS05LjEsMjYuOTctMTMuNjUsNDUuODMtMTMuNjUsMTEuMzEsMCwyMy4yOCwyLjM1LDM1LjkyLDcuMDR2LTcuMjhjLS4xNS03LjEzLTMuMzEtMTIuODUtOS40OC0xNy4xNS02LjUxLTQuNS0xNC42MS02Ljc1LTI0LjI4LTYuNzUtMTMuNzksMC0yNS43Nyw0LjAyLTM1LjkyLDEyLjA3aC0zLjNsLTE0LjY2LTIyLjk5di0zLjU5bC43LS41NWM3LjM2LTUuNjgsMTYuNTYtMTAuMTQsMjcuNi0xMy4zOSwxMS4wMS0zLjI2LDIxLjY5LTQuODgsMzIuMDQtNC44OFptLTg4LjIyLTQ0LjExbDMuNTksMi4xNXYxOTIuNjloLTM4LjM3di0xNi41MmMtMTIuODMsMTMuMjItMjguNiwxOS45My00Ny4yNywyMC4xMi0yMS4zNiwwLTM5LjAzLTcuNDItNTMuMDItMjIuMjctMTMuOTgtMTQuODUtMjAuOTctMzMuMTQtMjAuOTctNTQuODlzNi45OS00MC4wNCwyMC45Ny01NC44OWMxMy45OS0xNC44NSwzMS42Ni0yMi4yNyw1My4wMi0yMi4yNywxNC41NiwwLDI3Ljk3LDQuMTIsNDAuMjQsMTIuMzZ2LTUxLjczbDQxLjgxLTQuNzRabS0yMzguNjgsNDQuMTFjMjAuNCwwLDM3LjA4LDUuMDMsNTAsMTUuMDksMTIuOTMsMTAuMTUsMTkuNCwyNS44NiwxOS40LDQ3LjEzdjg4LjUxaC0zNi43OHYtMTMuNzljLTEzLjAyLDExLjU5LTI4LjUsMTcuMzktNDYuNDEsMTcuMzlzLTMxLjIzLTQuMzYtNDEuOTUtMTMuMDhjLTEwLjczLTguNjItMTYuMS0xOS44OC0xNi4xLTMzLjc3LDAtMTUuMjMsNS44LTI3LjM1LDE3LjM5LTM2LjM1LDExLjY5LTkuMSwyNi45Ny0xMy42NSw0NS44My0xMy42NSwxMS4zLDAsMjMuMjgsMi4zNSwzNS45Myw3LjA0di02Ljc1YzAtNy4zNy0zLjE2LTEzLjI3LTkuNDgtMTcuNjctNi41MS00LjUtMTQuNjEtNi43NS0yNC4yOC02Ljc1LTEzLjgsMC0yNS43Nyw0LjAyLTM1LjkzLDEyLjA3aC0zLjNsLTE0LjY2LTIyLjk5di0zLjU5YzcuNDctNS45NCwxNi45LTEwLjU4LDI4LjMtMTMuOTQsMTEuMDItMy4yNiwyMS43LTQuODgsMzIuMDQtNC44OFptNDkzLjQ0LDBjOC40MiwwLDE2LjY3LDEuNjgsMjQuNzEsNS4wM2wyLjAxLDMuNTktOS4zMywzMS43NS0zLjMxLDIuMDEtLjQ2LS4yNWMtNC4zNS0yLjMyLTEwLjA5LTMuMzgtMTcuMjEtMy4xOS04LjgxLDAtMTUuOTUsMy4wMi0yMS40MSw5LjA1LTUuNTYsNi4xMy04LjM0LDE0LjA4LTguMzQsMjMuODV2NzguODhoLTQ1LjU1di0xNDcuMTNoMzguMjJ2MTkuMTFsLjQ1LS42NGMxMC40Ny0xNC43MSwyMy44Ny0yMi4wNiw0MC4yMS0yMi4wNlptLTE2OC4yNiw4NC40OWMtOC4yNCwwLTE0LjgzLDEuOTEtMTkuNzYsNS43NS00LjkzLDMuODMtNy40LDguOTEtNy40LDE1LjIzczIuMzUsMTAuODcsNy4wNCwxNC41MWM0LjcsMy42NCwxMC44OCw1LjQ2LDE4LjU0LDUuNDYsOC43MiwwLDE2LjE0LTIuNTksMjIuMjctNy43Niw2LjEzLTQuOTgsOS4xOS0xMC45Miw5LjE5LTE3Ljgydi04LjA1bC0uOTctLjQ0Yy0xMC4zNi00LjU5LTIwLTYuODktMjguOTEtNi44OVptLTMyNi44OSwwYy04LjI0LDAtMTQuODIsMS45MS0xOS43Niw1Ljc1LTQuOTMsMy44My03LjQsOC45MS03LjQsMTUuMjNzMi4zNSwxMC44Nyw3LjA0LDE0LjUxYzQuNjksMy42NCwxMC44Nyw1LjQ2LDE4LjUzLDUuNDYsOC43MiwwLDE2LjE0LTIuNTksMjIuMjctNy43Niw2LjEzLTQuOTgsOS4yLTEwLjkyLDkuMi0xNy44MnYtOC4wNWwtLjk3LS40NGMtMTAuMzYtNC41OS0yMC02Ljg5LTI4LjkxLTYuODlabTE2NC43My00NS41NWMtMTAuNjMsMC0xOS4yNiwzLjU5LTI1Ljg3LDEwLjc4LTYuNzEsNy4yOC0xMC4wNiwxNi40My0xMC4wNiwyNy40NHMzLjM1LDIwLjIxLDEwLjA2LDI3LjNjNi42MSw3LjI4LDE1LjIzLDEwLjkyLDI1Ljg3LDEwLjkyczE4LjcyLTMuNSwyNS40My0xMC40OWM2LjctNi44LDEwLjA2LTE2LjA0LDEwLjA2LTI3Ljczcy0zLjM2LTIwLjg4LTEwLjA2LTI3Ljg3Yy02LjcxLTYuOS0xNS4xOC0xMC4zNS0yNS40My0xMC4zNVptLTM1MC4xMiwxMTEuNzl2LTcxLjg0aDI2LjczbDM4LjY1LDcxLjg0aDQ1LjU1bDIuMTUtMy41OS00MC4zOC03NC4xNGMxMS45OC00LjYsMjEuMjQtMTEuNCwyNy44LTIwLjQsNi41Ni05LDkuODQtMTkuNzMsOS44NC0zMi4xOSwwLTE5LjE2LTYuMzctMzQuMS0xOS4xMS00NC44My0xMi43NC0xMC43My0zMC45OS0xNi4wOS01NC43NC0xNi4wOWgtODIuMzR2MTkxLjI1aDQ1Ljg0Wm0tMzU1LjIyLTE5NC44NGM1NC44MSwwLDk5LjI0LDQ0LjQzLDk5LjI0LDk5LjI0cy00NC40Myw5OS4yNC05OS4yNCw5OS4yNC05OS4yNC00NC40My05OS4yNC05OS4yNCw0NC40My05OS4yNCw5OS4yNC05OS4yNFptMjExLjgyLDBjMTYuMDksMCwzMS4wOCwzLjMxLDQ0Ljk3LDkuOTIsMTMuOTksNi44LDI1LjY3LDE1Ljk1LDM1LjA2LDI3LjQ0djMuM2wtMjguMzEsMjMuNTZoLTMuMTZsLS41My0uNjNjLTEyLjQ3LTE0LjcyLTI4LjQ5LTIyLjA4LTQ4LjA0LTIyLjA4LTE2LDAtMjkuNTUsNS40MS00MC42NiwxNi4yNC0xMS4wMiwxMC45Mi0xNi41MiwyNC43Mi0xNi41Miw0MS4zOHM1LjUxLDMwLjQ2LDE2LjUyLDQxLjM4YzExLjExLDEwLjkyLDI0LjY3LDE2LjM4LDQwLjY2LDE2LjM4LDE5LjgzLDAsMzYuMDItNy41Nyw0OC41Ny0yMi43aDMuMTZsMjguMzEsMjMuNTZ2My4xNmwtLjcxLjg2Yy05LjQ1LDExLjM3LTIwLjk0LDIwLjI4LTM0LjUsMjYuNzMtMTMuODksNi42MS0yOS4wMiw5LjkxLTQ1LjQsOS45MS0yOS4wMiwwLTUzLjUtOS40OC03My40Mi0yOC40NS0xOS45My0xOC45Ny0yOS44OS00Mi41OC0yOS44OS03MC44NHM5Ljk2LTUxLjg3LDI5Ljg5LTcwLjg0YzE5LjkyLTE4Ljg3LDQ0LjU5LTI4LjMxLDc0LTI4LjMxWm0tMzkxLjMsMGMxNS4yMywwLDI5LjE3LDIuNjQsNDEuODEsNy45LDEyLjU1LDUuMjcsMjIuNTYsMTIuMjYsMzAuMDMsMjAuOTh2My4xNmwtMjIuNTYsMjYuMDFoLTMuMzFsLS42My0uNjRjLTEzLjI1LTEzLjM3LTI4LjEzLTIwLjE1LTQ0LjYzLTIwLjM0LTcuNzYsMC0xNC4wMywxLjU2LTE4LjgyLDQuNjctNC43OSwzLjExLTcuMTgsNy4yNi03LjE4LDEyLjQzLDAsNS45NCwzLjE2LDEwLjY4LDkuNDgsMTQuMjMsMy44MywyLjExLDYuODUsMy41OSw5LjA1LDQuNDUsMS41My41OCw1LjM2LDIuMDEsMTEuNDksNC4zMSwyMS4yNyw2LjgsMzUuOTcsMTIuNSw0NC4xMSwxNy4xLDE3LjUzLDEwLjU0LDI2LjM5LDI1LjkxLDI2LjU4LDQ2LjEyLDAsMTguMDEtNy4xNCwzMi4xOS0yMS40MSw0Mi41My0xNC4zNywxMC4zNS0zMi4yMywxNS41Mi01My41OSwxNS41Mi0xNy4wNSwwLTMyLjcxLTMuMTEtNDYuOTktOS4zNC0xNC40Ny02LjEzLTI2LjAxLTE0LjUxLTM0LjYzLTI1LjE1di0zLjU5bDIyLjctMjYuMTVoMy4xNmwuNjQuNzFjNi4yMyw2Ljc4LDE0LjE2LDEyLjUzLDIzLjc5LDE3LjI1LDkuODcsNC44OSwxOS40LDcuMzMsMjguNTksNy4zM3MxNi44NC0xLjcsMjIuMzQtNS4xYzUuNTEtMy40LDguMjYtNy45OCw4LjI2LTEzLjcyLDAtNS4xNy0xLjc3LTkuMjQtNS4zMi0xMi4yMS0xLjUzLTEuMjQtMy45My0yLjU5LTcuMTgtNC4wMi0zLjgzLTEuNTMtNi41MS0yLjU0LTguMDUtMy4wMi0uNjctLjE5LTEuNDgtLjQzLTIuNDQtLjcyLS45Ni0uMjktMi4yMy0uNjctMy44MS0xLjE1LTEuNTgtLjQ4LTIuOTktLjkxLTQuMjQtMS4yOS0xLjgyLS40OC0zLjk4LTEuMDgtNi40Ny0xLjgtMi40OS0uNzItNC4wMi0xLjE3LTQuNi0xLjM3LTE0Ljk0LTQuNi0yNy44My0xMC44Ny0zOC42NS0xOC44Mi0xMy4wMy05LjU4LTE5LjU0LTIyLjg1LTE5LjU0LTM5LjhzNi42Ni0zMC4zNywxOS45Ny00MC44MWMxMy4zMS0xMC40NCwzMC42NS0xNS42Niw1Mi4wMi0xNS42NlptMTc5LjQ4LDQxLjUzYy0zMS44NywwLTU3LjcsMjUuODMtNTcuNyw1Ny43czI1LjgzLDU3LjcsNTcuNyw1Ny43LDU3LjctMjUuODMsNTcuNy01Ny43LTI1LjgzLTU3LjctNTcuNy01Ny43Wm0zOTItLjI5YzcuODUsMCwxNC4yNywyLjM1LDE5LjI1LDcuMDQsNC45OCw0LjY5LDcuNDcsMTAuODcsNy40NywxOC41M3MtMi40OSwxMy4zNC03LjQ3LDE3Ljg5Yy00Ljk4LDQuNTUtMTEuNCw2LjgyLTE5LjI1LDYuODJoLTM2Ljc4di01MC4yOWgzNi43OFoiLz48cGF0aCBjbGFzcz0iY2xzLTIiIGQ9Im01MDAuODksNDI0LjU3bDIxLjM5LDE1LjU4LS4zOS41NWMtMzYuOTMsNTAuNi05Ni40NSw4My42NS0xNjMuNzQsODQuMzFoLTIuMDRjLTY1LjgsMC0xMjQuMzctMzAuOTgtMTYxLjktNzkuMTZsMjAuODktMTYuMjVjMzIuNjksNDEuOTcsODMuNjksNjguOTYsMTQxLjAxLDY4Ljk2czExMi4zMy0yOS4xNiwxNDQuNzgtNzMuOThabS00Mi43OC0zMS4xNmwyMS4zOSwxNS41OC0uMzkuNTRjLTI3LjY3LDM3LjkyLTcyLjQ2LDYyLjU3LTEyMyw2Mi41Ny00NC4xMiwwLTgzLjg2LTE4Ljc4LTExMS42Ni00OC43OGwxOS40Mi0xNy45OGMyMi45NiwyNC43OSw1NS43OSw0MC4zLDkyLjI0LDQwLjMsNDEuOTksMCw3OS4xNy0yMC41OSwxMDItNTIuMjJabS0xMDItMjI1LjY0YzUwLjc4LDAsOTUuNzQsMjQuODcsMTIzLjM4LDYzLjA5bC0yMS40LDE1LjU4LS4zOC0uNTNjLTIyLjg2LTMxLjMzLTU5Ljg1LTUxLjY4LTEwMS42LTUxLjY4LTM2LjQ1LDAtNjkuMjcsMTUuNTEtOTIuMjMsNDAuMjlsLTE5LjQyLTE3Ljk4LjEyLS4xM2MyNy43OS0yOS45Myw2Ny40Ny00OC42NSwxMTEuNTMtNDguNjVabTAtNTIuOTNjNjguMzYsMCwxMjguOSwzMy40NCwxNjYuMTcsODQuODZsLTIxLjQsMTUuNTgtLjM5LS41NGMtMzIuNDktNDQuNTEtODUuMDYtNzMuNDQtMTQ0LjM4LTczLjQ0cy0xMDcuMywyNi40NS0xNDAuMDIsNjcuN2wtLjk5LDEuMjUtMjAuODktMTYuMjVjMzcuNTMtNDguMTgsOTYuMDktNzkuMTcsMTYxLjg5LTc5LjE3WiIvPjxwYXRoIGNsYXNzPSJjbHMtMSIgZD0ibTE0OTkuMDUsMjIxLjc1YzAsMTktMTUuMTYsMzQuNC0zMy44NywzNC40cy0zMy44Ny0xNS40LTMzLjg3LTM0LjQsMTUuMTYtMzQuNCwzMy44Ny0zNC40LDMzLjg3LDE1LjQsMzMuODcsMzQuNFptLTYzLjA3LDBjMCwxNi4zOCwxMy4wNywyOS42NiwyOS4yLDI5LjY2czI5LjItMTMuMjgsMjkuMi0yOS42Ni0xMy4wNy0yOS42Ni0yOS4yLTI5LjY2LTI5LjIsMTMuMjgtMjkuMiwyOS42NloiLz48cGF0aCBjbGFzcz0iY2xzLTEiIGQ9Im0xNDU4LjA5LDIwNy4xMnYxNC4yOWg4LjkyYzIuNCwwLDQuMjQtLjYyLDUuNTMtMS44NiwxLjMxLTEuMjQsMS45Ni0zLjAxLDEuOTYtNS4zcy0uNjgtMy45OS0yLjA0LTUuMjVjLTEuMzYtMS4yNi0zLjI0LTEuODktNS42Ni0xLjg5aC04LjcxWm0wLDE4LjR2MTQuNzZoLTQuNjV2LTM3LjI5aDEzLjk4YzMuNiwwLDYuNDgsMS4wMiw4LjYzLDMuMDUsMi4xNywyLjAyLDMuMjUsNC43LDMuMjUsOC4wNiwwLDIuNi0uNjYsNC44NS0xLjk5LDYuNzUtMS4zMiwxLjktMy4xNiwzLjIxLTUuNTEsMy45NWw4LjYzLDE1LjQ4aC01LjQ1bC03Ljk5LTE0Ljc2aC04LjkyWiIvPjxnPjxwYXRoIGNsYXNzPSJjbHMtMSIgZD0ibTcxOC40NCw0NjguMDVsLTIwLjg2LDMzLjY1djIwLjdoLTkuNHYtMjAuNjFsLTIxLjI4LTMzLjczLjQxLS43NWg5LjRsMTYuMzEsMjYuNjEsMTUuODUtMjYuNjFoOS4xNWwuNDEuNzVaIi8+PHBhdGggY2xhc3M9ImNscy0xIiBkPSJtNzM5LjcyLDUyMy40M2MtNi41NywwLTEyLjAyLTIuMTItMTYuMzctNi4zNy00LjM1LTQuMjUtNi41Mi05LjUzLTYuNTItMTUuODVzMi4xNy0xMS42LDYuNTItMTUuODVjNC4zNS00LjI1LDkuOC02LjM3LDE2LjM3LTYuMzdzMTIuMTEsMi4xMywxNi40NSw2LjM3YzQuMzUsNC4yNSw2LjUyLDkuNTMsNi41MiwxNS44NXMtMi4xNywxMS42LTYuNTIsMTUuODVjLTQuMzUsNC4yNS05LjgzLDYuMzctMTYuNDUsNi4zN1ptMC04LjA3YzQsMCw3LjI5LTEuMzQsOS44Ny00LjA0LDIuNTgtMi42OSwzLjg3LTYuMDYsMy44Ny0xMC4xMnMtMS4yOS03LjQzLTMuODctMTAuMTJjLTIuNTgtMi42OS01Ljg3LTQuMDQtOS44Ny00LjA0cy03LjIxLDEuMzQtOS43OSw0LjA0Yy0yLjU4LDIuNjktMy44Nyw2LjA2LTMuODcsMTAuMTJzMS4yOSw3LjQzLDMuODcsMTAuMTJjMi41OCwyLjY5LDUuODQsNC4wNCw5Ljc5LDQuMDRaIi8+PHBhdGggY2xhc3M9ImNscy0xIiBkPSJtODAwLjQ4LDQ4MC4wMWg5LjIzdjQyLjM4aC04LjE1di01LjA5Yy0zLjEyLDQuMDYtNy40OSw2LjEtMTMuMTIsNi4xMy01LjA4LDAtOS4xOS0xLjY0LTEyLjMzLTQuOTMtMy4xNS0zLjI4LTQuNzItNy42Mi00LjcyLTEzdi0yNS41aDkuMjN2MjUuMTdjMCwzLjA2Ljg4LDUuNTQsMi42Myw3LjQzLDEuNzUsMS44OSw0LjEsMi44NCw3LjA2LDIuODQsMy4xMiwwLDUuNTktLjk3LDcuNDMtMi45MiwxLjgzLTEuOTUsMi43NS00LjUzLDIuNzUtNy43NnYtMjQuNzVaIi8+PHBhdGggY2xhc3M9ImNscy0xIiBkPSJtODQ3LjgzLDQ4MC4zNGwuNDEuNy0yLjI4LDYuNzUtLjc0LjM3Yy0xLjA4LS42OS0yLjY0LTEuMDQtNC42OC0xLjA0LTIuODEsMC01LjA4LDEuMS02LjgxLDMuMzEtMS43MiwyLjIxLTIuNTksNS4wNC0yLjU5LDguNDl2MjMuNDdoLTkuMjd2LTQyLjM4aDguMTV2NS41OWMyLjc2LTQuNDIsNi41OC02LjYyLDExLjQ3LTYuNjIsMi4zNCwwLDQuNDYuNDUsNi4zMywxLjM3WiIvPjxwYXRoIGNsYXNzPSJjbHMtMSIgZD0ibTkxMS4xNiw0NzUuMjVoLTI4Ljg1djE1LjZoMjIuNzJ2Ny42MmgtMjIuNzJ2MTUuOTRoMjguOTN2Ny45OWgtMzguMzN2LTU1LjA5aDM4LjI1djcuOTVaIi8+PHBhdGggY2xhc3M9ImNscy0xIiBkPSJtOTU3LjA3LDQ4MC4wMWwuNS42Ni0xOS42Niw0NC45NWMtMS43NCwzLjg5LTMuNjMsNi42Mi01LjY3LDguMTgtMi4wNCwxLjU2LTQuNTksMi4zNC03LjY2LDIuMzQtMi44MSwwLTUuMTMtLjU3LTYuOTUtMS43bC0uMzMtLjc5LDIuMDMtNS43NS43OS0uMjVjMS4xMy43NSwyLjUxLDEuMTIsNC4xNCwxLjEyLDEuMTksMCwyLjIxLS4zLDMuMDYtLjg5Ljg1LS41OSwxLjY3LTEuOCwyLjQ0LTMuNjJsMi4xMS00LjU5LTE3LjI2LTM4Ljk5LjUtLjY2aDkuMTVsMTIuMjksMzAuMTcsMTIuMjEtMzAuMTdoOC4zMloiLz48cGF0aCBjbGFzcz0iY2xzLTEiIGQ9Im0xMDAzLjA1LDUwMy40OGgtMzMuODJjLjMzLDMuOTUsMS44MSw3LjAyLDQuNDUsOS4yMywyLjYzLDIuMjEsNS43OSwzLjMxLDkuNDYsMy4zMSwyLjQ4LDAsNC45My0uNDgsNy4zMy0xLjQzLDIuNC0uOTUsNC4zNi0yLjM0LDUuODgtNC4xNmguNzlsNC42NCw0LjI2di42NmMtMi4xLDIuNjUtNC44OCw0LjY2LTguMzQsNi4wMi0zLjQ2LDEuMzctNi45NywyLjA1LTEwLjUzLDIuMDUtNi4zNywwLTExLjc3LTIuMDItMTYuMTgtNi4wNi00LjQyLTQuMDQtNi42Mi05LjQtNi42Mi0xNi4wOHMyLjA2LTExLjY5LDYuMTktMTUuOTRjNC4xMy00LjI1LDkuMzUtNi4zNywxNS42Ny02LjM3czExLjA4LDEuOTYsMTUuMTEsNS44OGM0LjE5LDQuMDYsNi4yOCw5LjI5LDYuMjUsMTUuNjksMCwxLjIxLS4wOCwyLjE5LS4yNSwyLjk0Wm0tMjEuMjgtMTcuMjZjLTMuMzQsMC02LjEzLjk5LTguMzYsMi45Ni0yLjI0LDEuOTctMy42LDQuNjMtNC4xLDcuOTdoMjQuODRjLS40NC0zLjEyLTEuNTctNS41Ny0zLjM5LTcuMzctMi4yNi0yLjM3LTUuMjYtMy41Ni04Ljk4LTMuNTZaIi8+PHBhdGggY2xhc3M9ImNscy0xIiBkPSJtMTAyNS40OSw1MjMuNTJjLTMuNjIsMC02Ljk1LS43LTEwLTIuMDktMy4wNS0xLjM5LTUuNTEtMy4zLTcuMzktNS43M3YtLjY2bDQuNjgtNC42OGguNzVjMS4xOSwxLjYzLDIuODcsMi45OCw1LjA1LDQuMDYsMi4xOCwxLjA4LDQuNDMsMS42MSw2Ljc1LDEuNjEsMi4xNSwwLDMuOS0uNDYsNS4yNi0xLjM5LDEuMzUtLjkyLDIuMDMtMi4xMiwyLjAzLTMuNTgsMC0uOC0uMTktMS41Mi0uNTYtMi4xN3MtLjc0LTEuMTctMS4xLTEuNTdjLS4zNi0uNC0xLjAzLS44NS0yLjAzLTEuMzctLjk5LS41MS0xLjczLS44Ni0yLjIxLTEuMDYtLjQ4LS4xOS0xLjQtLjU1LTIuNzUtMS4wOC0yLjEtLjgtMy43NC0xLjQ2LTQuOTMtMS45OS0xLjE5LS41Mi0yLjUyLTEuMjgtNC4wMS0yLjI4LTEuNDktLjk5LTIuNTktMi4xOS0zLjI5LTMuNi0uNy0xLjQxLTEuMDYtMy4wMi0xLjA2LTQuODQsMC0zLjY3LDEuMzktNi42Miw0LjE4LTguODYsMi43OS0yLjI0LDYuNTMtMy4zNSwxMS4yMi0zLjM1LDMuMTIsMCw2LjA4LjY2LDguODgsMS45NywyLjgsMS4zMSw0LjkzLDMsNi4zOSw1LjA3di43OWwtNC42OCw0LjQ3aC0uNjZjLTIuNy0zLjM0LTYuMDctNC45OS0xMC4xLTQuOTctMS44OCwwLTMuMzkuNDEtNC41MywxLjIyLTEuMTUuODEtMS43MiwxLjg3LTEuNzIsMy4xN3MuNTgsMi4zNCwxLjc0LDMuMTNjMS4xNi43OSwzLjEyLDEuNzUsNS44OCwyLjg4LjM5LjE3LjY4LjI5Ljg3LjM3LDIuMzIuOTcsNC4wOCwxLjc1LDUuMywyLjM2LDEuMjEuNjEsMi41NSwxLjQ2LDQuMDEsMi41NywxLjQ2LDEuMSwyLjUyLDIuNDEsMy4xNywzLjkxLjY1LDEuNS45NywzLjI4Ljk3LDUuMzIsMCwzLjY3LTEuNDgsNi42NS00LjQ1LDguOTQtMi45NywyLjI5LTYuODUsMy40NC0xMS42NSwzLjQ0WiIvPjxwYXRoIGNsYXNzPSJjbHMtMSIgZD0ibTExMDQuMjEsNDkzLjQyYzMuMDEsMS4xMyw1LjQzLDIuODcsNy4yNiw1LjIyLDEuODQsMi4zNSwyLjc1LDUuMTUsMi43NSw4LjQsMCw0LjY0LTEuODQsOC4zNS01LjUxLDExLjE1LTMuNjcsMi44LTguNTUsNC4yLTE0LjY1LDQuMmgtMjIuMTR2LTU1LjA5aDIxLjExYzUuODgsMCwxMC40MiwxLjI3LDEzLjY0LDMuODEsMy4yMSwyLjU0LDQuODIsNi4xMyw0LjgyLDEwLjc2LDAsNS4xMS0yLjQzLDguOTUtNy4yOCwxMS41NVptLTEuODYtMTAuNmMwLTIuNTktLjg0LTQuNTktMi41LTUuOTgtMS42Ny0xLjM5LTQuMDUtMi4wOS03LjE0LTIuMDloLTExLjM4djE2LjFoMTEuMzhjMy4wNiwwLDUuNDQtLjcsNy4xMi0yLjExLDEuNjgtMS40MSwyLjUyLTMuMzgsMi41Mi01LjkyWm0tOS4yMywzMi4xMmMzLjc4LDAsNi42OC0uNzUsOC42OS0yLjI2LDIuMDEtMS41LDMuMDItMy42NiwzLjAyLTYuNDgsMC0yLjY1LS45Ny00Ljc4LTIuOS02LjM5LTEuOTMtMS42MS00LjUtMi40Mi03LjctMi40MmgtMTIuOTF2MTcuNTVoMTEuOFoiLz48cGF0aCBjbGFzcz0iY2xzLTEiIGQ9Im0xMTYzLjksNTAzLjQ4aC0zMy44MmMuMzMsMy45NSwxLjgxLDcuMDIsNC40NSw5LjIzLDIuNjMsMi4yMSw1Ljc5LDMuMzEsOS40NiwzLjMxLDIuNDgsMCw0LjkzLS40OCw3LjMzLTEuNDMsMi40LS45NSw0LjM2LTIuMzQsNS44OC00LjE2aC43OWw0LjY0LDQuMjZ2LjY2Yy0yLjEsMi42NS00Ljg4LDQuNjYtOC4zNCw2LjAyLTMuNDYsMS4zNy02Ljk3LDIuMDUtMTAuNTMsMi4wNS02LjM3LDAtMTEuNzctMi4wMi0xNi4xOC02LjA2LTQuNDItNC4wNC02LjYyLTkuNC02LjYyLTE2LjA4czIuMDYtMTEuNjksNi4xOS0xNS45NGM0LjEzLTQuMjUsOS4zNS02LjM3LDE1LjY3LTYuMzdzMTEuMDgsMS45NiwxNS4xMSw1Ljg4YzQuMTksNC4wNiw2LjI4LDkuMjksNi4yNSwxNS42OSwwLDEuMjEtLjA4LDIuMTktLjI1LDIuOTRabS0yMS4yOC0xNy4yNmMtMy4zNCwwLTYuMTMuOTktOC4zNiwyLjk2LTIuMjQsMS45Ny0zLjYsNC42My00LjEsNy45N2gyNC44NGMtLjQ0LTMuMTItMS41Ny01LjU3LTMuMzktNy4zNy0yLjI2LTIuMzctNS4yNi0zLjU2LTguOTgtMy41NloiLz48cGF0aCBjbGFzcz0iY2xzLTEiIGQ9Im0xMjA5LjIyLDQ4MC4wMWwuNS42Ni0xOS42Niw0NC45NWMtMS43NCwzLjg5LTMuNjMsNi42Mi01LjY3LDguMTgtMi4wNCwxLjU2LTQuNTksMi4zNC03LjY2LDIuMzQtMi44MSwwLTUuMTMtLjU3LTYuOTUtMS43bC0uMzMtLjc5LDIuMDMtNS43NS43OS0uMjVjMS4xMy43NSwyLjUxLDEuMTIsNC4xNCwxLjEyLDEuMTksMCwyLjIxLS4zLDMuMDYtLjg5Ljg1LS41OSwxLjY3LTEuOCwyLjQ0LTMuNjJsMi4xMS00LjU5LTE3LjI2LTM4Ljk5LjUtLjY2aDkuMTVsMTIuMjksMzAuMTcsMTIuMjEtMzAuMTdoOC4zMloiLz48cGF0aCBjbGFzcz0iY2xzLTEiIGQ9Im0xMjM1LjA1LDUyMy40M2MtNi41NywwLTEyLjAyLTIuMTItMTYuMzctNi4zNy00LjM1LTQuMjUtNi41Mi05LjUzLTYuNTItMTUuODVzMi4xNy0xMS42LDYuNTItMTUuODVjNC4zNS00LjI1LDkuOC02LjM3LDE2LjM3LTYuMzdzMTIuMTEsMi4xMywxNi40NSw2LjM3YzQuMzUsNC4yNSw2LjUyLDkuNTMsNi41MiwxNS44NXMtMi4xNywxMS42LTYuNTIsMTUuODVjLTQuMzUsNC4yNS05LjgzLDYuMzctMTYuNDUsNi4zN1ptMC04LjA3YzQsMCw3LjI5LTEuMzQsOS44Ny00LjA0LDIuNTgtMi42OSwzLjg3LTYuMDYsMy44Ny0xMC4xMnMtMS4yOS03LjQzLTMuODctMTAuMTJjLTIuNTgtMi42OS01Ljg3LTQuMDQtOS44Ny00LjA0cy03LjIxLDEuMzQtOS43OSw0LjA0Yy0yLjU4LDIuNjktMy44Nyw2LjA2LTMuODcsMTAuMTJzMS4yOSw3LjQzLDMuODcsMTAuMTJjMi41OCwyLjY5LDUuODQsNC4wNCw5Ljc5LDQuMDRaIi8+PHBhdGggY2xhc3M9ImNscy0xIiBkPSJtMTI4OS4xOSw0NzguOThjNS4zMywwLDkuNTgsMS42NiwxMi43Nyw0Ljk3LDMuMTksMy4zMSw0Ljc4LDcuNjMsNC43OCwxMi45NnYyNS41aC05LjMxdi0yNC43NWMwLTMuMjgtLjkzLTUuODgtMi43Ny03LjgtMS44NS0xLjkyLTQuMzUtMi44OC03LjQ5LTIuODhzLTUuNjYuOTctNy42NCwyLjkyYy0xLjk3LDEuOTUtMi45Niw0LjUzLTIuOTYsNy43NnYyNC43NWgtOS4zNXYtNDIuMzhoOC4xNXY1LjUxYzMuMzQtNC4zNiw3Ljk1LTYuNTQsMTMuODMtNi41NFoiLz48cGF0aCBjbGFzcz0iY2xzLTEiIGQ9Im0xMzU4Ljk4LDQ2NC41N2wuNy41NHY1Ny4yOWgtOC4zMnYtNS40MmMtMy44OSw0LjMtOC43Nyw2LjQ2LTE0LjY1LDYuNDYtNi4yMSwwLTExLjMyLTIuMTQtMTUuMzQtNi40Mi00LjAxLTQuMjgtNi4wMi05LjU1LTYuMDItMTUuODFzMi4wMS0xMS41Myw2LjAyLTE1LjgxYzQuMDEtNC4yOCw5LjEzLTYuNDIsMTUuMzQtNi40Miw1LjI0LDAsOS44MiwxLjY3LDEzLjc0LDUuMDF2LTE4LjM4bDguNTMtMS4wNFptLTIwLjk5LDUwLjc5YzMuNzgsMCw2LjkzLTEuMjQsOS40NC0zLjcyLDIuNTEtMi40OCwzLjc3LTUuOTYsMy43Ny0xMC40M3MtMS4yNy03Ljg4LTMuODEtMTAuMzljLTIuNTQtMi41MS01LjY3LTMuNzctOS40LTMuNzctMy45NSwwLTcuMTcsMS4zNi05LjY2LDQuMDgtMi41LDIuNzItMy43NSw2LjA4LTMuNzUsMTAuMDhzMS4yNSw3LjM2LDMuNzUsMTAuMDhjMi41LDIuNzIsNS43Miw0LjA4LDkuNjYsNC4wOFoiLz48L2c+PC9zdmc+"></div></div>
+<figcaption>The CVE-2026-88771 chain as the operator built it</figcaption>
+</figure>
+
+
+
+<p class="wp-block-paragraph">The logs record 959 planting attempts over six hours, 948 of them accepted. All three versions of the script produce a payload that fails a basic shell syntax check, so the callback it was meant to send cannot run. The listener log, which continues to December 28, shows no callback and no connection from any targeted device.</p>
+
+
+
+<p class="wp-block-paragraph"><strong>The six gateways should not be treated as clean.</strong> An earlier stage of the chain may still have run as root, and other attackers have used the same flaw since September, as a CISA <a href="https://www.cisa.gov/news-events/alerts/2026/09/27/critical-zero-day-vulnerabilities-exploited-citrix-netscaler-adc-gateway" rel="nofollow noopener" target="_blank">alert</a> confirmed. SOCRadar documented one such operation, <a href="https://socradar.io/research/netscaler-c2-cve-2026-88771-exploitation/">NetScaler C2</a>, in October.</p>
+
+
+
+<h3 class="wp-block-heading">One Gateway Probably Crashed Three Times</h3>
+
+
+
+<p class="wp-block-paragraph">The operator also wrote a script for CVE-2026-88772, a memory overflow in how NetScaler handles DTLS traffic. Crashing the device forces a restart, which makes a planted log record run sooner. One gateway stopped answering 33 seconds after the script was compiled, then twice more during faster planting runs, while the other five kept responding.</p>
+
+
+
+<p class="wp-block-paragraph">The timing fits, but the script’s own output is missing, and another of the six gateways had failed to respond twice before the script existed. SOCRadar assesses with medium confidence that the operator caused the outages.</p>
+
+
+
+<h2 class="wp-block-heading">Other Flaws the Operator Checked</h2>
+
+
+
+<figure class="wp-block-table"><table class="has-fixed-layout"><thead><tr><th><strong>CVE</strong></th><th><strong>Type</strong></th><th><strong>CVSS 4.0</strong></th><th><strong>Result</strong></th></tr></thead><tbody><tr><td>CVE-2026-88773</td><td>HTTP request smuggling</td><td>9.3</td><td>Used to find unpatched builds: 407 endpoints, 96 of them among the 98</td></tr><tr><td>CVE-2026-141110</td><td>SVM authentication bypass</td><td>9.4</td><td>Port check only: 91 IP addresses had TCP/9771 open, which does not prove they are vulnerable</td></tr><tr><td><a href="https://socradar.io/blog/cve-2025-5777-citrixbleed-2-netscaler-gateway-devices/">CVE-2025-5777</a></td><td>Memory overread (CitrixBleed 2)</td><td>9.3</td><td>One suspected endpoint, not confirmed</td></tr><tr><td><a href="https://socradar.io/blog/cve-2026-8451-netscaler-overread-citrixbleed/">CVE-2026-8452</a></td><td>Memory overflow</td><td>8.8</td><td>Five candidates noted, not tested</td></tr></tbody></table></figure>
+
+
+
+<p class="wp-block-paragraph">The CVE-2026-88773 result widens the problem. Beyond the 98, another 311 endpoints appear to run builds that lack the September fixes.</p>
+
+
+
+<h2 class="wp-block-heading">Signs of an AI Agent at Work</h2>
+
+
+
+<p class="wp-block-paragraph">SOCRadar assesses with medium confidence that an <a href="https://socradar.io/glossary/agentic-threat-actor/">AI agent</a> carried out part of the operation. There is no direct proof. The assessment rests on three points:</p>
+
+
+
+<ul class="wp-block-list">
+<li><strong>Pace:</strong> 18 minutes covered five checks, exploitation of 98 endpoints, the start of payload planting and a written report</li>
+
+
+
+<li><strong>Wording:</strong> the report mentions exploits that had been sent to its author, which reads like an answer to someone else’s instructions</li>
+
+
+
+<li><strong>Code:</strong> the scripts contain traces consistent with generated code passed between tools</li>
+</ul>
+
+
+
+<p class="wp-block-paragraph">The failures fit the same picture. The planting script kept running for six hours with a broken payload, and the working directory was left open. That pattern is consistent with an <a href="https://socradar.io/glossary/agentic-offensive-framework/">agentic offensive framework</a> working with little supervision: quick to combine public exploits, weak at checking whether they worked.</p>
+
+
+
+<p class="wp-block-paragraph">Separate <a href="https://thehackernews.com/2026/12/suspected-ai-agent-exploits-critical.html" rel="nofollow noopener" target="_blank">reporting</a> on December 15 described a suspected AI agent exploiting CVE-2026-141110, another NetScaler flaw. SOCRadar found no evidence linking the two cases.</p>
+
+
+
+<h2 class="wp-block-heading">Who Is Behind It</h2>
+
+
+
+<p class="wp-block-paragraph">The operator is unattributed. The report is written in Russian, which shows a working language and says nothing certain about nationality or state backing. SOCRadar found no overlap with the IP addresses published in the reports it reviewed. The motive is also unknown, as the files show no ransomware, data theft or sale of access.</p>
+
+
+
+<h2 class="wp-block-heading">The Gateway List Is Already in Other Hands</h2>
+
+
+
+<p class="wp-block-paragraph">The open directory drew attention quickly. Its log records more than 230 other IP addresses, most of them scanners. At least 34 downloaded the list of vulnerable gateways or the exploitation results, starting at 02:03 UTC on December 25. The exploit scripts were taken as well.</p>
+
+
+
+<p class="wp-block-paragraph">Some of those visitors may be researchers, and the log cannot tell them apart from attackers. Organizations with a gateway that was unpatched on December 24 should assume that others know about it.</p>
+
+
+
+<h2 class="wp-block-heading">How to Check Whether Your NetScaler Was Targeted</h2>
+
+
+
+<p class="wp-block-paragraph">Search remote syslog as well as local logs, since a device under attack may have rotated its own files. These searches cover the forged crash line and the format of the planted login names:</p>
+
+
+
+<pre class="wp-block-code"><code>grep -aE 'pitboss.*NSPPE|unexpectedly died' /var/log/ns.log* /var/log/messages*
+grep -aE '[A-Za-z0-9]{4}[0-9a-f]{5}@(b=|echo )' /var/log/ns.log* /var/log/messages*</code></pre>
+
+
+
+<p class="wp-block-paragraph">A real crash can also produce a “pitboss” line. On a patched build, a match shows only an attempt.</p>
+
+
+
+<ul class="wp-block-list">
+<li><strong>SAML requests:</strong> look for POST requests to <code>/cgi/samlauth</code> with a RelayState value that starts with <code>Y3R4P</code>, the Base64 form of <code>ctx=</code></li>
+
+
+
+<li><strong>Anonymous sessions:</strong> look for SSL VPN logins by the user <code>anonymous</code> in clientless mode; public <a href="https://bishopfox.com/blog/mind-the-config-detecting-and-weaponizing-netscaler-cve-2026-19490" target="_blank" rel="noopener">analysis</a> of the flaw describes this entry for sessions created through it</li>
+
+
+
+<li><strong>Clientless VPN use:</strong> review <code>/cvpn/</code> requests in sessions that have no matching login</li>
+
+
+
+<li><strong>Failed logins:</strong> look for bursts to <code>/cgi/login</code> with long, code-like user names and the bare user agent <code>Mozilla/5.0</code></li>
+
+
+
+<li><strong>Outbound traffic:</strong> investigate any connection from a NetScaler to an external server you do not recognize</li>
+
+
+
+<li><strong>Restarts:</strong> check for unexplained packet engine (nsppe) restarts on December 24, especially between 09:50 and 10:10 UTC</li>
+
+
+
+<li><strong>Hidden folders:</strong> look in <code>/var/tmp/</code> for hidden folders with 16-character names; this operator’s broken payload cannot create them, so a match points to a repaired payload or another attacker</li>
+
+
+
+<li><strong>Traces of other attackers:</strong> check for the <a href="https://socradar.io/glossary/web-shell/">web shell</a> <code>/var/netscaler/logon/LogonPoint/custom/.ctxs.receiver</code>, the file <code>/var/netscaler/.ns_suidcmd</code> and changes to <code>/etc/httpd.conf</code>, all described in earlier <a href="https://unit42.paloaltonetworks.com/netscaler-zero-days-exploited/" target="_blank" rel="noopener">research</a>, and for the configuration archive <code>/var/netscaler/gui/vpn/c</code>, seen in separate <a href="https://www.rapid7.com/blog/post/etr-zero-day-exploitation-of-citrix-netscaler-adc-and-gateway-cve-2026-88771-and-cve-2026-88772/" target="_blank" rel="noopener">investigations</a></li>
+</ul>
+
+
+
+<p class="wp-block-paragraph">Treat the RelayState prefix and the user agent as leads, not proof. Both may also appear in legitimate traffic, so check for a matching login at the identity provider.</p>
+
+
+
+<h2 class="wp-block-heading">Mitigation and Recommendations</h2>
+
+
+
+<p class="wp-block-paragraph">On December 10, Citrix published bulletin <a href="https://support.citrix.com/support-home/kbsearch/article?articleNumber=CTX697390" rel="nofollow noopener" target="_blank">CTX697390</a>, which covers further flaws and raises the minimum builds. These are the minimum builds as of December 29, 2026. Check for newer bulletins before upgrading.</p>
+
+
+
+<figure class="wp-block-table"><table class="has-fixed-layout"><thead><tr><th><strong>Product</strong></th><th><strong>Minimum build</strong></th></tr></thead><tbody><tr><td>NetScaler ADC and Gateway 14.1</td><td>14.1-73.64</td></tr><tr><td>NetScaler ADC and Gateway 13.1</td><td>13.1-64.43</td></tr><tr><td>NetScaler ADC 14.1 FIPS</td><td>14.1-73.64 FIPS</td></tr><tr><td>NetScaler ADC 13.1 FIPS and NDcPP</td><td>13.1-37.296</td></tr><tr><td>NetScaler SVM (SDX), upgraded separately</td><td>14.1-73.64 or 13.1-64.43</td></tr><tr><td>Versions 12.1 and 13.0</td><td>No fix available, move to a supported version</td></tr></tbody></table></figure>
+
+
+
+<ul class="wp-block-list">
+<li><strong>End every session after upgrading:</strong> a patch does not cancel a session that was already issued</li>
+
+
+
+<li><strong>Check for compromise as well as version:</strong> a patched device can still hold an implant placed earlier</li>
+
+
+
+<li><strong>Preserve evidence first:</strong> if you find planted records, take a <a href="https://socradar.io/glossary/digital-forensics/">forensic image</a> before rebuilding, then change all credentials, keys and certificates stored on the device</li>
+
+
+
+<li><strong>Keep the default authorization setting on DENY:</strong> confirm the value of <code>defaultAuthorizationAction</code>, since it limits what a stolen session can reach</li>
+
+
+
+<li><strong>Take management off the internet:</strong> remove public access to SVM management and TCP/9771</li>
+</ul>
+
+
+
+<h2 class="wp-block-heading">Indicators of Compromise</h2>
+
+
+
+<p class="wp-block-paragraph">Attacker infrastructure is masked in this post because the exposed files list gateways that may still be vulnerable. The full IOC list, including the server’s address, is available in the <a href="https://platform.socradar.com/login?next=/" target="_blank" rel="noopener">SOCRadar platform</a>.</p>
+
+
+
+<figure class="wp-block-table"><table class="has-fixed-layout"><thead><tr><th><strong>Type</strong></th><th><strong>Indicator</strong></th><th><strong>Description</strong></th></tr></thead><tbody><tr><td>Log string</td><td>“pitboss” and “NSPPE” in a failed login name</td><td>Forged crash line used for CVE-2026-88771</td></tr><tr><td>Log string</td><td>Four letters or digits, five hexadecimal digits, then @b= or @echo</td><td>Format of the planted login names</td></tr><tr><td>HTTP body</td><td>RelayState value starting with Y3R4P</td><td>CVE-2026-19490 request to /cgi/samlauth</td></tr><tr><td>User agent</td><td>Mozilla/5.0</td><td>Bare value sent with planting requests</td></tr></tbody></table></figure>
+
+
+
+<p class="wp-block-paragraph">Treat the RelayState prefix and the user agent as leads, not proof. Both may also appear in legitimate traffic, so check for a matching login at the identity provider.</p>
+
+
+
+<h2 class="wp-block-heading">MITRE ATT&amp;CK Techniques</h2>
+
+
+
+<figure class="wp-block-table"><table class="has-fixed-layout"><thead><tr><th><strong>ID</strong></th><th><strong>Technique</strong></th><th><strong>Observed use</strong></th></tr></thead><tbody><tr><td><a href="https://attack.mitre.org/techniques/T1583/003/" rel="nofollow noopener" target="_blank">T1583.003</a></td><td>Acquire Infrastructure: Virtual Private Server</td><td>Server at a hosting provider (assessed)</td></tr><tr><td><a href="https://attack.mitre.org/techniques/T1588/005/" rel="nofollow noopener" target="_blank">T1588.005</a></td><td>Obtain Capabilities: Exploits</td><td>Public exploit code for each CVE</td></tr><tr><td><a href="https://attack.mitre.org/techniques/T1595/002/" rel="nofollow noopener" target="_blank">T1595.002</a></td><td>Active Scanning: Vulnerability Scanning</td><td>Checks against 9,337 endpoints</td></tr><tr><td><a href="https://attack.mitre.org/techniques/T1190/" rel="nofollow noopener" target="_blank">T1190</a></td><td>Exploit Public-Facing Application</td><td>CVE-2026-19490 on 94 endpoints</td></tr><tr><td><a href="https://attack.mitre.org/techniques/T1059/004/" rel="nofollow noopener" target="_blank">T1059.004</a></td><td>Command and Scripting Interpreter: Unix Shell</td><td>CVE-2026-88771 payload (attempted)</td></tr><tr><td><a href="https://attack.mitre.org/techniques/T1090/" rel="nofollow noopener" target="_blank">T1090</a></td><td>Proxy</td><td>Relay tests through gateway sessions (not confirmed)</td></tr><tr><td><a href="https://attack.mitre.org/techniques/T1499/004/" rel="nofollow noopener" target="_blank">T1499.004</a></td><td>Endpoint Denial of Service: Application or System Exploitation</td><td>CVE-2026-88772 on one gateway (probable)</td></tr></tbody></table></figure>
+
+
+
+<h2 class="wp-block-heading">Conclusion</h2>
+
+
+
+<p class="wp-block-paragraph">Nothing in this operation was new. The exploits were public, the fix for CVE-2026-19490 was four months old, and the root payload did not work. The operator still held sessions on 94 endpoints within four minutes, on the morning of December 24.</p>
+
+
+
+<p class="wp-block-paragraph">Automation makes that possible. An unpatched gateway no longer needs to interest anyone to be found, because every address on a list gets tested. The exposed directory adds a second problem: once one operator records a vulnerable device in the open, others can use the result without scanning at all.</p>
+
+
+
+<h2 class="wp-block-heading">Frequently Asked Questions</h2>
+
+
+
+<h3 class="wp-block-heading">Is CVE-2026-19490 Being Exploited?</h3>
+
+
+
+<p class="wp-block-paragraph">Yes. CISA added it to the Known Exploited Vulnerabilities catalog on September 9, 2026. In the operation described here, an operator used it on December 24 to obtain sessions on 94 NetScaler endpoints.</p>
+
+
+
+<h3 class="wp-block-heading">Is Patching NetScaler Enough After CVE-2026-19490 Exploitation?</h3>
+
+
+
+<p class="wp-block-paragraph">No. The upgrade closes the flaw but does not end sessions that were already issued or remove anything planted on the device. Terminate all sessions after upgrading and check the device for signs of compromise.</p>
+
+
+
+<h3 class="wp-block-heading">Which NetScaler Versions Fix These Flaws?</h3>
+
+
+
+<p class="wp-block-paragraph">CVE-2026-19490 was first fixed in 14.1-73.32 and 13.1-63.21, but those builds lack later fixes. As of December 29, 2026, the minimum builds are 14.1-73.64 and 13.1-64.43. Versions 12.1 and 13.0 have no fix.</p>
+
+
+
+<h3 class="wp-block-heading">Did the Attacker Gain Root Access to NetScaler Devices?</h3>
+
+
+
+<p class="wp-block-paragraph">There is no evidence of it. The operator planted CVE-2026-88771 records on six gateways, but the payload fails a syntax check and no callback was logged. Those devices still need a forensic check, because an earlier stage may have run.</p>
+
+
+
+<h3 class="wp-block-heading">Was Data Stolen From the Affected Gateways?</h3>
+
+
+
+<p class="wp-block-paragraph">The operator’s files show no data theft, ransomware or application launch. They do show that 81 sessions reached a StoreFront page. They also mark relay requests through two gateways as successful, which SOCRadar could not verify independently.</p>
+
+
+
+<h3 class="wp-block-heading">Did an AI Agent Carry Out the Attack?</h3>
+
+
+
+<p class="wp-block-paragraph">Probably in part. The 18-minute cycle, the wording of the report and traces in the code point to an AI agent, with medium confidence. There is no direct proof.</p>
+
+
+
+<div style="display:flex !important; flex-wrap:wrap !important; align-items:center !important; margin:40px 0 !important; background:#FFFFFF !important; border:2px solid #FF4562 !important; border-radius:14px !important; box-shadow:0 6px 20px rgba(255,69,98,0.10) !important; box-sizing:border-box !important; gap:24px 40px !important; padding:32px 36px !important;">
+  <div style="flex:999 1 380px !important; min-width:0 !important;">
+    <div style="margin:0 0 10px !important; font-family:Inter,sans-serif !important; font-size:14px !important; font-weight:700 !important; line-height:1.4 !important; letter-spacing:0.08em !important; text-transform:uppercase !important; color:#FF4562 !important;">Free Tool</div>
+    <div style="margin:0 0 10px !important; font-family:'Red Hat Display',Inter,sans-serif !important; font-size:30px !important; font-weight:800 !important; line-height:1.2 !important; text-wrap:balance !important; color:#1B1B3C !important;">What can attackers see on your network edge?</div>
+    <div style="margin:0 !important; font-family:Inter,sans-serif !important; font-size:18px !important; font-weight:400 !important; line-height:1.5 !important; color:#3A3A67 !important;">Run a free scan of your domain for exposed services, technologies and vulnerabilities.</div>
+  </div>
+  <a href="https://socradar.io/free-tools/external-attack-surface" style="flex:1 0 auto !important; max-width:100% !important; display:block !important; padding:18px 32px !important; background:#FF4562 !important; color:#FFFFFF !important; font-family:Inter,sans-serif !important; font-size:20px !important; font-weight:700 !important; line-height:1.2 !important; text-align:center !important; text-decoration:none !important; border:0 !important; border-radius:10px !important; box-sizing:border-box !important; white-space:normal !important;" target="_blank" rel="noopener"><span aria-hidden="true"><img src="https://s.w.org/images/core/emoji/17.0.2/72x72/1f517.png" alt="🔗" class="wp-smiley" style="height: 1em; max-height: 1em;" /></span> Scan Your Domain</a>
+</div>
+]]></content:encoded>
+					
+		
+		
+			</item>
+	<item>
+		<title>Ecuador Registry, eBay, US Sanctions Files, iBUYPOWER, Mouser, Shopify Stores, and Zero-Day Broker</title>
+		<link>https://socradar.io/blog/ecuador-civil-registry-ebay-ibuypower-mouser/</link>
+		
+		<dc:creator><![CDATA[Ameer Owda]]></dc:creator>
+		<pubDate>Mon, 28 Dec 2026 08:17:10 +0000</pubDate>
+				<category><![CDATA[Dark Web]]></category>
+		<guid isPermaLink="false">https://socradar.io/?p=19348</guid>
+
+					<description><![CDATA[The SOCRadar Dark Web Team observed several notable underground posts this week, including an alleged breach of Ecuador’s Civil Registry with 166 million fingerprint records, a 13.3-million-line eBay database, U.S. sanctions documents offered to Russian intelligence, 701,000 iBUYPOWER records attributed to Takahashi ransomware, Mouser data tied to an Emagia SaaS flaw, access to 826 Shopify [&#8230;]]]></description>
+										<content:encoded><![CDATA[
+<p class="wp-block-paragraph">The SOCRadar <a href="https://socradar.io/products/dark-web-monitoring/">Dark Web</a> Team observed several notable underground posts this week, including an alleged breach of Ecuador’s Civil Registry with 166 million fingerprint records, a 13.3-million-line eBay database, U.S. sanctions documents offered to Russian intelligence, 701,000 iBUYPOWER records attributed to Takahashi ransomware, Mouser data tied to an Emagia SaaS flaw, access to 826 Shopify stores, and a custom zero-day development service.</p>
+
+
+
+<div style="margin:40px 0 !important; background:#FFFFFF !important; border:2px solid #FF4562 !important; border-radius:14px !important; box-shadow:0 6px 20px rgba(255,69,98,0.10) !important; box-sizing:border-box !important; padding:32px 36px !important;">
+  <div style="margin:0 0 10px !important; font-family:Inter,sans-serif !important; font-size:14px !important; font-weight:700 !important; line-height:1.4 !important; letter-spacing:0.08em !important; text-transform:uppercase !important; color:#FF4562 !important;">Free Tool</div>
+  <div style="margin:0 0 10px !important; font-family:'Red Hat Display',Inter,sans-serif !important; font-size:30px !important; font-weight:800 !important; line-height:1.2 !important; text-wrap:balance !important; color:#1B1B3C !important;">Is your company’s data on the Dark Web?</div>
+  <div style="margin:0 0 22px !important; font-family:Inter,sans-serif !important; font-size:18px !important; font-weight:400 !important; line-height:1.5 !important; color:#3A3A67 !important;">Check hacker forums, leak sites, black markets and Telegram for your domain, free with no signup.</div>
+  <form action="https://socradar.io/free-tools/dark-web-report" method="get" target="_blank" rel="noopener" data-srpoc-dwr="blog-inline" style="display:flex !important; flex-flow:row wrap !important; align-items:stretch !important; gap:12px !important; margin:0 !important; padding:0 !important; border:0 !important; background:transparent !important;">
+    <input type="text" name="domain" required placeholder="your-domain.com" aria-label="Your company domain" autocomplete="off" autocapitalize="none" spellcheck="false" style="flex:999 1 240px !important; min-width:0 !important; width:auto !important; height:60px !important; margin:0 !important; padding:0 20px !important; background:#FFFFFF !important; color:#1B1B3C !important; font-family:Inter,sans-serif !important; font-size:18px !important; font-weight:400 !important; line-height:1.2 !important; border:1px solid #8A8AA3 !important; border-radius:10px !important; box-shadow:none !important; box-sizing:border-box !important;">
+    <button type="submit" style="flex:1 0 auto !important; max-width:100% !important; height:60px !important; margin:0 !important; padding:0 32px !important; background:#FF4562 !important; color:#FFFFFF !important; font-family:Inter,sans-serif !important; font-size:20px !important; font-weight:700 !important; line-height:1.2 !important; text-align:center !important; border:0 !important; border-radius:10px !important; box-shadow:none !important; box-sizing:border-box !important; cursor:pointer !important; white-space:nowrap !important;"><span aria-hidden="true"><img src="https://s.w.org/images/core/emoji/17.0.2/72x72/1f517.png" alt="🔗" class="wp-smiley" style="height: 1em; max-height: 1em;" /></span> Scan Your Domain</button>
+  </form>
+</div>
+
+
+
+<h2 class="wp-block-heading">Alleged Breach of Ecuador’s Civil Registry Exposes 16.7 Million Faces and 166 Million Fingerprints</h2>
+
+
+
+<figure class="wp-block-image aligncenter size-full"><img loading="lazy" decoding="async" onerror="if(/\.webp/i.test(this.currentSrc||this.src)){this.srcset=this.srcset.replace(/(\.(?:png|jpe?g))\.webp/gi,'$1');this.src=this.src.replace(/(\.(?:png|jpe?g))\.webp$/i,'$1')}else{this.onerror=null;this.removeAttribute('srcset')}" width="1803" height="1100" src="https://socradar.io/wp-content/uploads/2026/12/ecuador-civil-registry-breach-faces-fingerprints.jpg.webp" alt="Alleged Breach of Ecuador's Civil Registry Exposes 16.7 Million Faces and 166 Million Fingerprints" class="wp-image-19341" srcset="https://socradar.io/wp-content/uploads/2026/12/ecuador-civil-registry-breach-faces-fingerprints.jpg 1803w, https://socradar.io/wp-content/uploads/2026/12/ecuador-civil-registry-breach-faces-fingerprints-300x183.jpg 300w, https://socradar.io/wp-content/uploads/2026/12/ecuador-civil-registry-breach-faces-fingerprints-1024x625.jpg 1024w, https://socradar.io/wp-content/uploads/2026/12/ecuador-civil-registry-breach-faces-fingerprints-768x469.jpg 768w, https://socradar.io/wp-content/uploads/2026/12/ecuador-civil-registry-breach-faces-fingerprints-1536x937.jpg 1536w" sizes="auto, (max-width: 1803px) 100vw, 1803px"></figure>
+
+
+
+<p class="wp-block-paragraph">On 26 December, a user posting as GordonFreeman1 on the <a href="https://socradar.io/blog/top-10-deep-web-and-dark-web-forums/">dark web forum</a> darkforums[.]ru claimed to have fully compromised <strong>Ecuador’s Dirección General de Registro Civil</strong>, Identificación y Cedulación. The post lists 23.38 million person records, 34.86 million civil-act records, <strong>about 166 million fingerprint records</strong>, 16.7 million photographs and digital signatures, and says 50,000-row samples and a 200-person biometric sample were shared. The actor claims initial access through CVE-2021-31602 in an internet-facing Pentaho instance, followed by movement into Oracle databases, Active Directory, mail, virtualization and backup systems.</p>
+
+
+
+<p class="wp-block-paragraph">The actor also claims destructive activity, including 43 destroyed virtual machines, deleted storage volumes and purged PKI hosts, which would disrupt identity services if true. Fingerprints and facial images <strong>cannot be reissued</strong>, so a genuine leak would create lasting identity fraud and authentication risks for millions of Ecuadorians. The claim is unverified, and authorities have not confirmed it. In May 2026, a Dark Forums post involving a user with a similar handle claimed 14.8 million Registro Civil records and 10.6 million ID photos; the institution said at the time that it had detected no breach of its current systems, according to Primicias.</p>
+
+
+
+<h2 class="wp-block-heading">Alleged eBay Customer Database With 13.3 Million Lines is Advertised</h2>
+
+
+
+<figure class="wp-block-image aligncenter size-full"><img loading="lazy" decoding="async" onerror="if(/\.webp/i.test(this.currentSrc||this.src)){this.srcset=this.srcset.replace(/(\.(?:png|jpe?g))\.webp/gi,'$1');this.src=this.src.replace(/(\.(?:png|jpe?g))\.webp$/i,'$1')}else{this.onerror=null;this.removeAttribute('srcset')}" width="1999" height="917" src="https://socradar.io/wp-content/uploads/2026/12/ebay-database-13-3-million-lines.jpg.webp" alt="Alleged eBay Customer Database With 13.3 Million Lines is Advertised" class="wp-image-19342" srcset="https://socradar.io/wp-content/uploads/2026/12/ebay-database-13-3-million-lines.jpg 1999w, https://socradar.io/wp-content/uploads/2026/12/ebay-database-13-3-million-lines-300x138.jpg 300w, https://socradar.io/wp-content/uploads/2026/12/ebay-database-13-3-million-lines-1024x470.jpg 1024w, https://socradar.io/wp-content/uploads/2026/12/ebay-database-13-3-million-lines-768x352.jpg 768w, https://socradar.io/wp-content/uploads/2026/12/ebay-database-13-3-million-lines-1536x705.jpg 1536w" sizes="auto, (max-width: 1999px) 100vw, 1999px"></figure>
+
+
+
+<p class="wp-block-paragraph">On 25 December, a pwnforums[.]st user posting as send2026aa advertised what it calls an <strong>eBay</strong> database of <strong>13,307,867 lines</strong>. The listing describes nine fields covering email, name, street address, city, state, ZIP code, country, phone number and date of birth, with records from mixed countries. The content sits behind the forum’s points system, and no sample, file hash or explanation of how the data was obtained is visible in the post. The account behind the listing joined the forum in September 2026.</p>
+
+
+
+<p class="wp-block-paragraph">If authentic, names, home addresses, phone numbers and dates of birth would support targeted phishing, identity fraud and social engineering against marketplace users. However, “lines” <strong>does not mean unique people</strong>, and data sold under a big brand name is often aggregated from older leaks or scraped sources. eBay has not confirmed any incident, and nothing in the post ties the data to eBay’s own systems. Users should stay alert to messages that reference marketplace accounts or orders and then ask for login details or payments.</p>
+
+
+
+<h2 class="wp-block-heading">Alleged U.S. Sanctions Documents are Offered to Russian Intelligence</h2>
+
+
+
+<figure class="wp-block-image aligncenter size-full"><img loading="lazy" decoding="async" onerror="if(/\.webp/i.test(this.currentSrc||this.src)){this.srcset=this.srcset.replace(/(\.(?:png|jpe?g))\.webp/gi,'$1');this.src=this.src.replace(/(\.(?:png|jpe?g))\.webp$/i,'$1')}else{this.onerror=null;this.removeAttribute('srcset')}" width="1999" height="427" src="https://socradar.io/wp-content/uploads/2026/12/us-sanctions-documents-offered-russian-intelligence.jpg.webp" alt="Alleged U.S. Sanctions Documents are Offered to Russian Intelligence" class="wp-image-19343" srcset="https://socradar.io/wp-content/uploads/2026/12/us-sanctions-documents-offered-russian-intelligence.jpg 1999w, https://socradar.io/wp-content/uploads/2026/12/us-sanctions-documents-offered-russian-intelligence-300x64.jpg 300w, https://socradar.io/wp-content/uploads/2026/12/us-sanctions-documents-offered-russian-intelligence-1024x219.jpg 1024w, https://socradar.io/wp-content/uploads/2026/12/us-sanctions-documents-offered-russian-intelligence-768x164.jpg 768w, https://socradar.io/wp-content/uploads/2026/12/us-sanctions-documents-offered-russian-intelligence-1536x328.jpg 1536w" sizes="auto, (max-width: 1999px) 100vw, 1999px"></figure>
+
+
+
+<p class="wp-block-paragraph">On 25 December, a user posting as Abwehr1503 on the Exploit[.]in forum offered for sale or exchange what it describes as a substantial cache of recent internal U.S. government documents on sanctions against Russia. The actor claims the material comes from the <strong>Department of the Treasury</strong> and the Department of Commerce and includes assessments prepared by American companies. The post gives no sample, page count, file list or price, says the terms are negotiable, and openly invites representatives of <strong>Russian intelligence services</strong> to make contact.</p>
+
+
+
+<p class="wp-block-paragraph">If genuine, internal sanctions material could reveal designation planning and enforcement priorities, and the corporate assessments would create exposure for the companies involved, making this a counterintelligence matter rather than a routine data sale. However, the thread sits in a site-metadata section of the forum rather than a sales area, the handle has no track record, and <strong>no artifact supports the claim</strong>. Neither agency has confirmed an incident. Document brokers seeking buyers usually show redacted excerpts or classification markings, so the absence of any proof weighs heavily against the post.</p>
+
+
+
+<h2 class="wp-block-heading">Takahashi Ransomware Group Allegedly Leaks 701,000 iBUYPOWER Customer Records</h2>
+
+
+
+<figure class="wp-block-image aligncenter size-full"><img loading="lazy" decoding="async" onerror="if(/\.webp/i.test(this.currentSrc||this.src)){this.srcset=this.srcset.replace(/(\.(?:png|jpe?g))\.webp/gi,'$1');this.src=this.src.replace(/(\.(?:png|jpe?g))\.webp$/i,'$1')}else{this.onerror=null;this.removeAttribute('srcset')}" width="1943" height="470" src="https://socradar.io/wp-content/uploads/2026/12/ibuypower-customer-records-leak-701k.jpg.webp" alt="Takahashi Ransomware Group Allegedly Leaks 701,000 iBUYPOWER Customer Records" class="wp-image-19344" srcset="https://socradar.io/wp-content/uploads/2026/12/ibuypower-customer-records-leak-701k.jpg 1943w, https://socradar.io/wp-content/uploads/2026/12/ibuypower-customer-records-leak-701k-300x73.jpg 300w, https://socradar.io/wp-content/uploads/2026/12/ibuypower-customer-records-leak-701k-1024x248.jpg 1024w, https://socradar.io/wp-content/uploads/2026/12/ibuypower-customer-records-leak-701k-768x186.jpg 768w, https://socradar.io/wp-content/uploads/2026/12/ibuypower-customer-records-leak-701k-1536x372.jpg 1536w" sizes="auto, (max-width: 1943px) 100vw, 1943px"></figure>
+
+
+
+<p class="wp-block-paragraph">On 23 December, a pwnforums[.]st user posting as thelastwhitehat shared what it says is data leaked by the Takahashi ransomware group from U.S. custom PC builder <strong>iBUYPOWER</strong>. According to the post, the group breached ibuypower.com on 1 December and published the data after a 17 December ransom deadline. The dataset reportedly includes <strong>701,641 unique email addresses</strong>, 7,677 names, 2,790 phone numbers, some home addresses and an order ledger, plus about 3,200 business orders tied to sister brand HYTE. Samples and hashes sit behind a points paywall.</p>
+
+
+
+<p class="wp-block-paragraph">The mix of many email addresses but few names suggests an e-commerce or marketing database rather than a full identity set. If genuine, it could still support phishing and order, shipping or refund scams aimed at customers, and the HYTE tranche could expose reseller relationships. The poster appears to be <strong>redistributing the data</strong> rather than acting as the original attacker, and iBUYPOWER has not commented on this claim. The company disclosed a separate network security incident in June 2025, which the Lynx ransomware group later claimed, and nothing links that event to the new post.</p>
+
+
+
+<h2 class="wp-block-heading">Alleged Mouser Electronics Data From Its Emagia Accounts-Receivable Tenant is Offered for Sale</h2>
+
+
+
+<figure class="wp-block-image aligncenter size-full"><img loading="lazy" decoding="async" onerror="if(/\.webp/i.test(this.currentSrc||this.src)){this.srcset=this.srcset.replace(/(\.(?:png|jpe?g))\.webp/gi,'$1');this.src=this.src.replace(/(\.(?:png|jpe?g))\.webp$/i,'$1')}else{this.onerror=null;this.removeAttribute('srcset')}" width="1766" height="503" src="https://socradar.io/wp-content/uploads/2026/12/mouser-emagia-accounts-receivable-data.jpg.webp" alt="Alleged Mouser Electronics Data From Its Emagia Accounts-Receivable Tenant is Offered for Sale" class="wp-image-19345" srcset="https://socradar.io/wp-content/uploads/2026/12/mouser-emagia-accounts-receivable-data.jpg 1766w, https://socradar.io/wp-content/uploads/2026/12/mouser-emagia-accounts-receivable-data-300x85.jpg 300w, https://socradar.io/wp-content/uploads/2026/12/mouser-emagia-accounts-receivable-data-1024x292.jpg 1024w, https://socradar.io/wp-content/uploads/2026/12/mouser-emagia-accounts-receivable-data-768x219.jpg 768w, https://socradar.io/wp-content/uploads/2026/12/mouser-emagia-accounts-receivable-data-1536x437.jpg 1536w" sizes="auto, (max-width: 1766px) 100vw, 1766px"></figure>
+
+
+
+<p class="wp-block-paragraph">On 26 December, a BreachForums user posting as lb_intel advertised what it calls a fresh extract of <strong>984,707 buyer accounts</strong> from <strong>Mouser Electronics</strong>‘ production tenant on Emagia, an accounts-receivable SaaS platform. The listing also offers 193 internal administrator credentials and claimed live access for $1,500 or best offer, with the database alone at $900. The seller says the data covers business names, credit limits, payment terms, VAT IDs, 890,418 phone numbers, 42,015 email addresses and 815,412 open receivable lines, and shared a 20-row sample.</p>
+
+
+
+<p class="wp-block-paragraph">The claimed access method is an authentication flaw in an Emagia administrative API that allegedly <strong>accepts any password</strong> and returns an admin token, and the seller says the same defect affects other Emagia tenants. If true, the problem would reach beyond Mouser to other customers of the platform, turning it into a supply chain issue. Detailed receivables, credit limits and contacts would also suit invoice fraud and payment redirection against Mouser’s business customers. Neither Mouser nor Emagia has confirmed the claim, the sample has not been validated, and the account has no sales history.</p>
+
+
+
+<h2 class="wp-block-heading">Alleged Admin Access to 826 Shopify Stores and a Checkout Clone Panel is Auctioned</h2>
+
+
+
+<figure class="wp-block-image aligncenter size-full"><img loading="lazy" decoding="async" onerror="if(/\.webp/i.test(this.currentSrc||this.src)){this.srcset=this.srcset.replace(/(\.(?:png|jpe?g))\.webp/gi,'$1');this.src=this.src.replace(/(\.(?:png|jpe?g))\.webp$/i,'$1')}else{this.onerror=null;this.removeAttribute('srcset')}" width="1999" height="910" src="https://socradar.io/wp-content/uploads/2026/12/shopify-stores-admin-access-826.jpg.webp" alt="Alleged Admin Access to 826 Shopify Stores and a Checkout Clone Panel is Auctioned" class="wp-image-19346" srcset="https://socradar.io/wp-content/uploads/2026/12/shopify-stores-admin-access-826.jpg 1999w, https://socradar.io/wp-content/uploads/2026/12/shopify-stores-admin-access-826-300x137.jpg 300w, https://socradar.io/wp-content/uploads/2026/12/shopify-stores-admin-access-826-1024x466.jpg 1024w, https://socradar.io/wp-content/uploads/2026/12/shopify-stores-admin-access-826-768x350.jpg 768w, https://socradar.io/wp-content/uploads/2026/12/shopify-stores-admin-access-826-1536x699.jpg 1536w" sizes="auto, (max-width: 1999px) 100vw, 1999px"></figure>
+
+
+
+<p class="wp-block-paragraph">On 22 December, a seller using the handle dom1no opened an auction on the Exploit forum for what it claims is Admin API access to <strong>826 live Shopify storefronts</strong>, bundled with a panel that clones the Shopify checkout to capture card data and one-time passcodes. Bidding starts at <strong>$10,000</strong>, with a $15,000 buy-now price. The seller claims the stores processed 287,731 orders worth $34.2 million in the previous 30 days, led by merchants in the Netherlands, the United States and Hong Kong. No individual store is named in the listing.</p>
+
+
+
+<p class="wp-block-paragraph">The listing itemizes token permissions in detail, claiming nearly all tokens can modify products and publications and about two-thirds can read orders. If accurate, a buyer could alter prices and listings, upload files and read order data, while the checkout clone targets shoppers’ cards. The claimed capability is abuse of <strong>over-permissioned or leaked merchant API tokens</strong> rather than a flaw in Shopify itself, so the exposure sits with individual merchants and their third-party apps. Shopify has not commented, and none of the figures have been verified. Merchants should review app permissions and rotate unused Admin API tokens.</p>
+
+
+
+<h2 class="wp-block-heading">Actor Advertises Custom Zero-Day Development With Prices Up to 600,000</h2>
+
+
+
+<figure class="wp-block-image aligncenter size-full"><img loading="lazy" decoding="async" onerror="if(/\.webp/i.test(this.currentSrc||this.src)){this.srcset=this.srcset.replace(/(\.(?:png|jpe?g))\.webp/gi,'$1');this.src=this.src.replace(/(\.(?:png|jpe?g))\.webp$/i,'$1')}else{this.onerror=null;this.removeAttribute('srcset')}" width="1999" height="1119" src="https://socradar.io/wp-content/uploads/2026/12/zero-day-development-custom-600k-pricing.jpg.webp" alt="Actor Advertises Custom Zero-Day Development With Prices Up to 600,000" class="wp-image-19347" srcset="https://socradar.io/wp-content/uploads/2026/12/zero-day-development-custom-600k-pricing.jpg 1999w, https://socradar.io/wp-content/uploads/2026/12/zero-day-development-custom-600k-pricing-300x168.jpg 300w, https://socradar.io/wp-content/uploads/2026/12/zero-day-development-custom-600k-pricing-1024x573.jpg 1024w, https://socradar.io/wp-content/uploads/2026/12/zero-day-development-custom-600k-pricing-768x430.jpg 768w, https://socradar.io/wp-content/uploads/2026/12/zero-day-development-custom-600k-pricing-1536x860.jpg 1536w" sizes="auto, (max-width: 1999px) 100vw, 1999px"></figure>
+
+
+
+<p class="wp-block-paragraph">On 26 December, a Russian-speaking user posting as SebastianPereiro on the Exploit[.]in forum advertised <strong>turnkey zero-day exploit development</strong> against products chosen by the buyer, including top corporate software, with payment held in the forum’s escrow. The actor claims more than five years in the market and cites examples of <strong>600,000</strong> for a <a href="https://socradar.io/glossary/remote-code-execution-rce/">remote code execution</a> flaw in VMware Horizon and 450,000 for one in Jenkins, without naming the currency. The forum’s stated minimum price for such work is 250,000, and buyers are asked to send a product list and budget.</p>
+
+
+
+<p class="wp-block-paragraph">The post also lists what the actor will not touch: the Microsoft stack, including RDP, SMB, Exchange and SharePoint, as well as macOS, SonicWall and Nginx or Apache. No CVE, proof of concept or named target is given, and the experience and pricing claims are self-reported, so the capability is unproven. Even so, the stated interest in <strong>virtualization and CI/CD platforms</strong> matters for defenders, since exploits bought this way can stay effective for long periods without a patch. Teams running VMware Horizon or exposed Jenkins servers should limit internet exposure and monitor for unusual activity.</p>
+
+
+	<div class="ba-section">
+					<h5 class="ba-section__heading ba-section__heading--h5" id="powered-by-darkmirror">Powered by DarkMirror<img src="https://s.w.org/images/core/emoji/17.0.2/72x72/2122.png" alt="™" class="wp-smiley" style="height: 1em; max-height: 1em;" /></h5>
+									<div class="ba-section__body"><p>Gaining visibility into deep and dark web threats can be extremely useful from an actionable threat intelligence and digital risk protection perspective. However, monitoring all sources is simply not feasible, which can be time-consuming and challenging. One click-by-mistake can result in <a href="/glossary/malware/">malware</a> bot infection. To tackle these challenges, SOCRadar’s DarkMirror<img src="https://s.w.org/images/core/emoji/17.0.2/72x72/2122.png" alt="™" class="wp-smiley" style="height: 1em; max-height: 1em;" /> screen empowers your SOC team to follow up with the latest posts of <a href="/glossary/threat-actors/">threat actors</a> and groups filtered by the targeted country or industry.</p>
+<div data-caption="null" data-fancybox="#post-gallery">
+<p><a href="https://socradar.io/cti-for-soc-analysts/" rel="noopener" target="_blank"><img decoding="async" alt="Cti For Soc Analysts" height="180" loading="lazy" src="https://cdn.socradar.io/wp-content/uploads/2023/05/cti4soc.png.webp" width="930"></a></p>
+</div>
+</div>
+			</div>
+	
+
+
+<p class="wp-block-paragraph"></p>
+]]></content:encoded>
+					
+		
+		
+			</item>
+	</channel>
+</rss>

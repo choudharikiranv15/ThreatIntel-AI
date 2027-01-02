@@ -6,10 +6,11 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { evaluate, type ScopeConfig } from "../src/feed/classify.js";
+import { DARK_WEB_REASON, evaluate, isDarkWebPost, type ScopeConfig } from "../src/feed/classify.js";
+import { formatFeedPost } from "../src/feed/format.js";
 import { FULL_HTML_LIMIT, parseFeed } from "../src/feed/rss.js";
-import { headlineFrequencies, sameStory } from "../src/feed/select.js";
-import { FEED_URLS, isNewsStory, parseSource } from "../src/feed/sources.js";
+import { DEFAULT_SELECTION, headlineFrequencies, sameStory, sameThreat } from "../src/feed/select.js";
+import { FEED_URLS, isNewsStory, parseSource, withoutSocradarPromotion } from "../src/feed/sources.js";
 import { ALL_FEED_SOURCES, NEWS_SOURCES, SOURCE_LABELS, type EvaluatedItem, type RawItem } from "../src/feed/types.js";
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -117,9 +118,100 @@ function testBleepingComputer(): void {
     console.log("✓ BleepingComputer: stories only, no roundups, summary without [...]; attacks through our tools post as unverified news; one story across sites is posted once");
 }
 
+/* -------------------------------- 3. SOCRadar ----------------------------- */
+
+const ADS = /See Your Exposure|Register for Free|See How It Works|Scan Your Domain|Get Free Access|Explore the Module|How Can SOCRadar|Powered by DarkMirror/i;
+
+function testSocradarPromotion(): void {
+    const box = (button: string) => `<div style="margin:40px 0 !important; border:2px solid #FF4562 !important;"><div><div>Is Your FortiGate Exposed?</div><div>Find what to fix.</div></div>${button}</div>`;
+    const html = [
+        "<p>Attackers abused the appliance.</p>",
+        box(`<a href="https://socradar.io/products/x/" style="background:#FF4562 !important;">See Your Exposure</a>`),
+        "<h2>What Happened?</h2><p>Details about Okta.</p>",
+        box(`<form action="https://socradar.io/free-tools/dark-web-report"><input name="domain"><button style="background:#FF4562">Scan Your Domain</button></form>`),
+        `<h2>How Can SOCRadar Help?</h2><p>SOCRadar watches Splunk and CrowdStrike feeds.</p><h3>Dark Web Monitoring</h3><p>Sign up.</p>`,
+        "<h2>Methodology</h2><p>Counted from public reports.</p>",
+        `<h5>Powered by DarkMirror<img alt="™"></h5><p>Filtered by country.</p>`,
+    ].join("");
+    const clean = withoutSocradarPromotion(html);
+
+    assert(!/Exposed\?|See Your Exposure|Scan Your Domain|How Can SOCRadar|Splunk|CrowdStrike|Dark Web Monitoring|DarkMirror|Filtered by country/.test(clean), `advertising boxes, forms and sections are removed: ${clean}`);
+    assert(/Attackers abused the appliance\.[\s\S]*What Happened\?[\s\S]*Details about Okta\.[\s\S]*Methodology[\s\S]*Counted from public reports\./.test(clean), `the article itself, and the section after the advertisement, are kept: ${clean}`);
+}
+
+function testSocradar(): void {
+    assert(ALL_FEED_SOURCES.includes("socradar") && NEWS_SOURCES.includes("socradar"), "SOCRadar is on by default and joins the cross-site story check");
+    assert(SOURCE_LABELS.socradar === "SOCRadar" && FEED_URLS.socradar === "https://socradar.io/feed/", "it has its label and feed address");
+
+    testSocradarPromotion();
+
+    const items = parseSource("socradar", fixture("socradar.xml"));
+    const byKey = new Map(items.map((item) => [item.itemKey.replace("socradar:", ""), item]));
+    const trellix = byKey.get("trellix-hx-vmware-vcenter-exploited-flaws-cisa-kev");
+    const hexstrike = byKey.get("hexstrike-ai-attacker-toolkit");
+    const netscaler = byKey.get("cve-2026-19490-netscaler-mass-exploitation");
+    const voided = byKey.get("voided-forum-breach-private-messages");
+    const roundup = byKey.get("ecuador-civil-registry-ebay-ibuypower-mouser");
+
+    assert(items.length === 5 && trellix && hexstrike && netscaler && voided && roundup, `the five recorded posts parse, keyed by article: ${[...byKey.keys()].join(", ")}`);
+    assert(items.every((item) => item.url.startsWith("https://socradar.io/blog/") && item.publishedAt && !ADS.test(item.text) && !/socradar|darkmirror/i.test(item.text)), "every post links to SOCRadar's blog, is dated, and carries no advertising or publisher name in its matching text");
+
+    // The feed's category decides how a post is read.
+    assert(trellix.news && !trellix.research && !trellix.darkWeb && trellix.text.length < 600, "Cyber News is news: the summary only");
+    assert(netscaler.research && hexstrike.research && !netscaler.news && netscaler.text.length < 600, "Cyber Threat Intelligence is research, matched on its summary");
+    assert(voided.darkWeb && roundup.darkWeb && !roundup.news && !roundup.research && roundup.text.length > 5000, "Dark Web posts are read whole: a roundup names many targets");
+
+    // Research: techniques as the article names them; indicators only where the article publishes them.
+    const techniques = netscaler.attack ?? [];
+    assert(["T1583.003", "T1588.005", "T1595.002", "T1190", "T1059.004"].every((id) => techniques.includes(id)), `the article's ATT&CK table is read: ${techniques.join(", ")}`);
+    assert(netscaler.iocs.length === 0, "the article masks its attacker infrastructure, so no indicator is invented");
+
+    const withIocs = parseSource("socradar", rssOf([{
+        title: "Loader campaign hits engineering firms", link: "https://socradar.io/blog/loader-campaign/", categories: ["Cyber Threat Intelligence"],
+        description: "A loader campaign.", content: "<p>Analysis.</p><h2>Indicators of Compromise</h2><ul><li>update-cdn[.]example[.]net</li><li>45.133.1[.]20</li></ul>",
+    }]))[0];
+    const hunted = evaluated(withIocs);
+    assert(withIocs.iocs.length === 2 && hunted.priority === "P3" && hunted.reasons.some((r) => /research article publishing 2 indicators/.test(r)), `published indicators make a research post worth hunting: ${hunted.reasons.join(" | ")}`);
+
+    // News: the ordinary news rules.
+    const trellixPost = evaluated(trellix);
+    assert(trellixPost.priority === "P2" && trellixPost.matchedSecurityProducts.includes("vCenter") && trellixPost.reasons.some((r) => /news report describes exploitation \(unverified/.test(r)), `exploitation of one of our tools in the news is P2, unverified: ${trellixPost.reasons.join(" | ")}`);
+    assert(evaluated(hexstrike).priority === "ignore", "research without indicators that names none of our tools is not posted (its FortiGate mention is outside the summary)");
+
+    // Dark Web: posted only when the post names one of our tools or log sources.
+    assert(evaluated(voided).priority === "ignore" && evaluated(roundup).priority === "ignore", "the recorded dark-web posts name none of the test scope's tools");
+    const wider = { ...SCOPE, securityProducts: [...SCOPE.securityProducts, "SonicWall", "Jenkins"], logSources: [...SCOPE.logSources, "SharePoint"] };
+    const named = evaluated(roundup, wider);
+    assert(named.priority === "P2" && named.reasons.some((r) => r.startsWith(`${DARK_WEB_REASON} names SonicWall, Jenkins, SharePoint (unverified`)), `a roundup that names our tools anywhere is P2, marked as unverified claims: ${named.reasons.join(" | ")}`);
+
+    const dark = (content: string) => parseSource("socradar", rssOf([{ title: "Access broker offers network access", link: "https://socradar.io/blog/access-broker/", categories: ["Dark Web"], description: "An actor offers access.", content }]))[0];
+    const tool = evaluated(dark("<p>The actor offers remote access through hijacked ScreenConnect instances at a US manufacturer.</p>"));
+    const logSource = evaluated(dark("<p>The listing includes Entra ID admin sessions for a retailer.</p>"));
+    const adOnly = evaluated(dark(`<p>An actor sells a combolist.</p><h2>How Can SOCRadar Help?</h2><p>SOCRadar integrates with Splunk and CrowdStrike.</p>`));
+
+    assert(tool.priority === "P2" && tool.exploitation !== "confirmed", "a claim about one of our security tools is P2, never confirmed exploitation");
+    assert(logSource.priority === "P3" && logSource.reasons.some((r) => r.startsWith(`${DARK_WEB_REASON} names Entra ID`)), "a claim about one of our log sources is P3");
+    assert(adOnly.priority === "ignore", "a tool named only in the advertisement does not count");
+
+    const post = formatFeedPost(tool);
+    assert(/\*\*Threat Name:\*\*\nAccess broker offers network access\n-# A claim made on criminal forums or markets, as SOCRadar reports it; not verified\.\n/.test(post), `the post says the claim is unverified, under the threat's name:\n${post}`);
+    assert(isDarkWebPost({ reasons: tool.reasons }) && !/criminal forums/.test(formatFeedPost(trellixPost)), "the note comes from the stored reasons, so a deferred post keeps it, and other posts do not get it");
+
+    // An item with indicators is judged by them, not hidden behind a story another site told without them.
+    const story = { itemKey: "thehackernews:loader", title: "Loader Campaign Hits Engineering Firms Worldwide", publishedAt: "2027-01-02T08:00:00.000Z", iocValues: new Set<string>(), cves: [] };
+    const frequencies = headlineFrequencies([withIocs.title, story.title]);
+    const now = new Date("2027-01-02T12:00:00.000Z");
+    assert(sameStory(withIocs, story, frequencies), "the headlines tell the same story");
+    assert(sameThreat(hunted, [story], now, DEFAULT_SELECTION, frequencies) === null, "but the research post with indicators is not suppressed by it");
+    assert(sameThreat(evaluated(trellix), [{ ...story, itemKey: "thehackernews:trellix", title: "Attackers Exploit Trellix HX and VMware vCenter Flaws" }], now, DEFAULT_SELECTION, headlineFrequencies([trellix.title, "Attackers Exploit Trellix HX and VMware vCenter Flaws"])) !== null, "a news post without indicators still joins the story check");
+
+    console.log("✓ SOCRadar: news, research and dark-web posts told apart by category; advertising and the publisher's name removed; dark-web claims post only when they name our tools, marked unverified");
+}
+
 function main(): void {
     testRssFields();
     testBleepingComputer();
+    testSocradar();
 
     console.log("Feed source logic tests PASSED");
 }

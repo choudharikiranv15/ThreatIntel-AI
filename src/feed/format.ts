@@ -1,9 +1,10 @@
 import { ATTACK_VERSION, technique, type Technique } from "../attack/attack.js";
 import { percent, percentileText, type EpssScore } from "../sources/epss.js";
 import { sanitize } from "../watch/notify.js";
+import { isDarkWebPost } from "./classify.js";
 import type { Concept } from "./concepts.js";
 import { inventoryMatches, type InventoryEntry } from "./inventory.js";
-import type { EvaluatedItem, Ioc } from "./types.js";
+import { SOURCE_LABELS, type EvaluatedItem, type Ioc } from "./types.js";
 
 /*
  * The post format the SOC asked for, and nothing else. Every value comes from
@@ -182,6 +183,8 @@ export function formatFeedPost(item: EvaluatedItem, options: { updated?: boolean
         POST_DIVIDER,
         "**Threat Name:**",
         `${sanitize(threatName(item), 180)}${options.updated ? " (updated)" : ""}`,
+        // A forum or market claim says so where the analyst reads the threat's name.
+        ...(isDarkWebPost(item) ? [`-# A claim made on criminal forums or markets, as ${SOURCE_LABELS[item.source] ?? "the source"} reports it; not verified.`] : []),
         "",
         "**Affected Tools / Products:**",
         list(item.products),

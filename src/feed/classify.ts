@@ -83,6 +83,18 @@ export function inDigest(item: { reasons: readonly string[] }): boolean {
     return item.reasons.includes(DIGEST_REASON);
 }
 
+/*
+ * Marks a post about what actors claim on criminal forums and markets. Such a
+ * post is posted only when it names one of our tools or log sources, and the
+ * feed post says the claim is unverified. Kept in the stored reasons, so an
+ * item deferred to a later cycle keeps its note.
+ */
+export const DARK_WEB_REASON = "a dark-web post";
+
+export function isDarkWebPost(item: { reasons: readonly string[] }): boolean {
+    return item.reasons.some((reason) => reason.startsWith(DARK_WEB_REASON));
+}
+
 /* A news headline about a flaw in one of our tools that the vendor has confirmed or fixed. */
 const FLAW = /\b(?:vulnerabilit(?:y|ies)|flaws?|bugs?|zero-days?|CVE-\d{4}-\d+)\b/i;
 const VENDOR_ACTION = /\b(?:confirms?|confirmed|patch(?:es|ed)?|fix(?:es|ed)?|workarounds?|security updates?|advisor(?:y|ies)|mitigations?)\b/i;
@@ -146,7 +158,9 @@ export function evaluate(item: RawItem, scope: ScopeConfig, kevCves: ReadonlySet
             : exploitation === "reported"
                 ? item.research
                     ? "a research article describes exploitation (unverified: not a vendor or CISA statement)"
-                    : item.news
+                    : item.darkWeb
+                        ? "the post describes exploitation (unverified: forum and market claims, not a vendor or CISA statement)"
+                        : item.news
                         ? "a news report describes exploitation (unverified: secondary reporting, not a vendor or CISA statement)"
                         : "the source reports exploitation"
                 : "no exploitation evidence",
@@ -160,7 +174,15 @@ export function evaluate(item: RawItem, scope: ScopeConfig, kevCves: ReadonlySet
 
     let priority: Priority = "ignore";
 
-    if (bioPharma && (exploited || severe)) {
+    if (item.darkWeb) {
+        // A claim about one of our tools or log sources, wherever the post names it; nothing else from these posts.
+        const named = [...securityProducts, ...logSources];
+
+        if (named.length > 0) {
+            priority = securityProducts.length > 0 ? "P2" : "P3";
+            reasons.push(`${DARK_WEB_REASON} names ${named.join(", ")} (unverified: claims made on criminal forums and markets, as the publisher reports them)`);
+        }
+    } else if (bioPharma && (exploited || severe)) {
         priority = "P1";
     } else if (exploitation === "confirmed" && (securityProducts.length > 0 || logSources.length > 0 || manufacturingOt)) {
         priority = "P1";

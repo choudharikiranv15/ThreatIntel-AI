@@ -381,6 +381,88 @@ function parseNews(source: "cybersecuritynews" | "thehackernews" | "bleepingcomp
 }
 
 /*
+ * SOCRadar's blog (socradar.io) carries three kinds of post, told apart by the
+ * feed's own category:
+ *   Cyber Threat Intelligence  research: indicators and ATT&CK techniques are
+ *       read from the full article in the feed, so no page is fetched.
+ *   Dark Web  what actors claim on forums and markets: unverified, matched on
+ *       the whole post because a weekly roundup names many targets, and posted
+ *       only when it names one of our tools or log sources (owner's choice,
+ *       2027-01-03: attacks also come through legitimate tools).
+ *   Cyber News and anything else  news: title and summary only.
+ * Every article advertises SOCRadar's products: the call-to-action boxes and
+ * the "How Can SOCRadar Help" or "Powered by DarkMirror" section are removed
+ * before anything is read, and the publisher's own name is masked, so an
+ * advertisement cannot match a scope list.
+ */
+const SOCRADAR_HOST = "socradar.io";
+const SOCRADAR_SELF = /\b(?:the\s+)?(?:SOCRadar|DarkMirror)(?:['’]s)?(?:™)?/gi;
+// A box with the brand's red border, ending with its button link or its sign-up form.
+const SOCRADAR_CTA = /<div\b[^>]*style="[^"]*#FF4562[^"]*"[^>]*>[\s\S]{0,6000}?(?:<\/a>|<\/form>)\s*<\/div>/gi;
+const HEADING = /<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi;
+
+/** The article without its advertising: call-to-action boxes, and any section whose heading names the publisher. */
+export function withoutSocradarPromotion(html: string): string {
+    let clean = html.replace(SOCRADAR_CTA, " ");
+
+    for (let pass = 0; pass < 10; pass++) {
+        const promo = [...clean.matchAll(HEADING)].find((m) => /\b(?:SOCRadar|DarkMirror)/i.test(htmlToText(m[2])));
+
+        if (!promo || promo.index === undefined) break;
+
+        const level = Number(promo[1]);
+        const rest = clean.slice(promo.index + promo[0].length);
+        const next = rest.search(new RegExp(`<h[1-${level}]\\b`, "i"));
+
+        clean = clean.slice(0, promo.index) + (next >= 0 ? rest.slice(next) : "");
+    }
+
+    return clean;
+}
+
+const maskSocradar = (text: string): string => text.replace(SOCRADAR_SELF, "the publisher");
+
+export function parseSocradar(entries: FeedEntry[]): RawItem[] {
+    const out: RawItem[] = [];
+
+    for (const entry of entries) {
+        let url: URL;
+
+        try {
+            url = new URL(entry.link);
+        } catch {
+            continue;
+        }
+
+        // Only articles on SOCRadar's own site, over https.
+        if (url.protocol !== "https:" || (url.hostname !== SOCRADAR_HOST && !url.hostname.endsWith(`.${SOCRADAR_HOST}`)) || !isNewsStory(entry.title)) continue;
+
+        const clean = canonicalUrl(url.toString());
+        const categories = entry.categories.map((c) => c.toLowerCase());
+        const article = withoutSocradarPromotion(entry.fullHtml);
+        const summary = maskSocradar(htmlToText(entry.html));
+        const fields = { title: entry.title, url: clean, publishedAt: entry.published ?? entry.updated };
+        const key = `socradar:${lastPathSegment(clean)}`;
+
+        if (categories.includes("dark web")) {
+            out.push(item("socradar", key, { ...fields, text: maskSocradar(htmlToText(article)) || summary, darkWeb: true }));
+        } else if (categories.includes("cyber threat intelligence")) {
+            out.push(item("socradar", key, {
+                ...fields,
+                text: summary,
+                iocs: finalizeIocs(extractIocs(article, clean)),
+                attack: statedTechniques(`${entry.title}\n${htmlToText(article)}`).known.map((t) => t.id),
+                research: true,
+            }));
+        } else {
+            out.push(item("socradar", key, { ...fields, text: summary, news: true }));
+        }
+    }
+
+    return out;
+}
+
+/*
  * Fluency Security's announcements (manual.ingext.io), a JSON Feed. Only
  * entries tagged as advisories or detection releases are attack content; the
  * rest is product news and is left out. The full article is in the feed, so
@@ -543,6 +625,7 @@ export const FEED_URLS: Record<Exclude<FeedSourceId, "cisa-kev">, string> = {
     // The site's feed address redirects to FeedBurner, which serves the same feed.
     thehackernews: "https://feeds.feedburner.com/TheHackersNews",
     bleepingcomputer: "https://www.bleepingcomputer.com/feed/",
+    socradar: "https://socradar.io/feed/",
     fluency: "https://manual.ingext.io/splash/feed.json",
 };
 
@@ -565,6 +648,8 @@ export function parseSource(source: Exclude<FeedSourceId, "cisa-kev">, xml: stri
         case "thehackernews":
         case "bleepingcomputer":
             return parseNews(source, entries);
+        case "socradar":
+            return parseSocradar(entries);
         case "chrome":
             return parseVendor(source, entries.filter((entry) => CHROME_SECURITY_RELEASE.test(entry.title)));
         case "okta":

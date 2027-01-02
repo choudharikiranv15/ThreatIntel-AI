@@ -182,7 +182,8 @@ export function sameThreat(
             continue;
         }
 
-        if (hoursBetween(post.publishedAt, now) <= NEWS_STORY_HOURS && sameStory(item, post, frequencies)) {
+        // An item with indicators is compared by them below, so a story told without them cannot hide it.
+        if (item.iocs.length === 0 && hoursBetween(post.publishedAt, now) <= NEWS_STORY_HOURS && sameStory(item, post, frequencies)) {
             return post;
         }
 

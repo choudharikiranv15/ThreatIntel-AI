@@ -22,6 +22,7 @@ export type FeedSourceId =
     | "cybersecuritynews"
     | "thehackernews"
     | "bleepingcomputer"
+    | "socradar"
     | "fluency";
 
 export const ALL_FEED_SOURCES: FeedSourceId[] = [
@@ -43,6 +44,7 @@ export const ALL_FEED_SOURCES: FeedSourceId[] = [
     "cybersecuritynews",
     "thehackernews",
     "bleepingcomputer",
+    "socradar",
     "fluency",
 ];
 
@@ -60,8 +62,12 @@ export const SUBSCRIBED_SOURCES: FeedSourceId[] = ["fluency"];
  */
 export const SEVERE_ONLY_SOURCES: FeedSourceId[] = ["splunk", "okta"];
 
-/** News sites: secondary reporting of other people's findings. Never read for indicators. */
-export const NEWS_SOURCES: FeedSourceId[] = ["cybersecuritynews", "thehackernews", "bleepingcomputer"];
+/*
+ * News sites: secondary reporting of other people's findings. Never read for indicators.
+ * SOCRadar is listed for its news: its threat-intelligence articles are read as
+ * research and its dark-web posts as claims (see parseSocradar).
+ */
+export const NEWS_SOURCES: FeedSourceId[] = ["cybersecuritynews", "thehackernews", "bleepingcomputer", "socradar"];
 
 /** How each source is named to analysts. */
 export const SOURCE_LABELS: Record<FeedSourceId, string> = {
@@ -83,6 +89,7 @@ export const SOURCE_LABELS: Record<FeedSourceId, string> = {
     cybersecuritynews: "Cyber Security News",
     thehackernews: "The Hacker News",
     bleepingcomputer: "BleepingComputer",
+    socradar: "SOCRadar",
     fluency: "Fluency Security",
 };
 
@@ -139,6 +146,8 @@ export type RawItem = {
     attack?: string[];
     /** From a source the SOC follows in full: posted even when no scope list matches. */
     subscribed?: boolean;
+    /** A report of what actors claim on criminal forums and markets: unverified, and posted only when it names our tools. */
+    darkWeb?: boolean;
 };
 
 export type Evaluation = {
